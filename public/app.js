@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1400';
+const PZ_BUILD = '20261105-v1401';
 
 // (LOTE AUTO-UPDATE · 26/11) La app se actualiza sola. La navegación
 // es por hash: una sesión abierta NUNCA recarga la página, así que
@@ -35409,7 +35409,7 @@ const PZ_SUBIR = { asset: null, kind: '', thumb: '', todo: false, answers: { cua
 // (LOTE SUBIR-VOZ-PRIMERO) Estado del flujo post-subida: el lote de
 // piezas recién subidas, la transcripción, lo entendido y su plan.
 const PZ_VP = { assets: [], transcript: '', entendido: null, plan: null, guarda: '', busy: false, editReciboId: 0, chipIntencion: '', chipTratamiento: '', topeNota: false };
-const PZ_IDEA = { idea: null, ejemplos: null, busy: false };
+const PZ_IDEA = { idea: null, ejemplos: null, busy: false, cargada: false };
 function pzSubirPayload() {
   const a = PZ_SUBIR.answers;
   const capEl = document.getElementById('pzSubirCapTxt');
@@ -35427,7 +35427,7 @@ async function subirView() {
   PZ_SUBIR.asset = null; PZ_SUBIR.kind = ''; PZ_SUBIR.thumb = ''; PZ_SUBIR.extra = ''; PZ_SUBIR.todo = false; PZ_SUBIR.busy = false;
   PZ_SUBIR.answers = { cuando: 'posty', promo: 'no', mejora: 'si', caption: 'posty', subs: 'si' };
   PZ_VP.assets = []; PZ_VP.transcript = ''; PZ_VP.entendido = null; PZ_VP.plan = null; PZ_VP.guarda = ''; PZ_VP.busy = false; PZ_VP.editReciboId = 0; PZ_VP.chipIntencion = ''; PZ_VP.chipTratamiento = ''; PZ_VP.topeNota = false;
-  PZ_IDEA.idea = null; PZ_IDEA.ejemplos = null; PZ_IDEA.busy = false;
+  PZ_IDEA.idea = null; PZ_IDEA.ejemplos = null; PZ_IDEA.busy = false; PZ_IDEA.cargada = false;
   PZ_EVENTO.es = false; PZ_EVENTO.respondida = false; PZ_EVENTO.nombre = ''; PZ_EVENTO.nombreOk = false; PZ_EVENTO.leido = ''; PZ_EVENTO.fecha = ''; PZ_EVENTO.caraAsset = 0; PZ_EVENTO.caraThumb = ''; PZ_EVENTO.postId = 0; PZ_EVENTO.pedidoId = 0; PZ_EVENTO.busy = false;
   PZ_CERO.idea = ''; PZ_CERO.ent = null; PZ_CERO.conf = { quien: false, fecha: false, que: false }; PZ_CERO.datos = { nombre: '', quien: '', fecha: '', que: '' }; PZ_CERO.caraAsset = 0; PZ_CERO.caraThumb = ''; PZ_CERO.postId = 0; PZ_CERO.pedidoId = 0; PZ_CERO.busy = false;
   const chips = (q, opts) => `<div class="chips">${opts.map(o => `<button type="button" class="chip${o.on ? ' on' : ''}" data-subir-q="${q}" data-subir-v="${o.v}">${o.on ? '✓ ' : ''}${o.t}</button>`).join('')}</div>`;
@@ -36026,6 +36026,12 @@ function pzIdeaPintar() {
       ${pzIdeaResponderHTML(en)}
       <button type="button" class="pz-idea-link" id="pzIdeaOtra">${en ? 'Write another idea' : 'Escribir otra idea'}</button>`;
   } else {
+    // (LOTE SUBIR-IDEA-PERSISTE) La cara virgen SOLO se pinta con la
+    // verdad del servidor en la mano (cargada): sin una carga exitosa,
+    // pintar acá dejaba la tarjeta «como si nunca hubieras escrito
+    // una idea» cuando el único GET de la apertura fallaba, aunque el
+    // usuario SÍ tuviera su idea guardada. Sin verdad, no se pinta.
+    if (!PZ_IDEA.cargada) return;
     const ej = PZ_IDEA.ejemplos || {};
     const qA = en ? '"' : '«', qC = en ? '"' : '»';
     const ejChip = (k, txt) => `<button type="button" class="pz-idea-ejchip" data-ej="${k}">${qA}${esc(txt)}${qC}</button>`;
@@ -36063,6 +36069,7 @@ async function pzIdeaEnviar() {
     const r = await api.post('/api/subir/idea', { text, asset_ids: assetIds });
     if (!r || !r.ok || !r.idea) throw new Error((r && r.error) || 'idea');
     PZ_IDEA.idea = r.idea;
+    PZ_IDEA.cargada = true;
     if (assetIds.length) {
       // (LOTE SUBIR-COMPLETO) La idea salió CON el material: el lote
       // se consumió en este envío único — la bandeja se vacía y la
@@ -36101,6 +36108,7 @@ async function pzIdeaResponder() {
     const r = await api.post('/api/subir/idea/responder', { idea_id: idea.id, text });
     if (!r || !r.ok || !r.idea) throw new Error((r && r.error) || 'responder');
     PZ_IDEA.idea = r.idea;
+    PZ_IDEA.cargada = true;
     pzIdeaPintar();
   } catch (e) {
     if (err) { err.hidden = false; err.textContent = en ? "It couldn't be sent just now — your reply stays written here; try again." : 'No se pudo enviar ahora — tu respuesta queda escrita acá; probá de nuevo.'; }
@@ -36108,11 +36116,35 @@ async function pzIdeaResponder() {
   PZ_IDEA.busy = false;
 }
 async function pzIdeaCargar() {
-  try {
-    const r = await api.get('/api/subir/idea');
-    if (r && r.ok) { PZ_IDEA.idea = r.idea || null; PZ_IDEA.ejemplos = r.ejemplos || null; }
-  } catch (e) {}
-  pzIdeaPintar();
+  // (LOTE SUBIR-IDEA-PERSISTE) La cara inicial de la tarjeta sale de
+  // la verdad del servidor, pedida con reintentos acotados: antes era
+  // UN solo GET y cualquier falla (la red móvil al reabrir la app, un
+  // timeout) dejaba la tarjeta virgen como si el usuario nunca
+  // hubiera escrito una idea — su idea SÍ estaba guardada. Guarda de
+  // vigencia: si la vista se re-renderiza (otra tarjeta) o cambia la
+  // cuenta en el medio, esta corrida se retira en silencio y manda la
+  // carga de la pintura vigente. Sin verdad tras los reintentos, la
+  // tarjeta queda sin pintar — nunca virgen por desconocimiento.
+  const cardEl = document.getElementById('pzIdeaCard');
+  const uid0 = (typeof ME !== 'undefined' && ME && ME.id) || 0;
+  const vigente = () => document.getElementById('pzIdeaCard') === cardEl
+    && (((typeof ME !== 'undefined' && ME && ME.id) || 0) === uid0);
+  const esperas = [0, 1200, 3500];
+  for (let i = 0; i < esperas.length; i++) {
+    if (esperas[i]) await new Promise((res) => setTimeout(res, esperas[i]));
+    if (!vigente()) return;
+    try {
+      const r = await api.get('/api/subir/idea');
+      if (r && r.ok) {
+        if (!vigente()) return;
+        PZ_IDEA.idea = r.idea || null;
+        PZ_IDEA.ejemplos = r.ejemplos || null;
+        PZ_IDEA.cargada = true;
+        pzIdeaPintar();
+        return;
+      }
+    } catch (e) {}
+  }
 }
 function pzIdeaBind() { pzIdeaCargar(); }
 
