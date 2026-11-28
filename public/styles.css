@@ -7060,6 +7060,18 @@ body:has(.bb-app),body:has(.app-shell){background:linear-gradient(165deg,#FCF8EF
       line-height fijo en px: antes de las 9:00 y «está en armado.»
       miden lo mismo), y los tres viewports cierran sin scroll. */
 .bb-app.bb-glass-inicio .pz-shell-head{position:relative;padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
+/* (LOTE INICIO-ESPACIO-ARRIBA · 28/11 · reporte del dueño con captura:
+   «hay mucho espacio arriba de la pantalla que no estamos
+   utilizando») La regla de arriba dejó el encabezado EN LÍNEA solo en
+   Inicio, pero la cáscara .bb-app siguió pagando la compensación de
+   la cabecera FIJA (padding-top: calc(64px + env(safe-area-inset-top)),
+   la regla .bb-app,.app-shell de la cabecera fija): en Inicio ese
+   padding quedaba como banda vacía del degradé SOBRE el encabezado y
+   el safe-area se contaba dos veces. Acá se anula SOLO en Inicio: el
+   encabezado arranca arriba de todo y su propio padding-top
+   (3px/8px + env(safe-area-inset-top)) queda como único resguardo —
+   nunca bajo la isla. Las vistas de cabecera fija no se tocan. */
+.bb-app.bb-glass-inicio{padding-top:0}
 .bb-app.bb-glass-inicio .bb-main{padding-top:2px;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
 #inicioView.hf-wrap{padding-top:2px;padding-bottom:12px}
 #inicioView .pz-semana-mini{padding:6px 10px 7px}
