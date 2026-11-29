@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1416';
+const PZ_BUILD = '20261105-v1417';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4201,6 +4201,11 @@ function pzGuestAccountSheet(pending) {
       document.getElementById('pzGuestOpened').onclick = async () => {
         pzGuestCloseSheet();
         await refreshSession(true);
+        // (LOTE PAGO-AL-FINAL-DEL-ONBOARDING · v1417) El canje del
+        // link ES el registro del invitado: se arma la hoja de cierre
+        // (la muestra maybeShowOnbPaySheet cuando el prompt de
+        // Instagram se cierra, o el próximo render de Inicio).
+        try { PZ_ONB_PAY_PENDING = true; } catch (e) {}
         const pend = PZ_GUEST_PENDING; PZ_GUEST_PENDING = null;
         if (pend) { try { await pend(); } catch (e) { /* el reintento falló: la acción queda para el próximo toque */ } }
         pzGuestMaybeIgPrompt();
@@ -4242,6 +4247,9 @@ function pzGuestMaybeIgPrompt() {
 function pzGuestCloseIgPrompt() {
   try { localStorage.setItem('pz_ig_prompt_done', '1'); } catch (e) {}
   const m = document.getElementById('pzGuestIgPrompt'); if (m) m.remove();
+  // (LOTE PAGO-AL-FINAL-DEL-ONBOARDING · v1417) Cerrado el prompt, la
+  // hoja de cierre del onboarding (si está armada) tiene su turno.
+  try { setTimeout(() => { try { maybeShowOnbPaySheet(); } catch (e) {} }, 350); } catch (e) {}
 }
 // Id del dispositivo para el anti-abuso (una prueba por dispositivo/IP):
 // estable por navegador, guardado en localStorage (no es identidad real,
@@ -26641,6 +26649,11 @@ async function maybeAutoStartWeek() {
 
 /* ---------- CONECTAR INSTAGRAM: popup de primer ingreso ---------- */
 function postAuthLanding(isReg) {
+  // (LOTE PAGO-AL-FINAL-DEL-ONBOARDING · v1417) Un registro fresco
+  // arma la hoja de cierre del onboarding (la prueba como camino y la
+  // puerta de pago secundaria): se muestra al entrar a Inicio, una
+  // sola vez por cuenta — ver maybeShowOnbPaySheet.
+  if (isReg) { try { PZ_ONB_PAY_PENDING = true; } catch (e) {} }
   // (ONBOARDING-SIMPLE · 11/11) Sin onboarding: tras el login/registro se
   // aterriza DIRECTO en el producto (Inicio, con su primer posteo). El
   // chat queda a un toque en la navegación.
@@ -27655,6 +27668,7 @@ function pzPrefetchKick() {
   handleIgAdsResult(); // (LOTE CAMINO-CLIENTE-ADS) toast de la conexión publicitaria (?igads=)
   renderIgResume(); // banner "terminar de conectar" si el OAuth quedó a medias
   maybeShowIgPopup(tab); // popup de conectar Instagram (primer ingreso; el gate ig_pending vive adentro: el wow lo atraviesa)
+  try { maybeShowOnbPaySheet(tab); } catch (e) {} // (LOTE PAGO-AL-FINAL-DEL-ONBOARDING · v1417) hoja de cierre del registro fresco, una vez por cuenta
   try { pzIgMomAutoChecks(tab); } catch (e) {} // (MOMENTOS-CLAVE) hora19 / semana3 según el estado ya cargado
   // Modal agresivo: trial vencido (una vez por sesión; no molesta en Mi plan).
   // En nativo (tiendas): sin modal de ventas → aviso neutro inline, sin CTA de pago.
@@ -33481,6 +33495,73 @@ function pzPagarAhoraHTML(en) {
     // queda debajo, vacío hasta que el pago tenga algo que decir.
     return `<button type="button" class="pz-pagar-ahora pz-pagar-bar pz-pa-btn" onclick="pzPagarAhora()"><span class="pz-pagar-q">${en ? 'Already decided?' : '¿Ya lo tenés decidido?'}</span><span class="pz-pagar-cta">${en ? 'I want Posty now · ' + pzPaPrecio + '/mo' : 'Quiero Posty ahora · ' + pzPaPrecio + '/mes'}</span></button><div id="pzPaMsg" role="status" class="pz-pagar-msg"></div>`;
   } catch (e) { return ''; }
+}
+// ===== LOTE PAGO-AL-FINAL-DEL-ONBOARDING (v1417 · paquete ARMA TODO,
+// lote 1) =====
+// La segunda puerta AL FINAL del onboarding (veredicto de bamboo,
+// aprobado por el dueño 29/11): la prueba es el camino principal y el
+// pago una puerta secundaria — sin preselección, sin gate en el medio
+// del flujo. La hoja de cierre se arma SOLO en el aterrizaje de un
+// registro fresco (postAuthLanding(isReg); el upgrade de invitado a
+// cuenta la arma al canjear su link) y se muestra UNA sola vez por
+// cuenta al entrar a Inicio: hero = la prueba («Empezar mi prueba»
+// cierra y la prueba sigue intacta); abajo, la puerta de pago con el
+// precio VERDAD del riel (pzPagarPais — el país DEL NEGOCIO manda
+// desde v1410) y el checkout de siempre (pzPagarAhora). Nunca para
+// cuentas que ya pagan, ni la casa, ni la vidriera, ni el invitado
+// sin registrar (su puerta es la hoja de cuenta; al registrarse, el
+// aterrizaje la arma). Si la bienvenida de primera entrada o los
+// gates de conexión están en pantalla, la hoja espera: nunca se
+// apilan dos puertas.
+let PZ_ONB_PAY_PENDING = false;
+function pzOnbPayKey() {
+  return 'posta_onbpay_seen_' + ((typeof ME !== 'undefined' && ME && ME.id) || 'anon');
+}
+function pzOnbPayPrecioTxt(en) {
+  const pais = (typeof pzPagarPais === 'function') ? pzPagarPais() : '';
+  if (pais === 'AR') return en ? '$324,000 ARS/mo · Mercado Pago' : '$324.000/mes · Mercado Pago';
+  const precio = (typeof ME !== 'undefined' && ME && ME.space_discount) ? 'USD 159' : 'USD 199';
+  return en ? precio + '/mo · card' : precio + '/mes · tarjeta';
+}
+function pzOnbPayCerrar() { const m = document.getElementById('pzOnbPaySheet'); if (m) m.remove(); }
+function maybeShowOnbPaySheet(tab) {
+  try {
+    if (!PZ_ONB_PAY_PENDING) return;
+    let t = tab || '';
+    if (!t) { const h = String(location.hash || ''); t = (h === '' || h.indexOf('#/app/inicio') === 0 || h === '#/app' || h === '#/app/') ? 'inicio' : 'otra'; }
+    if (t !== 'inicio') return;
+    if (typeof ME === 'undefined' || !ME) return;
+    if (ME.plan_status === 'active' || ME.es_casa || ME.space_kind === 'vidriera') { PZ_ONB_PAY_PENDING = false; return; }
+    if (typeof pzIsGuest === 'function' && pzIsGuest()) { PZ_ONB_PAY_PENDING = false; return; }
+    try { if (localStorage.getItem(pzOnbPayKey())) { PZ_ONB_PAY_PENDING = false; return; } } catch (e) {}
+    // Puertas que van primero: la hoja de cuenta, el prompt de
+    // Instagram y la bienvenida de primera entrada. Se reintenta.
+    if (document.getElementById('pzGuestSheet') || document.getElementById('pzGuestIgPrompt') || document.querySelector('.pz-welcome-ov')) {
+      setTimeout(() => { try { maybeShowOnbPaySheet('inicio'); } catch (e) {} }, 700);
+      return;
+    }
+    if (document.getElementById('pzOnbPaySheet')) return;
+    PZ_ONB_PAY_PENDING = false;
+    try { localStorage.setItem(pzOnbPayKey(), '1'); } catch (e) {}
+    const en = ME.lang === 'en';
+    const ov = document.createElement('div');
+    ov.className = 'modal-ov'; ov.id = 'pzOnbPaySheet'; ov.style.zIndex = '10004';
+    ov.innerHTML = `<div class="modal-card" style="max-width:420px">
+    <h2 style="margin:0 0 6px">${en ? 'Your trial is on 💙' : 'Tu prueba ya arrancó 💙'}</h2>
+    <p class="d" style="margin:0 0 14px">${en ? 'Posty posts for your business every day, with your real products. Your trial is 3 posts, one a day: you see them on your Home before they go out, and they go out on their own, on time.' : 'Posty postea por tu negocio todos los días, con tus productos reales. Tu prueba son 3 posteos, uno por día: los ves en tu Inicio antes de que salgan, y salen solos, a su hora.'}</p>
+    <button class="btn btn-primary btn-block" id="pzOnbPayStart">${en ? 'Start my trial' : 'Empezar mi prueba'}</button>
+    <div style="display:flex;align-items:center;gap:10px;margin:18px 0 12px"><span style="flex:1;height:1px;background:#E3EDF4"></span><span style="font-size:12px;color:#7A8FA0;font-weight:700">${en ? 'OR' : 'O'}</span><span style="flex:1;height:1px;background:#E3EDF4"></span></div>
+    <p style="margin:0 0 4px;font-weight:800;color:#0A1E33">${en ? 'Already sure?' : '¿Ya lo tenés claro?'}</p>
+    <p class="d" style="margin:0 0 10px">${en ? 'Activate your plan now and, when the trial ends, Posty keeps going without a pause.' : 'Activá tu plan ahora y, cuando la prueba termina, Posty sigue sin pausa.'}</p>
+    <button type="button" id="pzOnbPayGo" style="display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:#0A1E33;color:#fff;border:none;border-radius:999px;padding:11px 16px;font-family:inherit;font-size:14px;cursor:pointer;box-sizing:border-box;text-align:left"><span style="font-weight:800;color:#FEC14D">${en ? 'Activate my plan' : 'Activar mi plan'}</span><span style="font-weight:700;color:#BFD9EA;white-space:nowrap">${esc(pzOnbPayPrecioTxt(en))}</span></button>
+  </div>`;
+    ov.addEventListener('click', (e) => { if (e.target === ov) pzOnbPayCerrar(); });
+    document.body.appendChild(ov);
+    const bStart = document.getElementById('pzOnbPayStart');
+    if (bStart) bStart.onclick = pzOnbPayCerrar;
+    const bGo = document.getElementById('pzOnbPayGo');
+    if (bGo) bGo.onclick = () => { pzOnbPayCerrar(); try { pzPagarAhora(); } catch (e) {} };
+  } catch (e) {}
 }
 function pzPaisPorZona() {
   // (PAIS-POR-ZONA) País según la zona horaria del dispositivo — la que
