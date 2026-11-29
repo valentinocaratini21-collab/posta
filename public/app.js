@@ -10346,7 +10346,7 @@ function landingView(cfg) {
       <details><summary>¿Los posteos se publican solos?</summary><p>Sí: cada mañana ves el posteo del día y sale solo si no decís nada; si algo no te cierra, nos escribís un mensaje y te lo corregimos.</p></details>
       <details><summary>¿Y si no me funciona?</summary><p>Por eso la prueba va a ser gratis y sin tarjeta: cuando abran, el 1° de febrero, ves tu semana armada antes de pagar, y si no te sirve, no pagás nada. Hoy te sumás a la lista y tu lugar queda reservado.</p></details>
       <details><summary>¿Cuándo veo mi primera semana?</summary><p>El 1° de febrero, cuando abran las pruebas: en unos toques ves tu semana armada, antes de pagar. Sumate hoy a la lista y entrá entre los primeros.</p></details>
-      <details><summary>¿Posty reemplaza a un community manager?</summary><p>Hace el trabajo completo de todos los días: publicar — con tu aprobación en un toque cuando hace falta criterio humano. La producción presencial de fotos o video y las campañas a medida siguen siendo trabajo de un equipo humano.</p></details>
+      <details><summary>¿Posty reemplaza a un community manager?</summary><p>Hace el trabajo completo de todos los días: publicar — y cada posteo sale solo, todos los días; vos solo mirás cómo queda. La producción presencial de fotos o video y las campañas a medida siguen siendo trabajo de un equipo humano.</p></details>
       <details><summary>¿Posty puede hacer publicidad de mis posteos?</summary><p>Sí: cuando un posteo anda muy bien te lo marcamos y te proponemos potenciarlo, siempre con tu OK en un toque; la pauta va por tu cuenta de Meta, aparte de la suscripción.</p></details>       <details><summary>¿Posty funciona solo, o necesito contratar algo más?</summary><p>Funciona solo: las ideas, el diseño y la publicación están dentro de tu plan, sin contratar a nadie más. Con nosotros alcanza para que tu Instagram esté atendido de punta a punta.</p></details>
     </div>
     <p style="text-align:center;margin-top:28px;font-size:15.5px;color:var(--dim)">¿Otra duda? <a data-posty-chat role="button" tabindex="0" style="color:var(--sky);font-weight:700;cursor:pointer">Hablá con nosotros <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></a></p>
@@ -31598,15 +31598,14 @@ function pzHoyVaciaPromesaHTML(d, o) {
 function pzHoyTiraDetalleHTML(d, o) {
   try {
     if (!d) return '';
-    // (LOTE INICIO-FEED-PRIMERO · dueño 29/11) La supresión de
-    // HOY-SIN-DUPLICADO (9/11) muere con el héroe: existía solo porque
-    // la tarjeta principal de arriba ya mostraba el posteo de hoy en
-    // grande. Sin héroe en el Inicio, el detalle del día seleccionado
-    // ES la tarjeta del día — también hoy: la finita con su Impulsar
-    // y su «Recomendación de Posty» cuando el posteo es el recomendado
-    // — y tocarla abre la pantalla propia del posteo
-    // (data-pz-hoy-detalle). El posteo abierto sigue viviendo en un
-    // solo lugar: su pantalla.
+    // (LOTE HOY-SIN-DUPLICADO · 9/11 · orden Valentino: un posteo, un
+    // lugar, una hora) Si el día seleccionado es hoy Y el posteo es el
+    // que ya muestra la tarjeta principal de arriba (PZ_HOY_POST_ID,
+    // lo pone inicioView al rendirla), el detalle NO se rinde: sería
+    // el mismo posteo dos veces. Hoy sin posteo (invitación al chat)
+    // y los demás días siguen. Sin PZ_HOY_POST_ID (llamada directa,
+    // sin inicioView) el detalle se rinde como antes.
+    if (d.esHoy && d.post && typeof PZ_HOY_POST_ID !== 'undefined' && PZ_HOY_POST_ID != null && String(PZ_HOY_POST_ID) !== '' && String(d.post.id) === String(PZ_HOY_POST_ID)) return '';
     const en = !!(o && o.en);
     const tz = (o && o.tz) || undefined;
     const labelsFull = en ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -34220,7 +34219,7 @@ async function inicioView() {
     return `<div id="pzHoyAprobar"${PZ_HOY_VIEW === 'aprobar' ? '' : ' hidden'}>`
       + pzHoySpeechHTML({ hoyPost: hoyPostR1, pendientes: needOKR1, haySemana: haySemanaR1, en: enHome, tz, manual: modoR1.manual, needOK: needOKR1, schedSolo: schedSoloR1, insight: insightHoy })
       + '' /* (LOTE DETALLE-E-INICIO-SIMPLES · dueño 25/11) Sin segundo encabezado: «Para aprobar · N» duplicaba el del posteo de hoy (que queda, con su pastilla de hora); el conteo de pendientes vive en el saludo, como el resto de los conteos. */
-      + '' /* (LOTE INICIO-FEED-PRIMERO · dueño 29/11, sobre v1414 vivo: «me sigue apareciendo el posteo arriba, y el feed abajo») El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio: el Inicio ES el perfil con su grilla (su diseño opción 5 + su regla EL FEED MANDA — como el perfil de Instagram, sin ningún posteo clavado arriba). El posteo de hoy queda en la grilla como su casilla (borde dorado y pill/chip de siempre) y en su pantalla propia (#/app/post/<id>, v1414), que conserva todo lo que el héroe hacía: marco IG, editor en el lugar, tira de chat y fila Editar/Frenar/Eliminar/Rehacer. pzHoyHoyHTML y pzHoyCardHTML quedan definidos (el detalle usa pzHoyCardHTML en modo hero); solo se retira la instancia del héroe en el Inicio. */
+      + (hoyPostR1 ? pzHoyHoyHTML(hoyPostR1, { en: enHome, tz, prop: HF_PROPS[hoyPostR1.id] || proposedLabelFor(hoyPostR1, pl.proposals, tz) }) : '')
       + pzWowConnectHTML({ post: wowPostR1, posts: allPosts, tz, en: enHome, justConnected: wowJustConnectedR1 })
       + pzTrialAvisoHTML({ hoyPost: hoyPostR1, posts: allPosts, hoyKey: hoyKeyR1, tz, en: enHome })
       + pzPostWowEmailHTML({ hoyPost: hoyPostR1, en: enHome })
