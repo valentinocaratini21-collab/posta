@@ -14973,33 +14973,80 @@ app.get('/api/destacado/reporte', requireAuth, async (req, res) => {
 // === DESTACADO-BOOST endpoints (fin) ===
 
 // LOTE IMPULSAR EN ESTRATEGIA — mejor posteo de la semana por dato real.
-// Semana = week_key del lunes actual en la zona de la cuenta, la misma
-// semana que la carta de Estrategia. Solo posteos publicados con fila en
-// post_metrics e interacción real > 0. Sin dato = sin recomendación, nunca
-// un «mejor» inventado. Función pura para testear sin servidor.
-function elegirMejorPosteoSemana(rows) {
-  const cands = (rows || []).filter((r) => r && (Number(r.likes || 0) + Number(r.comments || 0) + Number(r.saved || 0)) > 0);
+// Solo posteos publicados con fila en post_metrics e interacción real > 0.
+// Sin dato = sin recomendación, nunca un «mejor» inventado. Función pura
+// para testear sin servidor.
+// (LOTE TARJETA-RECOMENDACION · 29/11 · regla aprobada por el dueño: la
+// recomendación es UNA por cuenta y es la misma en todas las superficies
+// — esta función es la única fuente: la consumen /api/estrategia/
+// mejor-posteo (Inicio + carta + tab Ads) y el picker de elegibles — y
+// tiene que ser VERDADERA y selectiva:
+//  · Candidatos: publicados en los últimos 7 días con ≥48 h de vida (el
+//    posteo de hoy todavía no tiene dato maduro: nunca se recomienda).
+//  · Puntaje = lo que un impulso amplifica: alcance × (1 + (guardados +
+//    compartidos) / alcance) = reach + saved + shares. Los likes NO
+//    puntúan: un «me gusta» no es lo que el impulso multiplica.
+//  · Destaque: el ganador supera el promedio de la PROPIA cuenta
+//    (posteos medidos de los últimos 30 días, también con ≥48 h) por el
+//    factor REC_DESTAQUE o más; sin al menos 3 posteos medidos no hay
+//    promedio y sin destaque no hay recomendado: esa semana la cuenta
+//    no tiene recomendación en NINGUNA superficie.
+//  · El alcance a NO seguidores no es legible por posteo con la API de
+//    Instagram que la app usa (insights por media devuelve reach, likes,
+//    comments, saved y shares, sin corte por seguidor): el alcance
+//    total es el proxy honesto de esa pata de la regla.)
+const REC_DESTAQUE = 1.5;
+function elegirMejorPosteoSemana(rows, ahoraMs) {
+  const ahora = Number.isFinite(ahoraMs) ? ahoraMs : Date.now();
+  const H48 = 48 * 3600 * 1000, D7 = 7 * 86400 * 1000, D30 = 30 * 86400 * 1000;
+  const score = (r) => Number(r.reach || 0) + Number(r.saved || 0) + Number(r.shares || 0);
+  const fecha = (r) => {
+    const t = Date.parse(String((r && (r.published_at || r.created_at)) || '').replace(' ', 'T'));
+    return Number.isFinite(t) ? t : NaN;
+  };
+  // Medidos: con fecha dentro de los 30 días, ya maduros (≥48 h) y con
+  // dato real (alcance medido e interacción medida, la misma vara de
+  // honestidad de siempre: likes+comentarios+guardados+compartidos > 0).
+  const medidos = (rows || []).filter((r) => {
+    if (!r) return false;
+    const t = fecha(r);
+    if (!Number.isFinite(t) || t > ahora - H48 || t < ahora - D30) return false;
+    const inter = Number(r.likes || 0) + Number(r.comments || 0) + Number(r.saved || 0) + Number(r.shares || 0);
+    return Number(r.reach || 0) > 0 && inter > 0;
+  });
+  if (medidos.length < 3) return null; // sin promedio de la cuenta no hay «destaca»
+  const prom = medidos.reduce((a, r) => a + score(r), 0) / medidos.length;
+  const cands = medidos.filter((r) => fecha(r) >= ahora - D7);
   if (!cands.length) return null;
-  const eng = (r) => Number(r.likes || 0) + Number(r.comments || 0) + Number(r.saved || 0);
-  cands.sort((a, b) => (eng(b) - eng(a)) || (Number(b.reach || 0) - Number(a.reach || 0)) || (Number(b.id || 0) - Number(a.id || 0)));
-  return cands[0];
+  cands.sort((a, b) => (score(b) - score(a)) || (Number(b.reach || 0) - Number(a.reach || 0)) || (Number(b.id || 0) - Number(a.id || 0)));
+  const top = cands[0];
+  if (!(score(top) >= REC_DESTAQUE * prom)) return null; // no destaca: esta semana no hay recomendado
+  return top;
 }
 
 app.get('/api/estrategia/mejor-posteo', requireAuth, async (req, res) => {
   try {
     const uid = req.session.userId;
     const wk = mondayKeyOf(tzToday(userTz(uid)));
+    // (LOTE TARJETA-RECOMENDACION) La ventana ya no es el week_key de la
+    // semana en curso: la regla aprobada mira los últimos 30 días (el
+    // promedio de la cuenta) y elegirMejorPosteoSemana aplica adentro la
+    // ventana de candidatos (7 días, ≥48 h) y el destaque. shares entra
+    // al fin en la lectura: ya se ingesta en post_metrics (v843) y es
+    // mitad de la señal que puntúa. El week_key sigue viajando en la
+    // respuesta por compatibilidad con la carta.
     const rows = db.prepare(`
       SELECT p.id, p.image_path, p.caption, p.ig_media_id, p.published_at,
              COALESCE(m.reach,0) AS reach, COALESCE(m.likes,0) AS likes,
-             COALESCE(m.comments,0) AS comments, COALESCE(m.saved,0) AS saved
+             COALESCE(m.comments,0) AS comments, COALESCE(m.saved,0) AS saved,
+             COALESCE(m.shares,0) AS shares
       FROM posts p JOIN post_metrics m ON m.post_id = p.id
       WHERE p.user_id = ? AND p.status = 'published'
         AND p.ig_media_id IS NOT NULL AND p.ig_media_id != ''
         AND p.ig_media_id NOT LIKE 'demo_%'
         AND p.media_type != 'story'
         AND (p.ig_state IS NULL OR p.ig_state <> 'archived_ext')
-        AND p.week_key = ?`).all(uid, wk);
+        AND datetime(COALESCE(p.published_at, p.created_at)) >= datetime('now', '-30 days')`).all(uid);
     // (v867) La lectura del feed vivo arranca ya para correr en paralelo
     // con el chequeo de permiso de abajo (cada una con su carrera de 3 s).
     const vivoP = idsVivosEnFeed(db, uid);
@@ -15030,7 +15077,7 @@ app.get('/api/estrategia/mejor-posteo', requireAuth, async (req, res) => {
       ads_permiso: adsPermiso, conversion_pendiente: conversionPendiente,
       mejor: mejor ? { post_id: mejor.id, image_path: mejor.image_path, caption: (mejor.caption || '').slice(0, 90),
         ig_media_id: mejor.ig_media_id, reach: mejor.reach, likes: mejor.likes,
-        comments: mejor.comments, saved: mejor.saved,
+        comments: mejor.comments, saved: mejor.saved, shares: Number(mejor.shares || 0),
         engagement: Number(mejor.likes || 0) + Number(mejor.comments || 0) + Number(mejor.saved || 0) } : null });
   } catch (e) { res.status(500).json({ ok: false, error: 'No se pudo cargar tu mejor posteo' }); }
 });
@@ -15715,7 +15762,8 @@ app.get('/api/ads/billetera/elegibles', requireAuth, async (req, res) => {
       rows = db.prepare(`
         SELECT p.id, p.image_path, p.cover_path, p.caption, p.ig_media_id, p.status, p.week_key, p.media_type, p.published_at,
                COALESCE(m.reach,0) AS reach, COALESCE(m.likes,0) AS likes,
-               COALESCE(m.comments,0) AS comments, COALESCE(m.saved,0) AS saved
+               COALESCE(m.comments,0) AS comments, COALESCE(m.saved,0) AS saved,
+               COALESCE(m.shares,0) AS shares
         FROM posts p LEFT JOIN post_metrics m ON m.post_id = p.id
         WHERE p.user_id = ? AND p.status = 'published'
           AND p.ig_media_id IS NOT NULL AND p.ig_media_id != ''
@@ -15738,7 +15786,15 @@ app.get('/api/ads/billetera/elegibles', requireAuth, async (req, res) => {
       }
     } catch (e) { /* la portada nunca frena la lista */ }
     const wk = mondayKeyOf(tzToday(userTz(uid)));
-    const mejor = elegirMejorPosteoSemana(rows.filter((r) => r.week_key === wk));
+    // (LOTE TARJETA-RECOMENDACION) El recomendado del picker sale de la
+    // MISMA regla única de la carta y de Inicio (ventana rodante de 7
+    // días, ≥48 h de vida, destaque contra el promedio de la cuenta):
+    // se acabó el pre-filtro por week_key, que podía marcar «recomendado»
+    // a un posteo distinto del de la carta. Las filas ya vienen con la
+    // higiene y el filtro de vivos de arriba; la función aplica ventana,
+    // madurez y destaque adentro. wk sigue para la marca de semana del
+    // payload (semanaActual), no para elegir.
+    const mejor = elegirMejorPosteoSemana(rows);
     // (v846) El feed entero: los medios de IG sin fila local se suman
     // (dedup por ig_media_id: la fila local manda, con sus métricas).
     // El recomendado sigue saliendo solo de las filas locales con
@@ -50230,7 +50286,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1405';
+const BUILD_ID = '20261105-v1406';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

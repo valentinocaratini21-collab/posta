@@ -1143,6 +1143,7 @@ function anaBoostRecPartes(m) {
   if (Number(m.likes || 0) > 0) p.push(anaT(Number(m.likes) + ' me gusta', Number(m.likes) + ' likes'));
   if (Number(m.comments || 0) > 0) p.push(anaT(Number(m.comments) + ' comentarios', Number(m.comments) + ' comments'));
   if (Number(m.saved || 0) > 0) p.push(anaT(Number(m.saved) + ' guardados', Number(m.saved) + ' saves'));
+  if (Number(m.shares || 0) > 0) p.push(anaT(Number(m.shares || 0) + ' compartidos', Number(m.shares || 0) + ' shares'));
   if (Number(m.reach || 0) > 0) p.push(anaT('alcance ' + Number(m.reach), 'reach ' + Number(m.reach)));
   return p;
 }
@@ -1272,8 +1273,8 @@ function anaBilleteraHTML() {
   if (mejor) {
     const partes = anaBoostRecPartes(mejor);
     const porque = partes.length
-      ? anaT('Fue tu posteo con más interacción esta semana: ', 'Your highest-engagement post this week: ') + partes.join(', ') + '.'
-      : anaT('Fue tu posteo con más interacción esta semana.', 'Your highest-engagement post this week.');
+      ? anaT('Fue el posteo que más rindió esta semana: ', 'It was your best-performing post this week: ') + partes.join(', ') + '.'
+      : anaT('Fue el posteo que más rindió esta semana.', 'It was your best-performing post this week.');
     const img = mejor.image_path ? `<img src="${esc(mejor.image_path)}" alt="" class="ana-boostrec-img">` : '';
     const cap = mejor.caption ? `<p class="ana-boostrec-cap">${esc(mejor.caption)}</p>` : '';
     recHTML = `<p class="ana-boostrec-t">${anaT('Tu mejor posteo de la semana', 'Your best post this week')}</p>
@@ -2109,8 +2110,8 @@ function anaRecomendacionHTML() {
   if (!mejor) return '';
   const partes = anaBoostRecPartes(mejor);
   const porque = partes.length
-    ? anaT('Fue tu posteo con más interacción esta semana: ', 'Your highest-engagement post this week: ') + partes.join(', ') + '.'
-    : anaT('Fue tu posteo con más interacción esta semana.', 'Your highest-engagement post this week.');
+    ? anaT('Fue el posteo que más rindió esta semana: ', 'It was your best-performing post this week: ') + partes.join(', ') + '.'
+    : anaT('Fue el posteo que más rindió esta semana.', 'It was your best-performing post this week.');
   const img = mejor.image_path ? `<img src="${esc(mejor.image_path)}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:10px;flex-shrink:0">` : '';
   const cap = mejor.caption ? `<p style="margin:0;font-size:13px;font-weight:700;color:#0A1E33;line-height:1.4">${esc(anaCortarCaption(mejor.caption, 90))}</p>` : '';
   const yaElegido = Number(d.selId || 0) === Number(mejor.post_id);

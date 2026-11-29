@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1405';
+const PZ_BUILD = '20261105-v1406';
 
 // (LOTE AUTO-UPDATE · 26/11) La app se actualiza sola. La navegación
 // es por hash: una sesión abierta NUNCA recarga la página, así que
@@ -31310,16 +31310,28 @@ function pzHoyTiraDetalleHTML(d, o) {
       : cuando;
     const cuenta = (st === 'scheduled' && p.scheduled_at) ? pzHoyCuentaSaleTxt(p.scheduled_at, en) : '';
     // (LOTE IMPULSAR-DUPLICADO · v858 · captura Valentino 9/11 21:41:
-    // un posteo, un lugar) Si este posteo ES el recomendado de la
-    // sección Impulsar (mismo post_id que PZ_HOY_MEJOR y la sección
-    // rinde su botón — datos reales, la misma condición `ok` de
-    // pzHoyImpulsarHTML), el detalle NO rinde su botón: la sección
-    // queda como la única entrada para impulsar ese posteo. Si el
-    // recomendado es otro posteo distinto, el botón de la tarjeta
-    // queda. Sin recomendado (PZ_HOY_MEJOR null) o sin datos reales,
-    // la sección no muestra botón y el detalle conserva el suyo: el
-    // posteo nunca pierde su única entrada.
-    const esRecomendado = (typeof PZ_HOY_MEJOR !== 'undefined' && PZ_HOY_MEJOR && PZ_HOY_MEJOR.post_id != null && String(PZ_HOY_MEJOR.post_id) === String(p.id) && (Number(PZ_HOY_MEJOR.likes || 0) + Number(PZ_HOY_MEJOR.comments || 0) + Number(PZ_HOY_MEJOR.saved || 0)) > 0);
+    // un posteo, un lugar) — SUPERADO en su gate por TARJETA-
+    // RECOMENDACION (29/11, ver el bloque de abajo): la tarjeta del
+    // recomendado ya no esconde su botón; es la superficie de la
+    // recomendación. La historia queda: en v858 este detalle no rendía
+    // su botón cuando el posteo era el recomendado de la sección
+    // Impulsar, para que la sección fuera la única entrada.
+    // (LOTE TARJETA-RECOMENDACION · 29/11 · decisión del dueño sobre la
+    // tarjeta finita: «en vez de poner el caption, conviene poner
+    // "Recomendación de Posty", como que recomendamos impulsar ese
+    // posteo») Si este posteo ES el recomendado (mismo post_id que
+    // PZ_HOY_MEJOR, la fuente única del servidor — /api/estrategia/
+    // mejor-posteo con la regla alineada: últimos 7 días, ≥48 h de
+    // vida, destaque contra el promedio de la cuenta; sin destacado no
+    // hay PZ_HOY_MEJOR y esta tarjeta jamás lleva la etiqueta), la
+    // tarjeta muestra la etiqueta como título y CONSERVA su botón: la
+    // tarjeta ES la superficie de la recomendación. Sin duplicado en
+    // esta pantalla: la vieja sección Impulsar de Inicio
+    // (pzHoyImpulsarHTML) ya no se rinde en Inicio (su función quedó
+    // sin llamadores); la otra superficie viva del mismo recomendado
+    // es la carta del tab Ads, otra pantalla. La condición de dato
+    // real suma shares, la misma vara del servidor.
+    const esRecomendado = (typeof PZ_HOY_MEJOR !== 'undefined' && PZ_HOY_MEJOR && PZ_HOY_MEJOR.post_id != null && String(PZ_HOY_MEJOR.post_id) === String(p.id) && (Number(PZ_HOY_MEJOR.likes || 0) + Number(PZ_HOY_MEJOR.comments || 0) + Number(PZ_HOY_MEJOR.saved || 0) + Number(PZ_HOY_MEJOR.shares || 0)) > 0);
     // (TARJETA-FECHA-REAL) Impulsar solo cuando el posteo realmente se
     // puede impulsar: el endpoint de elegibles excluye lo que ya no está
     // vivo en el feed (v867 · filtrarPosteosVivos), así que un archivado
@@ -31330,14 +31342,23 @@ function pzHoyTiraDetalleHTML(d, o) {
     // pzBoostOpenById. El archivado muestra su estado honesto con el
     // mismo copy del archivo (links-guardados).
     const archivadoIg = String(p.ig_state || '') === 'archived_ext';
-    const imp = (st === 'published' && !esRecomendado && !archivadoIg)
+    // (TARJETA-RECOMENDACION) El botón del recomendado vuelve a la
+    // tarjeta (sale el !esRecomendado del gate v858): la etiqueta sin
+    // botón no recomendaría nada. El cableado es el de siempre
+    // (data-pz-boost-post → pzHoyTiraBindDetalle → pzBoostOpenById).
+    const imp = (st === 'published' && !archivadoIg)
       ? `<button type="button" class="btn btn-primary btn-sm pz-hoy-imp-mini" data-pz-boost-post="${esc(String(p.id))}">${en ? 'Boost' : 'Impulsar'}</button>`
       : (st === 'published' && archivadoIg)
         ? `<span class="pz-hoy-arch">${en ? 'Not available on Instagram while archived' : 'No disponible en Instagram mientras esté archivado'}</span>` : '';
+    // (TARJETA-RECOMENDACION) El título de la tarjeta del recomendado
+    // es la etiqueta misma, no su caption: «Recomendación de Posty» /
+    // "Recommended by Posty" (la voz EN de la sección: POSTY
+    // RECOMMENDS). Cualquier otro posteo conserva su título de siempre.
+    const titulo = esRecomendado ? (en ? 'Recommended by Posty' : 'Recomendación de Posty') : (cap1 || nombre);
     // (TARJETA-FECHA-REAL) La tarjeta abre su detalle al tocarla, igual
     // que el héroe y la compacta (data-pz-hoy-detalle → #/app/post/<id>,
     // cableado en pzHoyTiraBindDetalle). Sin id no se inventa apertura.
-    return `<div class="pz-hoy-tira-detalle${esPubReal ? ' pub-finita' : ''}"${p.id ? ` data-pz-hoy-detalle="${esc(String(p.id))}" data-post-id="${esc(String(p.id))}"` : ''}>${img}<div class="t"><b>${esc(cap1 || nombre)}</b>${esPubReal ? '' : `<small>${esc(cuando || '')}</small>`}</div><div class="side">${pill ? `<span class="pz-hoy-hoy-pill">${esc(pill)}</span>` : ''}${cuenta ? `<span class="pz-hoy-cuenta">${esc(cuenta)}</span>` : ''}${imp}</div></div>`;
+    return `<div class="pz-hoy-tira-detalle${esPubReal ? ' pub-finita' : ''}"${p.id ? ` data-pz-hoy-detalle="${esc(String(p.id))}" data-post-id="${esc(String(p.id))}"` : ''}>${img}<div class="t"><b>${esc(titulo)}</b>${esPubReal ? '' : `<small>${esc(cuando || '')}</small>`}</div><div class="side">${pill ? `<span class="pz-hoy-hoy-pill">${esc(pill)}</span>` : ''}${cuenta ? `<span class="pz-hoy-cuenta">${esc(cuenta)}</span>` : ''}${imp}</div></div>`;
   } catch (e) { return ''; }
 }
 
@@ -31464,7 +31485,11 @@ function pzHoyParaAprobarHTML(n, en) {
 function pzHoyImpulsarHTML(mejor, en) {
   try {
     const m = (mejor && mejor.post_id) ? mejor : null;
-    const ok = m && ((Number(m.likes || 0) + Number(m.comments || 0) + Number(m.saved || 0)) > 0);
+    // (TARJETA-RECOMENDACION) La vara de dato real suma shares, la
+    // misma del servidor y de la tarjeta de la tira. (Esta sección ya
+    // no se rinde en Inicio — sin llamadores —; la superficie viva del
+    // recomendado es la tarjeta de la tira y la carta del tab Ads.)
+    const ok = m && ((Number(m.likes || 0) + Number(m.comments || 0) + Number(m.saved || 0) + Number(m.shares || 0)) > 0);
     const otro = `<button type="button" class="pz-hoy-impulsar-otro" onclick="if(window.pzOpenBoostPick)window.pzOpenBoostPick()">${esc(en ? 'Choose another post' : 'Elegir otro posteo')}</button>`;
     if (!ok) {
       return `<div class="pz-hoy-impulsar"><h2>${esc(en ? 'Boost a post' : 'Impulsar posteo')}</h2><p class="pz-hoy-impulsar-vacio">${esc(en ? 'No post has real results to recommend yet. When a post this week picks up, Posty will point it out here.' : 'Todavía no hay un posteo con resultados reales para recomendar. Cuando un posteo de esta semana sume, Posty te lo señala acá.')}</p>${otro}</div>`;
