@@ -7590,7 +7590,18 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
 #inicioView .hf-grid{background:#fff;gap:2px}
 #inicioView .iwp-main .hf-grid{margin:0}
 #inicioView .hf-grid .hf-tile{border-radius:0}
-#inicioView .hf-tile{aspect-ratio:1/1}
+/* (LOTE GRILLA-3-4 · 29/11) El dueño comparó lado a lado con su
+   Instagram: la grilla actual de IG ya no es cuadrada — las tiles
+   son rectángulos 3:4 y cada imagen se encuadra cover CENTRADA.
+   Las tiles de Inicio pasan de 1:1 a 3:4 (la proporción que este
+   mismo sistema usaba antes de FEED-COMO-INSTAGRAM) y el media
+   propio de la tile (img/video hijo directo) se centra: la base
+   usa «center 30%» y las piezas 4:5 se veían con zoom contra IG.
+   Las portadas de reel con posición guardada (img[data-hf-cover],
+   con su object-position inline del editor de portadas) NO se
+   pisan: el estilo inline manda sobre esta regla. */
+#inicioView .hf-tile{aspect-ratio:3/4}
+#inicioView .hf-tile>img,#inicioView .hf-tile>video{object-position:center}
 @media(max-width:1023px){
   /* Borde a borde de verdad en el teléfono: la zona blanca sale del
      padding lateral de 14px de .bb-main (la cabecera recupera su
