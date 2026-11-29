@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1412';
+const PZ_BUILD = '20261105-v1413';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -31951,6 +31951,145 @@ function pzHoyCuentaSaleTxt(iso, en) {
 // lleva la píldora «Se postea mañana · HH:MM» y la cuenta en vivo hasta
 // que SALE (data-pz-cuenta-sale). Aprobada: nota «✓ Agendado…» sin
 // botones. Sin imagen no hay foto (nunca un bloque de color).
+// (LOTE DETALLE-INSTAGRAM · dueño 29/11 · la opción 5 de los mocks
+// «el posteo como se ve en Instagram», con su principio textual:
+// «Primero ver como queda en el feed. Si queda bien, ahi voy al
+// detalle de la publicacion. Porque si el posteo no queda bien
+// visualmente en el feed, aunque el posteo este buenisimo, no me
+// gusta») El héroe de pzHoyCardHTML — el detalle del posteo — deja
+// de mostrar la media y el caption sueltos: los muestra DENTRO del
+// marco completo de Instagram, tal cual el posteo se ve abierto en
+// la app (modo claro fiel): encabezado con el avatar y el @ reales
+// de la cuenta (pzCurProfGet, la misma fuente del detalle hf), la
+// media a ancho completo (foto; carrusel deslizable con los puntos
+// de Instagram y el contador «n/m»; el reel corriendo solo, con su
+// ícono de volumen como en la app), la barra de acciones de
+// Instagram (corazón, comentario, compartir, guardar) como marco
+// visual — spans decorativos con los SVG de la casa (HF_D_*), sin
+// handlers: los botones que trabajan son los de Posty, debajo —, el
+// caption como lo muestra Instagram (@ en negrita al inicio, «… más»
+// que expande al tocar) y la fecha al pie en el formato de
+// Instagram («29 de noviembre»). VERDAD ANTE TODO: un programado no
+// muestra NINGÚN número (sin fila de Me gusta ni conteo de
+// comentarios: no existen todavía) y su fecha es la programada, la
+// que va a llevar; un publicado muestra Me gusta y comentarios SOLO
+// si llegaron reales de post_metrics (p.likes / p.comments_count,
+// la misma fuente y la misma regla que hfDetailHTML); sin dato, no
+// hay fila. La tilde de verificado va solo si el perfil trae el dato.
+// Las capas de Posty NO se tocan: el caption del marco conserva la
+// clase .pz-hoy-hero-caption (el editor en el lugar lo oculta y lo
+// muestra con ella), y el editor, la píldora de la salida, la tira
+// de voz y la fila compacta quedan debajo del marco, en el orden de
+// v1400. Si el marco no se pudiera armar, el héroe cae al bloque
+// media+caption de siempre (guarda en pzHoyCardHTML).
+const PZ_IG_MAS_CORTE = 150;
+function pzIgFechaTxt(p, tz, en) {
+  try {
+    const st = String((p && p.status) || '');
+    const iso = (st === 'published' && p.published_at) ? p.published_at : (p.scheduled_at || p.published_at || '');
+    if (!iso) return '';
+    const d = (typeof pcParseDate === 'function') ? pcParseDate(String(iso)) : new Date(iso);
+    if (!d || isNaN(d)) return '';
+    const s0 = new Intl.DateTimeFormat(en ? 'en-US' : 'es-AR', { day: 'numeric', month: 'long', timeZone: tz || undefined }).format(d);
+    const yF = new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: tz || undefined });
+    const y = yF.format(d);
+    return (y !== yF.format(new Date())) ? s0 + (en ? ', ' : ' de ') + y : s0;
+  } catch (e) { return ''; }
+}
+function pzIgMasExpandir(btn) {
+  try {
+    const cap = btn && btn.closest ? btn.closest('.pz-ig-cap') : null;
+    if (!cap) return;
+    const corto = cap.querySelector('[data-pz-ig-short]');
+    const full = cap.querySelector('[data-pz-ig-full]');
+    if (corto) corto.hidden = true;
+    if (full) full.hidden = false;
+  } catch (e) {}
+}
+document.addEventListener('click', (e) => {
+  try {
+    const b = e.target && e.target.closest ? e.target.closest('[data-pz-ig-more]') : null;
+    if (b) pzIgMasExpandir(b);
+  } catch (err) {}
+});
+function pzHoyMarcoIGHTML(p, o) {
+  try {
+    const en = !!(o && o.en);
+    const tz = (o && o.tz) || undefined;
+    const st = String((p && p.status) || '');
+    const isVid = String((p && p.media_type) || '') === 'video';
+    let prof = null;
+    try { prof = (typeof pzCurProfGet === 'function') ? pzCurProfGet() : null; } catch (e) { prof = null; }
+    const user = String((prof && prof.username) || (typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_username) || '').replace(/^@/, '');
+    const pic = String((prof && prof.pic) || '');
+    const loc = String((prof && prof.location) || '').trim();
+    const headName = user || String((prof && prof.name) || '');
+    const ava = pic
+      ? `<img class="hf-d-ava" src="${esc(pic)}" alt="" onerror="this.remove()">`
+      : `<span class="hf-d-ava hf-d-ava-l">${esc((headName || 'P').charAt(0).toUpperCase())}</span>`;
+    const badge = (prof && (prof.verified || prof.is_verified))
+      ? '<svg class="pz-ig-verif" viewBox="0 0 24 24" width="13" height="13" fill="#0095f6" aria-hidden="true"><path d="M12 1.8l2.4 1.9 3-.3 1.1 2.9 2.9 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.9 1.1-1.1 2.9-3-.3L12 22.2l-2.4-1.9-3 .3-1.1-2.9-2.9-1.1.3-3L1 12.2l1.9-2.4-.3-3 2.9-1.1 1.1-2.9 3 .3z"/><path d="M10.9 15.8l-2.9-2.9 1.2-1.2 1.7 1.7 3.9-3.9 1.2 1.2z" fill="#fff"/></svg>' : '';
+    const sub = isVid
+      ? `<div class="pz-ig-sub">${pzIc('music', 12)} ${en ? 'Original audio' : 'Audio original'}</div>`
+      : (loc ? `<div class="pz-ig-sub">${esc(loc)}</div>` : '');
+    const head = `<div class="pz-ig-head">${ava}<div class="pz-ig-names"><div class="pz-ig-user">${esc(headName)}${badge}</div>${sub}</div><span class="pz-ig-dots" aria-hidden="true">•••</span></div>`;
+    let paths = [];
+    try { const cp = JSON.parse((p && p.carousel_paths) || '[]'); if (Array.isArray(cp)) paths = cp.map(String).filter(Boolean); } catch (e) { paths = []; }
+    const slides = [];
+    if (!isVid && p && p.image_path) slides.push(String(p.image_path));
+    for (const x of paths) { if (!slides.includes(x)) slides.push(x); }
+    const isCar = slides.length > 1;
+    const coverSrc = isVid ? String((p && p.cover_path) || '') : '';
+    let mediaInner = '';
+    if (isVid && p && p.image_path) {
+      // El reel entero, como en el héroe de siempre (REEL-ENTERO):
+      // video corriendo solo con la portada difuminada detrás; la
+      // presentación de Instagram suma su ícono de volumen abajo a
+      // la derecha. La píldora «▶ Reel» de Posty sale del marco.
+      mediaInner = (coverSrc ? `<span class="pz-hoy-hero-bg" aria-hidden="true" style="background-image:url('${esc(coverSrc)}')"></span>` : '')
+        + `<video class="pz-hoy-hero-video" src="${esc(String(p.image_path))}"${coverSrc ? ` poster="${esc(coverSrc)}"` : ''} autoplay muted loop playsinline preload="auto" data-pz-video-vivo="hero"></video>`
+        + '<span class="pz-ig-mute" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 8.6l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></span>';
+    } else if (isCar) {
+      mediaInner = `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 1080))}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`;
+    } else if (slides.length) {
+      mediaInner = `<img class="pz-hoy-hero-img" src="${esc(mv(slides[0], 1080))}" data-full="${esc(slides[0])}" onerror="__imgFb(this)" alt="" loading="lazy">`;
+    }
+    const media = mediaInner
+      ? `<div class="pz-ig-media" data-pz-hoy-detalle="${esc(String(p.id))}" role="button" tabindex="0" aria-label="${en ? 'See post detail' : 'Ver el detalle del posteo'}">${mediaInner}</div>${isCar ? `<div class="hf-d-dots">${slides.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div>` : ''}`
+      : '';
+    const bar = `<div class="pz-ig-bar" aria-hidden="true"><span class="pz-ig-ic">${HF_D_HEART}</span><span class="pz-ig-ic">${HF_D_COMMENT}</span><span class="pz-ig-ic">${HF_D_SHARE}</span><span class="pz-ig-sp"></span><span class="pz-ig-ic">${HF_D_SAVE}</span></div>`;
+    // Números: SOLO publicado y SOLO con dato real de post_metrics
+    // (la misma regla de hfDetailHTML: null no dibuja; un 0 real de
+    // Me gusta tampoco — Instagram no muestra fila vacía —; los
+    // comentarios reales se cuentan como los cuenta Instagram).
+    let likesLine = '', commentsLine = '';
+    if (st === 'published') {
+      const lk = (p.likes === null || p.likes === undefined || !Number.isFinite(Number(p.likes))) ? null : Number(p.likes);
+      const cc = (p.comments_count === null || p.comments_count === undefined || !Number.isFinite(Number(p.comments_count))) ? null : Number(p.comments_count);
+      if (lk !== null && lk > 0) likesLine = `<div class="pz-ig-likes">${lk.toLocaleString(en ? 'en-US' : 'es-AR')} ${en ? (lk === 1 ? 'like' : 'likes') : 'Me gusta'}</div>`;
+      if (cc !== null && cc > 0) commentsLine = `<div class="pz-ig-comments">${en ? (cc === 1 ? 'View 1 comment' : `View all ${cc.toLocaleString('en-US')} comments`) : (cc === 1 ? 'Ver el comentario' : `Ver los ${cc.toLocaleString('es-AR')} comentarios`)}</div>`;
+    }
+    const capTxt = String((p && p.caption) || '').trim();
+    const tags = String((p && p.hashtags) || '').trim();
+    const full = capTxt + (tags ? (capTxt ? '\n' : '') + tags : '');
+    let cap = '';
+    if (full) {
+      const userB = user ? `<b>${esc(user)}</b> ` : '';
+      if (full.length > PZ_IG_MAS_CORTE) {
+        let cut = full.slice(0, PZ_IG_MAS_CORTE);
+        const sp = cut.lastIndexOf(' ');
+        if (sp > 40) cut = cut.slice(0, sp);
+        cap = `<div class="pz-hoy-hero-caption pz-ig-cap">${userB}<span data-pz-ig-short>${esc(cut)}<button type="button" class="pz-ig-more" data-pz-ig-more>… ${en ? 'more' : 'más'}</button></span><span data-pz-ig-full hidden>${esc(full)}</span></div>`;
+      } else {
+        cap = `<div class="pz-hoy-hero-caption pz-ig-cap">${userB}${esc(full)}</div>`;
+      }
+    }
+    const when = pzIgFechaTxt(p, tz, en);
+    const whenLine = when ? `<div class="pz-ig-when">${esc(when)}</div>` : '';
+    return `<div class="pz-ig">${head}${media}${bar}${likesLine}${cap}${commentsLine}${whenLine}</div>`;
+  } catch (e) { return ''; }
+}
+
 function pzHoyCardHTML(p, o) {
   try {
     const en = !!(o && o.en);
@@ -32182,9 +32321,15 @@ function pzHoyCardHTML(p, o) {
       // de fecha conservan su píldora acá, y la compacta conserva su
       // zona entera, como siempre. pillSaleOk no se toca.
       const accionesHero = (pillSaleOk.indexOf('Sale hoy · ') === 0 || pillSaleOk.indexOf('Goes out today · ') === 0) ? '' : acciones;
+      // (LOTE DETALLE-INSTAGRAM) El bloque media+caption del héroe
+      // pasa a ser el marco completo de Instagram (pzHoyMarcoIGHTML,
+      // arriba): encabezado de la cuenta, la media, la barra de
+      // acciones, el caption con su «… más» y la fecha. Si el marco
+      // no se pudiera armar, cae al bloque de siempre (heroMedia +
+      // caption) — el detalle nunca queda vacío por el marco.
+      const marcoIG = (typeof pzHoyMarcoIGHTML === 'function') ? pzHoyMarcoIGHTML(p, o) : '';
       return `<article class="card pz-hoy-card pz-hoy-hero" data-post-id="${esc(String(p.id))}" data-post-status="${esc(st)}">`
-        + heroMedia
-        + (caption ? `<p class="pz-hoy-hero-caption">${esc(caption)}</p>` : '')
+        + (marcoIG || (heroMedia + (caption ? `<p class="pz-hoy-hero-caption">${esc(caption)}</p>` : '')))
         + editBox
         + pillEstado
         + accionesHero
@@ -38695,11 +38840,13 @@ document.addEventListener('click', (e) => {
 // siguen el scroll del track. Delegado global (captura: el scroll no
 // burbujea): solo tracks dentro de .igmock (la tarjeta); el detalle
 // (.hf-dcard) y la aprobación (.apv-wrap) conservan su cableado propio.
+// (LOTE DETALLE-INSTAGRAM) El marco IG del héroe (.pz-ig) usa el mismo
+// track: entra en este sync y en el de puntitos de abajo.
 document.addEventListener('scroll', (e) => {
   try {
     const t = e.target;
     if (!t || !t.classList || !t.classList.contains('hf-d-track')) return;
-    const card = t.closest ? t.closest('.igmock') : null;
+    const card = t.closest ? (t.closest('.igmock') || t.closest('.pz-ig')) : null;
     if (!card) return;
     const i = Math.round(t.scrollLeft / Math.max(1, t.clientWidth));
     card.querySelectorAll('.hf-d-dots i').forEach((dd, k) => dd.classList.toggle('on', k === i));
@@ -38719,7 +38866,7 @@ document.addEventListener('click', (e) => {
   try {
     const dot = e.target && e.target.closest ? e.target.closest('.hf-d-dots i') : null;
     if (!dot) return;
-    const card = dot.closest ? dot.closest('.igmock') : null;
+    const card = dot.closest ? (dot.closest('.igmock') || dot.closest('.pz-ig')) : null;
     const track = card ? card.querySelector('.hf-d-track') : null;
     if (!track) return;
     const dots = card.querySelectorAll('.hf-d-dots i');
