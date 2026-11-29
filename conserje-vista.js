@@ -205,6 +205,35 @@ function planDePrueba(db, u) {
 }
 
 // ---------------------------------------------------------------------
+// LA PRUEBA COMPLETA (LOTE CONSERJE-PRUEBA-COMPLETA — la regla del
+// dueño, 29/11: «una prueba que ya dio sus 3 posteos no debe nada
+// más»). La señal es REAL, no el plan: cuentan los posteos de la
+// prueba efectivamente PUBLICADOS (status 'published', sin stories —
+// la cuota es de posteos de feed) contra la cuota de la prueba (los
+// slots del plan; sin plan, los 3 de la política — server.js:
+// TRIAL_DAYS = 3, un posteo por día). Con publicados >= cuota la
+// cuenta está en «prueba completa»: no genera urgencia sin_posteo_hoy,
+// no genera pieza_falta de hoy ni de mañana, su mini no dice «falta»
+// y su frase del pase pasa a ser la de cierre. Con piezas listas pero
+// NO publicadas todavía, nada se completa: la falta sigue siendo un
+// problema real. Caso que lo destapó: la cohorte 127–137 y la tanda
+// 140–144 — las 15 con sus 3 posteos published y la vista gritando
+// sin_posteo_hoy + pieza_falta (user 132, Barpizzeria Lodefran).
+// ---------------------------------------------------------------------
+const CUOTA_PRUEBA = 3;
+function publicadosDePrueba(db, uid) {
+  const r = safe(() => db.prepare(
+    `SELECT COUNT(*) AS c FROM posts WHERE user_id = ? AND status = 'published'
+     AND COALESCE(media_type, '') <> 'story'`).get(Number(uid)), { c: 0 });
+  return Number((r && r.c) || 0);
+}
+function pruebaCompletaDe(db, uid, plan) {
+  const total = plan && Array.isArray(plan.slots) && plan.slots.length ? plan.slots.length : CUOTA_PRUEBA;
+  const publicados = publicadosDePrueba(db, uid);
+  return { completa: publicados >= total, publicados, total };
+}
+
+// ---------------------------------------------------------------------
 // LA CARTERA VIVA (LOTE CONSERJE-FORMA — la forma que dictó el dueño
 // el 2026-11-22): la lista del Conserje muestra RELACIONES VIVAS, no
 // el estado guardado en users.plan_status — esa columna queda en
@@ -421,6 +450,12 @@ function filaRoster(db, u, opts, nowMs) {
   // datos reales: es la que manda en los filtros y en las etiquetas —
   // la columna plan_status guardada queda como dato crudo, nada más.
   const claseInfo = claseDeCuenta(db, u, nowMs);
+  // (LOTE CONSERJE-PRUEBA-COMPLETA) La completitud de la prueba,
+  // computada de los posteos reales publicados: manda en el estado
+  // de la fila y en el mini, y — vía la fila — en la urgencia, en la
+  // producción de mañana, en la frase del pase y en su detalle.
+  const pcInfo = (claseInfo.clase === 'prueba_corriendo' || claseInfo.clase === 'prueba_pendiente')
+    ? pruebaCompletaDe(db, uid, plan) : null;
   const claseLabel = claseInfo.clase === 'casa' ? 'La casa'
     : claseInfo.clase === 'espacio' ? (claseInfo.espacio_kind === 'vidriera' ? 'Vidriera de la casa' : 'Espacio de la casa')
     : claseInfo.clase === 'pago' ? 'Cliente'
@@ -438,6 +473,14 @@ function filaRoster(db, u, opts, nowMs) {
   else if (pend.voz) { dot = 'yellow'; estado = 'Nota de voz por resolver'; }
   else if (pend.chat) { dot = 'yellow'; estado = pend.chat === 1 ? '1 mensaje sin responder' : pend.chat + ' mensajes sin responder'; }
   else if (pend.casos) { dot = 'yellow'; estado = pend.casos === 1 ? '1 caso abierto' : pend.casos + ' casos abiertos'; }
+  // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba completa se dice tal
+  // cual, en verde: ya dio los posteos que tenía que dar. Queda
+  // DESPUÉS de los pendientes reales (revisión, voz, chat, casos):
+  // un problema vivo sigue mandando en la línea de estado.
+  else if (pcInfo && pcInfo.completa) {
+    dot = 'green';
+    estado = 'Prueba completa · ya salieron sus ' + pcInfo.total + ' posteos';
+  }
   else if (plan && listos < plan.slots.length) {
     dot = publicadoHoy ? 'green' : 'grey';
     estado = 'Prueba: ' + listos + ' de ' + plan.slots.length + ' piezas cargadas';
@@ -473,6 +516,9 @@ function filaRoster(db, u, opts, nowMs) {
     const stopD = safe(() => db.prepare(
       'SELECT day_key FROM day_stops WHERE user_id = ? AND day_key = ?').get(uid, key), null);
     if (stopD) return 'freno';
+    // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba completa no debe el
+    // día: su mini no dice «falta» ni hoy ni mañana.
+    if (pcInfo && pcInfo.completa) return 'nada';
     return (claseInfo.clase === 'pago' || claseInfo.clase === 'prueba_corriendo') ? 'falta' : 'nada';
   };
   const pedidosNuevosMini = safe(() => db.prepare(
@@ -508,6 +554,10 @@ function filaRoster(db, u, opts, nowMs) {
     etapa, racha, pendientes: pend, mini,
     proximo: prox ? { post_id: prox.id, scheduled_at: prox.scheduled_at } : null,
     plan_prueba: plan ? { estrella: plan.estrella, formatos: plan.formatos, listos, total: plan.slots.length } : null,
+    // (LOTE CONSERJE-PRUEBA-COMPLETA) La completitud REAL de la
+    // prueba (publicados contra cuota) viaja en la fila: la leen la
+    // producción de mañana, la frase del pase y su detalle.
+    prueba_completa: pcInfo,
     tratamiento: tratamientoDe(db, uid),
     dot, estado,
   };
@@ -707,6 +757,12 @@ function produccionManana(db, filas, opts, nowMs) {
     // La prueba que termina hoy ya no corre mañana: su mañana no se
     // le exige (su cierre vive en la derecha, clase plata).
     if (f.clase === 'prueba_corriendo' && f.prueba && f.prueba.termina_key && f.prueba.termina_key < fecha) continue;
+    // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba que ya publicó sus
+    // posteos completó su parte: su mañana tampoco se le exige —
+    // fuera de la producción, como la que termina hoy. Sin esto, la
+    // vista le gritaba «Mañana sin posteo» (y decisiones() le abría
+    // la tarjeta pieza_falta) a cuentas que ya dieron todo.
+    if (f.prueba_completa && f.prueba_completa.completa) continue;
     const uid = f.user_id;
     const it = porId[uid] || null;
     const post = it ? (it.post || null) : null;
@@ -2189,11 +2245,18 @@ function urgenciaDe(db, uid, clase, o, nowMs) {
   const tz = conserjeRevision.accountTz(db, uid);
   const hoyKey = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
   if (!hoyKey) return RESTO;
-  if (!postVisibleEn(db, uid, tz, hoyKey)) return { nivel: 1, motivo: 'sin_posteo_hoy', detalle: 'Hoy sin posteo a la vista', espera_min: 0 };
+  // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba que ya publicó sus
+  // posteos no debe ni el de hoy ni el de la semana: su urgencia no
+  // nace de la falta. El pedido vencido de arriba sigue mandando —
+  // es un problema real, no una deuda de posteos.
+  const planInfoU = u.plan_status === 'trial' ? planDePrueba(db, u) : null;
+  const pcU = u.plan_status === 'trial' ? pruebaCompletaDe(db, uid, planInfoU ? planInfoU.plan : null) : null;
+  const completaU = !!(pcU && pcU.completa);
+  if (!completaU && !postVisibleEn(db, uid, tz, hoyKey)) return { nivel: 1, motivo: 'sin_posteo_hoy', detalle: 'Hoy sin posteo a la vista', espera_min: 0 };
   if (u.plan_status === 'trial') {
-    const planInfo = planDePrueba(db, u);
+    const planInfo = planInfoU;
     const inicio = Number(u.trial_started_at) || 0;
-    if (planInfo && inicio > 0) {
+    if (!completaU && planInfo && inicio > 0) {
       const dias = Math.floor((nowMs - inicio) / 86400000);
       const vencidoSlot = planInfo.plan.slots.some((s, i) => s.estado !== 'listo' && dias >= i);
       if (vencidoSlot) return { nivel: 2, motivo: 'semana_incompleta', detalle: 'Su prueba tiene una pieza vencida', espera_min: 0 };
@@ -2540,6 +2603,23 @@ function frasePaseDe(db, f, manItem, extra, hoyKey) {
       sub: (sub2.hace ? 'En Subir · ' + sub2.hace + ' · todavía sin trabajar. ' : 'Todavía sin trabajar. ') + 'Es material fresco para la semana.',
     };
   }
+  // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba que ya publicó sus
+  // posteos no debe nada más: su frase es la de cierre, en verde —
+  // solo la tapa un problema real (los de arriba: la alerta roja, la
+  // falta — que la completa ya no genera —, el pedido, la pieza
+  // marcada, el material sin trabajar). Va ANTES de «termina hoy»:
+  // el fin del reloj no es un problema, es la decisión que se
+  // espera, y la frase lo dice.
+  if (f.prueba_completa && f.prueba_completa.completa) {
+    const dias = f.prueba ? Number(f.prueba.dias_restantes) : NaN;
+    return {
+      nivel: 'ok', estado_label: 'Prueba completa',
+      frase: 'Prueba completa — ya salieron sus ' + (f.prueba_completa.total || 3) + ' posteos',
+      sub: Number.isFinite(dias) && dias > 0
+        ? 'Le quedan ' + dias + (dias === 1 ? ' día' : ' días') + ' de reloj — esperando su decisión.'
+        : 'Esperando su decisión: la prueba ya dio todo lo que tenía que dar.',
+    };
+  }
   if (f.clase === 'prueba_corriendo' && f.prueba && f.prueba.termina_key && hoyKey && f.prueba.termina_key === hoyKey) {
     return {
       nivel: 'warn', estado_label: 'Prueba termina hoy',
@@ -2786,6 +2866,13 @@ function paseCliente(db, userId, opts) {
     manItem = { ...manItem, en_produccion: true };
     if (manItem.post) manItem.post = { ...manItem.post, tipo_label: tipoLabelPase(manItem.post) };
   }
+  // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba completa llega acá por
+  // el camino de respaldo (la producción de mañana la excluye a
+  // propósito) y el respaldo la pintaría «falta»: su mañana no está
+  // en falta — no se le debe. El estado pasa a «completa» y el
+  // detalle entero (teléfono, feed, balance, salud) lee esa marca.
+  const pcCli = (fila.prueba_completa && fila.prueba_completa.completa) ? fila.prueba_completa : null;
+  if (pcCli && !manItem.post && manItem.estado === 'falta') manItem = { ...manItem, estado: 'completa' };
   const hoyKey = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
   const manKey = hoyKey ? shiftDayKey(hoyKey, 1) : '';
   const horaSalida = (base.inicio && base.inicio.hora_salida) || '19:00';
@@ -2817,9 +2904,11 @@ function paseCliente(db, userId, opts) {
       else if (d.estado === 'falta') s = 'miss';
       return { letra: d.dia || '', estado: s, key: d.key || '' };
     }),
-    nota_semana: manItem.estado === 'falta'
-      ? 'Mañana queda cubierto cuando apruebes «Que lo arme Posty».'
-      : 'Todo armado. Solo falta tu toque de esta noche.',
+    nota_semana: pcCli && !manItem.post
+      ? 'Su prueba ya salió completa: sus ' + (pcCli.total || 3) + ' posteos están publicados.'
+      : manItem.estado === 'falta'
+        ? 'Mañana queda cubierto cuando apruebes «Que lo arme Posty».'
+        : 'Todo armado. Solo falta tu toque de esta noche.',
   };
   // --- su feed, como va a quedar
   const feedRows = safe(() => db.prepare(
@@ -2909,13 +2998,18 @@ function paseCliente(db, userId, opts) {
   if (hoyEst === 'publicado') salud.push({ s: 'ok', t: 'Posteo de hoy publicado', d: 'Salió ' + telefono.hoy.hora + ' sin fallas' });
   else if (hoyEst === 'programado') salud.push({ s: 'ok', t: 'Posteo de hoy programado', d: 'Sale ' + telefono.hoy.hora });
   else if (hoyEst === 'fallido') salud.push({ s: 'warn', t: 'El posteo de hoy no salió', d: 'Hay que rehacerlo' });
+  // (LOTE CONSERJE-PRUEBA-COMPLETA) Sin posteo hoy pero sin deuda:
+  // la prueba ya salió completa — no es un hueco, es el cierre.
+  else if (pcCli) salud.push({ s: 'ok', t: 'Hoy no debe posteo', d: 'Su prueba ya salió completa' });
   else salud.push({ s: 'warn', t: 'Hoy no tiene posteo', d: 'Nada cargado para hoy' });
   salud.push(pedidos.length
     ? { s: 'warn', t: pedidos.length === 1 ? 'Un pedido abierto' : pedidos.length + ' pedidos abiertos', d: 'El primero está acá al lado' }
     : { s: 'ok', t: 'Sin pedidos abiertos', d: '—' });
   salud.push(manItem.post
     ? { s: 'ok', t: 'Posteo de mañana listo', d: manItem.decision ? 'Ya decidido: ' + (manItem.decision.etiqueta || manItem.decision.decision) : 'Espera tu decisión acá al lado' }
-    : { s: 'warn', t: 'Sin posteo para mañana', d: 'Posty lo arma desde su Instagram — sin pedirle material al cliente' });
+    : pcCli
+      ? { s: 'ok', t: 'Mañana no debe posteo', d: 'Su prueba ya salió completa — esperando su decisión' }
+      : { s: 'warn', t: 'Sin posteo para mañana', d: 'Posty lo arma desde su Instagram — sin pedirle material al cliente' });
   if (impulso) {
     salud.push({ s: 'ok', t: 'Impulso activo', d: 'Día ' + (impulso.dia || '—') + ' de ' + (impulso.dias_total || '—') + ' · ' + fmtPlataPase(impulso.gasto_cents, impulso.moneda) + ' de ' + fmtPlataPase(impulso.presupuesto_cents, impulso.moneda) + (impulso.visitas_perfil != null ? ' · ' + impulso.visitas_perfil + ' visitas al perfil' : '') });
   } else {
@@ -2950,6 +3044,10 @@ function paseCliente(db, userId, opts) {
       lang: prod ? prod.lang || 'es' : 'es',
     },
     manana: manItem,
+    // (LOTE CONSERJE-PRUEBA-COMPLETA) La marca viaja al cliente del
+    // pase: el teléfono y la caja de control pintan la prueba
+    // completa en vez de «A cubrir» / «Que lo arme Posty».
+    prueba_completa: pcCli,
     telefono,
     feed: { celdas, balance },
     actividad,

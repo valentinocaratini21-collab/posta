@@ -41,7 +41,7 @@ const jsSrc = read('public/conserje.js');
 const swSrc = read('public/sw.js');
 const srvSrc = read('server.js');
 const vistaSrc = read('conserje-vista.js');
-t('A1 sello conserje.js?v=32', htmlSrc.includes('/conserje.js?v=32'));
+t('A1 sello conserje.js?v=33', htmlSrc.includes('/conserje.js?v=33'));
 t('A2 el inicio existe y la ficha completa queda detrás de su botón',
   jsSrc.includes('function mInicioHtml()') && jsSrc.includes('function mFichaCompletaHtml()') && jsSrc.includes('ficha-completa'));
 t('A3 la hoja de cambio/decisión existe (Agregado A)', jsSrc.includes('function abrirHojaPost(')

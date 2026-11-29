@@ -38,7 +38,7 @@ ok(SRV.includes("app.post('/api/admin/support/conserje/revision/deshacer'"), 'A5
 ok(SRV.includes("app.get('/api/admin/conserje/vista/pase'") && SRV.includes("app.get('/api/admin/conserje/vista/pase-cliente'"), 'A6 · rutas del pase y de su detalle');
 ok(CONS_HTML.includes('id="pase"') && CONS_HTML.includes('id="pzStage"') && CONS_HTML.includes('id="pzStrip"'), 'A7 · conserje.html trae el esqueleto del pase (home)');
 ok(CONS_HTML.includes('id="pzBtnConsola"') && CONS_HTML.includes('id="btnVistaPaseM"'), 'A7b · las dos puertas de vista existen donde se ven: «Consola completa» en el pase y «Pase» en la cabecera de la bandeja');
-ok(CONS_HTML.includes('conserje.js?v=32'), 'A8 · sello conserje.js?v=32');
+ok(CONS_HTML.includes('conserje.js?v=33'), 'A8 · sello conserje.js?v=33');
 ok(CONS_HTML.includes('Manrope'), 'A9 · la lámina del pase carga Manrope (la tipografía del mock)');
 ok(CONS_JS.includes("api('/api/admin/conserje/vista/pase')") && CONS_JS.includes('function pzRender(') && CONS_JS.includes('function pzDecide('), 'A10 · conserje.js trae el pase cableado (carga, render, decisión)');
 ok(CONS_JS.includes("'/api/admin/support/conserje/revision/deshacer'") && CONS_JS.includes("'/api/admin/conserje/correcciones'"), 'A11 · el pase usa las puertas reales: deshacer de la revisión y correcciones para el chat');

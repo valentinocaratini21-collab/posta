@@ -2342,6 +2342,9 @@
       ? 'Tu posteo de hoy ya salió.' + (t.manana ? ' El de mañana sale a las ' + hora + '.' : ' El de mañana lo estamos armando.')
       : t.hoy.estado === 'programado' ? 'Tu posteo de hoy sale a las ' + (t.hoy.hora || hora) + '.'
       : 'Tu posteo de hoy está en armado.';
+    // (LOTE CONSERJE-PRUEBA-COMPLETA) El teléfono de una prueba
+    // completa no promete armado: su prueba ya salió entera.
+    if (det.prueba_completa) greet = 'Su prueba ya salió completa: sus posteos de prueba están publicados.';
     var hoyCard;
     if (t.hoy.post_id || t.hoy.titulo) {
       var pill = t.hoy.estado === 'publicado' ? '<span class="pz-pill pz-pill-out">Publicado ' + esc(t.hoy.hora || hora) + ' ✓</span>'
@@ -2350,6 +2353,8 @@
       hoyCard = '<div class="pz-phone-sec"><h4>' + (t.hoy.estado === 'publicado' ? 'Salió hoy · ' + esc(t.hoy.hora || hora) : 'Sale hoy · ' + esc(t.hoy.hora || hora)) + '</h4><div class="pz-post-card">'
         + pzThumbBtn(c, t.hoy.img, t.hoy.tipo_label, t.hoy.titulo, 'lb-hoy')
         + '<div class="pz-pc-body"><b>' + esc(t.hoy.titulo || 'Tu posteo de hoy') + '</b><span>' + esc(t.hoy.tipo_label || '') + (t.hoy.linea ? ' · ' + esc(t.hoy.linea) : '') + '</span>' + pill + '</div></div></div>';
+    } else if (det.prueba_completa) {
+      hoyCard = '<div class="pz-phone-sec"><h4>Hoy</h4><div class="pz-post-card"><div class="pz-thumb-empty">✓</div><div class="pz-pc-body"><b>Prueba completa</b><span>Ya salieron sus posteos de prueba — hoy no debe ninguno.</span><span class="pz-pill pz-pill-out">Prueba completa</span></div></div></div>';
     } else {
       hoyCard = '<div class="pz-phone-sec"><h4>Hoy</h4><div class="pz-post-card"><div class="pz-thumb-empty">+</div><div class="pz-pc-body"><b>Sin posteo para hoy</b><span>' + esc(t.hoy.linea || 'Todavía no se cargó.') + '</span><span class="pz-pill pz-pill-miss">A cubrir</span></div></div></div>';
     }
@@ -2361,7 +2366,10 @@
     } else {
       var dec = det.manana ? det.manana.decision : null;
       var tit = 'Sin posteo para mañana', txt = 'La semana se cubre igual: Posty lo arma desde su Instagram.', pill = '<span class="pz-pill pz-pill-miss">A cubrir</span>';
-      if (dec && dec.decision === 'no_sale') { tit = 'Mañana no publica'; txt = 'Decidiste que mañana no publica. Se puede deshacer desde tu control.'; pill = '<span class="pz-pill pz-pill-miss">No sale</span>'; }
+      // (LOTE CONSERJE-PRUEBA-COMPLETA) Sin posteo mañana porque no
+      // debe ninguno: la tarjeta lo dice como cierre, no como hueco.
+      if (det.prueba_completa) { tit = 'Prueba completa'; txt = 'Ya salieron sus ' + ((det.prueba_completa && det.prueba_completa.total) || 3) + ' posteos de prueba — mañana no debe ninguno.'; pill = '<span class="pz-pill pz-pill-out">Prueba completa</span>'; }
+      else if (dec && dec.decision === 'no_sale') { tit = 'Mañana no publica'; txt = 'Decidiste que mañana no publica. Se puede deshacer desde tu control.'; pill = '<span class="pz-pill pz-pill-miss">No sale</span>'; }
       else if ((dec && dec.decision === 'pedir') || (det.manana && det.manana.estado === 'en_preparacion')) { tit = 'Posty lo está armando'; txt = 'La semana se cubre igual, sin pedirle material al cliente.'; pill = '<span class="pz-pill pz-pill-next">En producción</span>'; }
       manCard = '<div class="pz-phone-sec"><h4>Sale mañana · ' + esc(hora) + '</h4><div class="pz-post-card"><div class="pz-thumb-empty">+</div><div class="pz-pc-body"><b>' + tit + '</b><span>' + txt + '</span>' + pill + '</div></div></div>';
     }
@@ -2398,6 +2406,13 @@
         + (man.post ? '<div class="pz-d-title">' + esc(man.post.titulo) + '</div><div class="pz-d-sub">' + esc(man.post.tipo_label || '') + ' · mañana · ' + esc(hora) + '</div>' : '<div class="pz-d-title">Mañana no tiene posteo</div>')
         + '<div class="pz-verdict show ' + mv[0] + '"><span>' + esc(mv[1]) + '</span><button class="pz-undo" type="button" data-pz="undo">Deshacer</button></div>'
         + '</div></div>';
+    }
+    if (man.estado === 'completa') {
+      // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba ya dio sus posteos:
+      // no hay decisión de mañana que tomar — la caja lo dice y no
+      // ofrece botones que inviten a producir un posteo de más.
+      var totPc = (det && det.prueba_completa && det.prueba_completa.total) || 3;
+      return '<div><h4>Tu control · mañana</h4><div class="pz-decide"><div class="pz-d-title">Prueba completa</div><div class="pz-d-sub">Ya salieron sus ' + totPc + ' posteos de prueba — no debe ningún posteo más. Esperando su decisión.</div></div></div>';
     }
     if (!man.post) {
       if (man.estado === 'en_preparacion') {
