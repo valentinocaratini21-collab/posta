@@ -7617,3 +7617,11 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
   #inicioView .hf-ava-in{width:56px;height:56px}
   #inicioView .hf-ava-letter{font-size:22px}
 }
+
+/* LOTE CHAT-REINICIO-24H: el acceso discreto a la conversación
+   anterior (chat general y tarjeta de ideas de Subir). La vista
+   abre fresca a las 24 h; la historia vieja queda a un toque,
+   en letra chica y sin competir con la conversación de hoy. */
+.pz-chat-anterior{display:block;margin:2px auto 10px;background:none;border:none;color:var(--mut);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:6px 10px;text-decoration:underline;text-underline-offset:3px}
+.pz-idea-anterior-btn{margin-top:10px}
+.pz-idea-anterior{margin-top:8px;padding-top:10px;border-top:1.5px dashed var(--line)}

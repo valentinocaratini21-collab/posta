@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1406';
+const PZ_BUILD = '20261105-v1407';
 
 // (LOTE AUTO-UPDATE · 26/11) La app se actualiza sola. La navegación
 // es por hash: una sesión abierta NUNCA recarga la página, así que
@@ -10699,6 +10699,12 @@ let CHAT = [];       // [{role:'user'|'assistant', text}]
 // La carga el servidor en /api/ideas/chat; la leen chatMsgHtml (vía pzChatMsgFull)
 // y la tira de fijados. El borrado suave nunca llega acá (el servidor filtra).
 let CHAT_META = {};
+// (LOTE CHAT-REINICIO-24H) El segmento anterior del chat general:
+// ids que el servidor marcó como conversación vieja (más de 24 h
+// quieta). CHAT sigue completo — la VISTA abre sin esos mensajes y
+// los ofrece tras «Ver conversación anterior». Nada se borra.
+let CHAT_ANTERIOR = new Set();
+let CHAT_ANTERIOR_ABIERTA = false;
 let CHAT_NEXT_WEEK = null; // (v436) {n, total} de borradores ya armados de la semana que viene: lo cargan Inicio/Agenda (schedWeekCounts) y el saludo del chat lo hereda como línea — antes vivía en la línea de cupo de la Agenda.
 let CHAT_IDEA = null; // propuesta cerrada por el consultor {titulo, angulo, caption?, photo_index?, colors?}
 let CUSTOM_PAL = null; // paleta pedida por el cliente en el chat ("en rojo") — manda sobre la marca
@@ -14603,6 +14609,40 @@ async function pzBoostRecPintar() {
     if (cta) cta.onclick = () => { try { sessionStorage.setItem('pzBoostRecOff', '1'); } catch (e) {} try { if (typeof pzBoostOpenById === 'function') pzBoostOpenById(Number(m.post_id)); else if (typeof window.pzOpenBoostPick === 'function') window.pzOpenBoostPick(); } catch (e) {} };
   } catch (e) {}
 }
+// (LOTE CHAT-REINICIO-24H) El HTML del historial con el segmento
+// anterior plegado: la conversación vieja (más de 24 h quieta) no
+// se pinta de entrada — queda tras el botón discreto «Ver
+// conversación anterior», arriba de todo. CHAT no se toca: es solo
+// la vista. Al desplegar, el botón pasa a «Ocultar…» y la historia
+// completa vuelve a estar, en su orden de siempre.
+function pzChatHistorialHTML() {
+  const hayAnt = CHAT.some((m) => CHAT_ANTERIOR.has(Number(m.id)));
+  if (!hayAnt) return CHAT.map((m) => pzChatMsgFull(m)).join('');
+  const lista = CHAT_ANTERIOR_ABIERTA ? CHAT : CHAT.filter((m) => !CHAT_ANTERIOR.has(Number(m.id)));
+  const bar = `<button type="button" class="pz-chat-anterior" data-chat-anterior>${CHAT_ANTERIOR_ABIERTA ? gzT('Ocultar conversación anterior', 'Hide previous conversation') : gzT('Ver conversación anterior', 'See previous conversation')}</button>`;
+  return bar + lista.map((m) => pzChatMsgFull(m)).join('');
+}
+// El toque en «Ver conversación anterior»: delegado una sola vez,
+// como el resto de los delegados del chat. Repinta el historial con
+// el mismo camino de la carga y re-afirma las piezas que viven al
+// final del hilo (recomendación de impulsar, poller de trabajos).
+(function chatAnteriorDelegar() {
+  if (window.__chatAnteriorDelegado) return;
+  window.__chatAnteriorDelegado = true;
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-chat-anterior]') : null;
+    if (!b) return;
+    CHAT_ANTERIOR_ABIERTA = !CHAT_ANTERIOR_ABIERTA;
+    const box = document.getElementById('chatBox');
+    if (!box) return;
+    box.innerHTML = pzChatHistorialHTML();
+    try { pzChatReplySwipeInit(); } catch (err) {}
+    try { pzChatRenderPinned(); } catch (err) {}
+    try { pzBoostRecPintar(); } catch (err) {}
+    try { pzTrabajoPollerRetomar(); } catch (err) {}
+    if (!CHAT_ANTERIOR_ABIERTA) { try { chatScroll(); } catch (err) {} }
+  });
+})();
 async function chatLoadHistory() {
   try {
     const r = await api.get('/api/ideas/chat');
@@ -14619,9 +14659,22 @@ async function chatLoadHistory() {
       // (LOTE CHAT-MEJORAS) Meta por mensaje (reacción/fijado/editado).
       CHAT_META = {};
       (r.messages || []).forEach(m => { if (m && m.id) CHAT_META[Number(m.id)] = { reaction: m.reaction || '', pinned: Number(m.pinned) || 0, edited: Number(m.edited) || 0 }; });
+      // (LOTE CHAT-REINICIO-24H) La marca del segmento anterior que
+      // manda el servidor: la vista abre fresca y la conversación
+      // vieja queda a un toque. Un deep link (?msg=) a un mensaje
+      // anterior lo despliega solo, para que el ancla lo encuentre.
+      try {
+        CHAT_ANTERIOR = new Set((((r.segmento || {}).anterior_ids) || []).map(Number));
+        CHAT_ANTERIOR_ABIERTA = false;
+        if (CHAT_ANTERIOR.size) {
+          const q = new URLSearchParams((location.hash.split('?')[1] || ''));
+          const msgQ = Number(q.get('msg') || 0);
+          if (msgQ && CHAT_ANTERIOR.has(msgQ)) CHAT_ANTERIOR_ABIERTA = true;
+        }
+      } catch (e) { CHAT_ANTERIOR = new Set(); CHAT_ANTERIOR_ABIERTA = false; }
       const box = $('#chatBox');
       if (box) {
-        box.innerHTML = CHAT.map(m => pzChatMsgFull(m)).join('');
+        box.innerHTML = pzChatHistorialHTML();
         try { pzChatReplySwipeInit(); } catch (e) {}
         try { pzChatRenderPinned(); } catch (e) {}
         // (v846 · ÚLTIMO ABAJO) El re-render no se come la burbuja de voz
@@ -15438,7 +15491,10 @@ function chatCardHTML(compact, noEditChip, bareWrap, schedMode, mainScr, sheetCh
   // explica qué se le puede pedir al chat («hola! soy Posty. decime qué
   // necesitás...»). Sin historial abre con ese saludo; con historial, directo
   // en el chat: historial + input.
-  const msgs = CHAT.map(m => pzChatMsgFull(m)).join('');
+  // (LOTE CHAT-REINICIO-24H) La pintura inicial respeta el mismo
+  // pliegue que la carga: con segmento anterior marcado, la tarjeta
+  // nace fresca y la historia vieja tras su botón.
+  const msgs = pzChatHistorialHTML();
   // En la revisión va compacto: el saludo del chat ya dice lo mismo que la descripción.
   const desc = compact ? '' : `
     <p style="color:var(--mut);font-size:12.5px;line-height:1.6;margin:0 0 12px">Escribime como por WhatsApp — te armo posteos, te retoco borradores y te tiro ideas. Nada sale sin que lo veas vos primero.</p>`;
@@ -35444,7 +35500,7 @@ const PZ_SUBIR = { asset: null, kind: '', thumb: '', todo: false, answers: { cua
 // (LOTE SUBIR-VOZ-PRIMERO) Estado del flujo post-subida: el lote de
 // piezas recién subidas, la transcripción, lo entendido y su plan.
 const PZ_VP = { assets: [], transcript: '', entendido: null, plan: null, guarda: '', busy: false, editReciboId: 0, chipIntencion: '', chipTratamiento: '', topeNota: false };
-const PZ_IDEA = { idea: null, ejemplos: null, busy: false, cargada: false };
+const PZ_IDEA = { idea: null, ejemplos: null, busy: false, cargada: false, anterior: null, anteriorAbierta: false };
 function pzSubirPayload() {
   const a = PZ_SUBIR.answers;
   const capEl = document.getElementById('pzSubirCapTxt');
@@ -35462,7 +35518,7 @@ async function subirView() {
   PZ_SUBIR.asset = null; PZ_SUBIR.kind = ''; PZ_SUBIR.thumb = ''; PZ_SUBIR.extra = ''; PZ_SUBIR.todo = false; PZ_SUBIR.busy = false;
   PZ_SUBIR.answers = { cuando: 'posty', promo: 'no', mejora: 'si', caption: 'posty', subs: 'si' };
   PZ_VP.assets = []; PZ_VP.transcript = ''; PZ_VP.entendido = null; PZ_VP.plan = null; PZ_VP.guarda = ''; PZ_VP.busy = false; PZ_VP.editReciboId = 0; PZ_VP.chipIntencion = ''; PZ_VP.chipTratamiento = ''; PZ_VP.topeNota = false;
-  PZ_IDEA.idea = null; PZ_IDEA.ejemplos = null; PZ_IDEA.busy = false; PZ_IDEA.cargada = false;
+  PZ_IDEA.idea = null; PZ_IDEA.ejemplos = null; PZ_IDEA.busy = false; PZ_IDEA.cargada = false; PZ_IDEA.anterior = null; PZ_IDEA.anteriorAbierta = false;
   PZ_EVENTO.es = false; PZ_EVENTO.respondida = false; PZ_EVENTO.nombre = ''; PZ_EVENTO.nombreOk = false; PZ_EVENTO.leido = ''; PZ_EVENTO.fecha = ''; PZ_EVENTO.caraAsset = 0; PZ_EVENTO.caraThumb = ''; PZ_EVENTO.postId = 0; PZ_EVENTO.pedidoId = 0; PZ_EVENTO.busy = false;
   PZ_CERO.idea = ''; PZ_CERO.ent = null; PZ_CERO.conf = { quien: false, fecha: false, que: false }; PZ_CERO.datos = { nombre: '', quien: '', fecha: '', que: '' }; PZ_CERO.caraAsset = 0; PZ_CERO.caraThumb = ''; PZ_CERO.postId = 0; PZ_CERO.pedidoId = 0; PZ_CERO.busy = false;
   const chips = (q, opts) => `<div class="chips">${opts.map(o => `<button type="button" class="chip${o.on ? ' on' : ''}" data-subir-q="${q}" data-subir-v="${o.v}">${o.on ? '✓ ' : ''}${o.t}</button>`).join('')}</div>`;
@@ -36032,6 +36088,21 @@ function pzIdeaPiezasPintar() {
   const el = document.getElementById('pzIdeaPiezas');
   if (el) el.textContent = pzIdeaPiezasHTML();
 }
+// (LOTE CHAT-REINICIO-24H) La conversación anterior de la tarjeta:
+// el botón discreto y, al desplegar, el hilo de esa idea con su
+// posteo — de lectura, porque la conversación nueva ya tiene su
+// propio campo arriba. Nada de esto toca la idea vigente.
+function pzIdeaAnteriorHTML(idea, en) {
+  const btn = `<button type="button" class="pz-idea-link pz-idea-anterior-btn" id="pzIdeaAnteriorBtn">${PZ_IDEA.anteriorAbierta ? (en ? 'Hide previous conversation' : 'Ocultar conversación anterior') : (en ? 'See previous conversation' : 'Ver conversación anterior')}</button>`;
+  if (!PZ_IDEA.anteriorAbierta) return btn;
+  const p = idea.posteo;
+  const src = p && p.image_path ? (typeof mv === 'function' ? mv(p.image_path, 640) : p.image_path) : '';
+  const postHtml = p ? `<div class="pz-idea-post">${src ? `<img src="${esc(src)}" alt="">` : ''}
+        ${p.caption ? `<div class="pz-idea-post-cap">${esc(String(p.caption).slice(0, 140))}</div>` : ''}
+        <div class="pz-idea-post-when">${p.published ? (en ? 'Already out' : 'Ya salió') : (en ? 'Goes out ' : 'Sale ') + esc(p.dia_label || '')}${p.hora ? ' · ' + esc(p.hora) : ''}</div>
+        <button type="button" class="pz-idea-link" id="pzIdeaVerAnterior">${en ? 'See it in your week' : 'Verlo en tu semana'}</button></div>` : '';
+  return btn + `<div class="pz-idea-anterior">${pzIdeaHiloHTML(idea)}${postHtml}</div>`;
+}
 function pzIdeaPintar() {
   const en = pzVozEn();
   const card = document.getElementById('pzIdeaCard');
@@ -36081,8 +36152,24 @@ function pzIdeaPintar() {
     card.querySelectorAll('[data-ej]').forEach((b) => { b.onclick = () => { const ta = document.getElementById('pzIdeaTexto'); const v = (PZ_IDEA.ejemplos || {})[b.getAttribute('data-ej')]; if (ta && v) { ta.value = v; ta.focus(); } }; });
     pzIdeaPiezasPintar();
   }
+  // (LOTE CHAT-REINICIO-24H) La conversación anterior queda al pie
+  // de la tarjeta, discreta y a un toque — con la cara vigente
+  // (virgen, recibida o resuelta) intacta arriba.
+  const ant = PZ_IDEA.anterior;
+  if (ant) {
+    card.insertAdjacentHTML('beforeend', pzIdeaAnteriorHTML(ant, en));
+    const ab = document.getElementById('pzIdeaAnteriorBtn');
+    if (ab) ab.onclick = () => { PZ_IDEA.anteriorAbierta = !PZ_IDEA.anteriorAbierta; pzIdeaPintar(); };
+    const verA = document.getElementById('pzIdeaVerAnterior');
+    if (verA && ant.posteo) verA.onclick = () => { try { sessionStorage.setItem('pz_ver_grilla', String(ant.posteo.id)); } catch (e) {} location.hash = '#/app/inicio'; };
+  }
   const otra = document.getElementById('pzIdeaOtra');
-  if (otra) otra.onclick = () => { PZ_IDEA.idea = null; pzIdeaPintar(); };
+  if (otra) otra.onclick = () => {
+    // Empezar otra idea no pierde la que se deja: pasa a ser la
+    // conversación anterior de esta misma tarjeta.
+    if (PZ_IDEA.idea && !PZ_IDEA.anterior) { PZ_IDEA.anterior = PZ_IDEA.idea; PZ_IDEA.anteriorAbierta = false; }
+    PZ_IDEA.idea = null; pzIdeaPintar();
+  };
   const ver = document.getElementById('pzIdeaVer');
   if (ver && idea && idea.posteo) ver.onclick = () => { try { sessionStorage.setItem('pz_ver_grilla', String(idea.posteo.id)); } catch (e) {} location.hash = '#/app/inicio'; };
   const env = document.getElementById('pzIdeaEnviar');
@@ -36173,6 +36260,11 @@ async function pzIdeaCargar() {
       if (r && r.ok) {
         if (!vigente()) return;
         PZ_IDEA.idea = r.idea || null;
+        // (LOTE CHAT-REINICIO-24H) La conversación anterior (resuelta
+        // hace más de 24 h) viaja aparte: la tarjeta abre virgen y
+        // esa historia queda a un toque, sin perderla.
+        PZ_IDEA.anterior = r.anterior || null;
+        PZ_IDEA.anteriorAbierta = false;
         PZ_IDEA.ejemplos = r.ejemplos || null;
         PZ_IDEA.cargada = true;
         pzIdeaPintar();

@@ -17889,6 +17889,85 @@ function pzChatHoyPrimero(drafts, todayPostId) {
   return list;
 }
 
+// (LOTE CHAT-REINICIO-24H · dueño 29/11) El segmento vigente del
+// chat general: la VISTA se reinicia cuando la conversación lleva
+// más de 24 h quieta. El servidor no borra ni deja de mandar nada —
+// solo MARCA los mensajes del segmento anterior (anterior_ids) y el
+// cliente los esconde tras «Ver conversación anterior», a un toque.
+// El corte es la cadena de actividad sin huecos de más de 24 h que
+// llega hasta el último mensaje; si el último mensaje ya pasó las
+// 24 h, el segmento vigente nace vacío. NUNCA caen en el segmento
+// anterior (el trabajo abierto no se reinicia):
+//   · los mensajes fijados por el cliente (pinned);
+//   · los mensajes de una idea de Subir todavía sin resolver — la
+//     idea abierta se sigue viendo, con su hilo entero;
+//   · un pedido del chat todavía pendiente de revisión, con la
+//     respuesta que lo sigue (el intercambio se lee entero);
+//   · la cola sin respuesta: mensajes del cliente a los que Posty
+//     todavía no contestó nunca quedan escondidos;
+//   · el pedido que la primera respuesta del segmento nuevo
+//     contesta: su contexto va pegado arriba de la resolución.
+// Fail-soft total: ante cualquier duda se devuelve null y el chat
+// se ve como siempre — el reinicio jamás puede romper el historial.
+function pzChatSegmento(uid, msgs) {
+  try {
+    if (!Array.isArray(msgs) || !msgs.length) return null;
+    const H24 = 24 * 3600 * 1000;
+    const now = Date.now();
+    const ts = msgs.map((m) => pzParseTsChat(m && m.created_at));
+    let corte = msgs.length;
+    if (now - ts[ts.length - 1] <= H24) {
+      corte = msgs.length - 1;
+      while (corte > 0 && (ts[corte] - ts[corte - 1]) <= H24) corte--;
+    }
+    if (corte <= 0) return null;
+    const extra = new Map();
+    try {
+      const ids = msgs.map((m) => Number(m && m.id)).filter((x) => x > 0);
+      if (ids.length) {
+        const ph = ids.map(() => '?').join(',');
+        for (const r of db.prepare(`SELECT id, hilo, idea_id FROM chat_messages WHERE id IN (${ph})`).all(...ids)) extra.set(Number(r.id), r);
+      }
+    } catch (e) {}
+    const abiertas = new Set();
+    try {
+      const iids = [...new Set([...extra.values()].map((r) => Number(r.idea_id) || 0).filter((x) => x > 0))];
+      for (const iid of iids) {
+        const ir = db.prepare('SELECT estado FROM subir_ideas WHERE id = ?').get(iid);
+        if (ir && String(ir.estado) !== 'resuelta') abiertas.add(iid);
+      }
+    } catch (e) {}
+    const pendientes = new Set();
+    try {
+      const uids2 = msgs.filter((m) => m && m.role === 'user').map((m) => Number(m.id)).filter((x) => x > 0);
+      if (uids2.length) {
+        const ph = uids2.map(() => '?').join(',');
+        for (const r of db.prepare(`SELECT message_id FROM support_voz_pedidos WHERE message_id IN (${ph}) AND estado = 'pendiente'`).all(...uids2)) pendientes.add(Number(r.message_id));
+      }
+    } catch (e) {}
+    const queda = new Set();
+    let ultResp = -1;
+    for (let i = 0; i < corte; i++) if (msgs[i].role === 'assistant') ultResp = i;
+    for (let i = ultResp + 1; i < corte; i++) queda.add(i);
+    for (let i = 0; i < corte; i++) {
+      const m = msgs[i];
+      if (Number(m.pinned) === 1) { queda.add(i); continue; }
+      const ex = extra.get(Number(m.id));
+      const iid = ex ? Number(ex.idea_id) || 0 : 0;
+      if (iid && abiertas.has(iid)) { queda.add(i); continue; }
+      if (m.role === 'user' && pendientes.has(Number(m.id))) {
+        queda.add(i);
+        for (let j = i + 1; j < corte; j++) { if (msgs[j].role === 'assistant') { queda.add(j); break; } if (msgs[j].role === 'user') break; }
+      }
+    }
+    if (corte < msgs.length && msgs[corte].role === 'assistant' && corte > 0 && msgs[corte - 1].role === 'user') queda.add(corte - 1);
+    const anterior_ids = [];
+    for (let i = 0; i < corte; i++) if (!queda.has(i)) anterior_ids.push(Number(msgs[i].id));
+    if (!anterior_ids.length) return null;
+    return { anterior_ids };
+  } catch (e) { return null; }
+}
+
 app.get('/api/ideas/chat', (req, res) => {
   if (!req.session.userId) return res.json({ messages: [], welcome: req.query.lang === 'en' ? "hi! i'm posty 🤖 how can i help? you can ask me what i do, how much it costs or how the free trial works." : 'hola! soy posty 🤖 en qué te ayudo? podés preguntarme qué hago, cuánto sale o cómo es la prueba gratis.' });
   const uid = req.session.userId;
@@ -18035,7 +18114,11 @@ app.get('/api/ideas/chat', (req, res) => {
   // envío (app.js), que es el fallback que el invitado realmente ve
   // (su POST está frenado por la hoja de cuenta: guestBackstop).
   // Registrado: null, el cliente conserva su comportamiento de hoy.
-  res.json({ messages: msgs, idea: idea && idea.titulo ? idea : null, welcome, first_pick, welcome_regen, today_post: todayPost, fixed_lang: chatGuestBrandLang(uid), taste_proposal: tasteMemory.proposalPayload(db, uid, langOfUser(uid)) });
+  // (LOTE CHAT-REINICIO-24H) La marca del segmento anterior viaja
+  // con el historial completo: los mensajes son los mismos de
+  // siempre, en el mismo orden; el cliente decide la vista.
+  const segmento = pzChatSegmento(uid, msgs);
+  res.json({ messages: msgs, segmento, idea: idea && idea.titulo ? idea : null, welcome, first_pick, welcome_regen, today_post: todayPost, fixed_lang: chatGuestBrandLang(uid), taste_proposal: tasteMemory.proposalPayload(db, uid, langOfUser(uid)) });
 });
 
 // ---------- 💬 CHAT-MEJORAS · reacciones / fijar / editar / borrar / buscar ----------
@@ -21806,6 +21889,34 @@ function subirIdeaEjemplos(uid) {
       : 'para nuestro aniversario quiero un posteo especial');
   return { producto, fecha };
 }
+// (LOTE CHAT-REINICIO-24H) Parseo tolerante de las marcas de tiempo
+// del chat (SQLite «YYYY-MM-DD HH:MM:SS» UTC o ISO con Z): epoch ms,
+// 0 si no se puede leer.
+function pzParseTsChat(s) {
+  const raw = String(s || '');
+  if (!raw) return 0;
+  const d = new Date(raw.replace(' ', 'T') + (/Z$|[+-]\d{2}:?\d{2}$/.test(raw) ? '' : 'Z'));
+  return isNaN(d) ? 0 : d.getTime();
+}
+// (LOTE CHAT-REINICIO-24H) La última actividad del hilo de una idea:
+// el mensaje más nuevo entre los suyos (el que la abrió + los
+// enlazados por idea_id), su resuelta_at y su created_at. De acá
+// sale el reinicio de la vista: SOLO una idea RESUELTA cuyo hilo
+// lleva más de 24 h quieto abre la tarjeta en blanco — una idea
+// abierta jamás se reinicia (queda a la vista hasta resolverse) y
+// cualquier mensaje nuevo en su hilo (una resolución tardía) la
+// refresca solo, sin tocar una sola fila.
+function subirIdeaUltimaActividad(uid, row) {
+  let ult = pzParseTsChat(row.created_at);
+  const ra = pzParseTsChat(row.resuelta_at);
+  if (ra > ult) ult = ra;
+  try {
+    const m = db.prepare('SELECT MAX(created_at) AS mx FROM chat_messages WHERE user_id = ? AND (id = ? OR idea_id = ?)').get(uid, Number(row.message_id), Number(row.id));
+    const mx = m ? pzParseTsChat(m.mx) : 0;
+    if (mx > ult) ult = mx;
+  } catch (e) {}
+  return ult;
+}
 // (LOTE RESPUESTA-HILO-IDEA) El hilo de UNA idea, en orden de
 // conversación: el mensaje que la abrió (subir_ideas.message_id) +
 // todo mensaje enlazado por idea_id (los seguimientos del cliente
@@ -21898,7 +22009,24 @@ app.get('/api/subir/idea', requireAuth, (req, res) => {
   try {
     const uid = req.session.userId;
     const row = db.prepare('SELECT * FROM subir_ideas WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(uid);
-    return res.json({ ok: true, idea: subirIdeaPayload(uid, row), ejemplos: subirIdeaEjemplos(uid) });
+    // (LOTE CHAT-REINICIO-24H · dueño 29/11) El reinicio de las 24 h
+    // es de la VISTA, no del registro: si la última idea está
+    // RESUELTA y su hilo lleva más de 24 h sin actividad, la tarjeta
+    // abre virgen (idea: null) y esa conversación viaja como
+    // «anterior» para que el cliente la despliegue con un toque.
+    // Nada se borra ni se esconde de este lado: la fila y su hilo
+    // quedan intactos y el conserje los sigue viendo completos. Una
+    // idea todavía abierta NUNCA se reinicia (viaja como idea,
+    // tenga la edad que tenga), y una resolución que cae sobre una
+    // idea vieja la devuelve a la vista sola: su mensaje nuevo pone
+    // la última actividad en ahora y el reinicio no se aplica.
+    let idea = subirIdeaPayload(uid, row);
+    let anterior = null;
+    if (row && String(row.estado) === 'resuelta' && idea) {
+      const ult = subirIdeaUltimaActividad(uid, row);
+      if (ult && (Date.now() - ult) > 24 * 3600 * 1000) { anterior = idea; idea = null; }
+    }
+    return res.json({ ok: true, idea, anterior, ejemplos: subirIdeaEjemplos(uid) });
   } catch (e) { console.error('[subir-idea-get]', e.message); return res.status(500).json({ ok: false, error: 'No se pudo leer tu idea' }); }
 });
 // (LOTE RESPUESTA-HILO-IDEA · decisión del dueño 23/11 04:03) La
@@ -50286,7 +50414,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1406';
+const BUILD_ID = '20261105-v1407';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
