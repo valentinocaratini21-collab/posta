@@ -9,21 +9,24 @@
    suprimía con CHAT-NO-REPETIDO (v1353) cuando había posteo del día,
    porque el héroe traía su propia puerta (pzVozStripHTML) — al salir
    el héroe, esa puerta también salió.
-   EL CAMBIO (solo composición de inicioView):
-   - Debajo del feed (tras .iwp-cols: en móvil después de .iwp-main,
-     en web cerrando la composición) vuelve el bloque del posteo del
-     día: pzHoyHoyHTML con los mismos datos de siempre (marco IG +
-     tira de cambio escrito), compuesto como hoyBloqueHTML.
-   - La tarjeta general de chat se monta SIEMPRE (chatGeneralHTML,
-     solo se excluye al visitante): muere la supresión CHAT-NO-
-     REPETIDO. Orden final: feed → posteo del día → chat. Las dos
-     puertas conviven: la tira del bloque para el posteo del día, la
-     tarjeta general debajo para todo lo demás.
-   - El feed no se toca (tira, perfil, grilla, casilla de hoy con su
-     chapita) y la pantalla propia del posteo (v1414) tampoco.
-   - Sin posteo del día: sin bloque y sin hueco; el chat, presente.
-   §A estáticos · §B VM (iwpChatCardHTML real) · §C boot real + API ·
-   §D Chromium táctil (los 4 casos del encargo + QA a 390px). */
+   EL CAMBIO DE v1427 (solo composición de inicioView):
+   - Debajo del feed vuelve el bloque del posteo del día
+     (pzHoyHoyHTML como hoyBloqueHTML) y la tarjeta general de chat
+     se monta SIEMPRE (chatGeneralHTML): muere CHAT-NO-REPETIDO.
+   (ACTUALIZACIÓN DE VERDAD · LOTE INICIO-SIN-TARJETA-DIA · v1429 ·
+   29/11 17:39+17:41: el dueño VIO el Inicio de v1427 y ordenó
+   sacar AMBAS piezas — textual: «Quiero que elimines esa parte en
+   la pantalla de inicio porque ya la información está en el feed
+   con la muestra de que sale el posteo nuevo» y «El chat de abajo
+   tambien esta de mas». Las aserciones centrales de esta suite
+   quedan SUPERADAS y se reescriben a la verdad vigente, sin
+   borrarlas en silencio: el Inicio es SOLO el feed — sin bloque
+   del día y sin tarjeta de chat —; el posteo vive en su pantalla
+   propia (v1414, intacta) y el chat en la suya (#/app/chat). Los
+   pins de sello van a v1429.)
+   §A estáticos · §B VM (iwpChatCardHTML real, sigue definida) ·
+   §C boot real + API · §D Chromium táctil (Inicio solo feed +
+   detalle intacto + chat en su pantalla + QA a 390px). */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -47,27 +50,27 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Argentina/Buenos_Aires';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1427'"), 'A1 · BUILD de server.js en v1427');
-ok(APP.includes("const PZ_BUILD = '20261105-v1427'"), 'A2 · PZ_BUILD de app.js en v1427 (paridad)');
-ok(IDX.includes('app.js?v=1010'), 'A3 · index ES sirve app.js?v=1010');
-ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 bumpeado en AMBOS index (el lote toca styles.css)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1429'"), 'A1 · BUILD de server.js en v1429');
+ok(APP.includes("const PZ_BUILD = '20261105-v1429'"), 'A2 · PZ_BUILD de app.js en v1429 (paridad)');
+ok(IDX.includes('app.js?v=1011'), 'A3 · index ES sirve app.js?v=1011');
+ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (v1429 no toca styles.css)');
 const CSS = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
-ok(CSS.includes('#inicioView>.iwp-chat{display:block'), 'A4b · la tarjeta de chat se VE en su posición nueva también en móvil (su display:none era del rail de escritorio)');
-ok(APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · inicioView vuelve a componer el bloque del posteo del día (pzHoyHoyHTML)');
-ok(APP.includes('const hoyBloqueHTML = (!HF_VISITOR && hoyPostR1)'), 'A6 · el bloque se compone solo con posteo del día y fuera de visita');
-ok(APP.includes("const chatGeneralHTML = HF_VISITOR ? '' : iwpChatCardHTML(enHome);"), 'A7 · la tarjeta general de chat se compone SIEMPRE (solo la visita queda fuera)');
-ok(!APP.includes("HF_VISITOR || hoyPostR1 ? '' : iwpChatCardHTML(enHome)"), 'A8 · la supresión CHAT-NO-REPETIDO murió: ya no queda su forma en el bundle');
+ok(CSS.includes('#inicioView>.iwp-chat{display:block'), 'A4b · la regla de visibilidad de v1427 queda en el CSS (inocua: la tarjeta ya no se monta en el Inicio)');
+ok(!APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · [v1429] inicioView ya NO compone el bloque del posteo del día (la aserción de v1427 queda superada)');
+ok(!APP.includes('const hoyBloqueHTML'), 'A6 · [v1429] el compuesto hoyBloqueHTML salió de inicioView');
+ok(!APP.includes('const chatGeneralHTML'), 'A7 · [v1429] la tarjeta general de chat ya NO se compone en inicioView (vive en su pantalla propia)');
+ok(!APP.includes("HF_VISITOR || hoyPostR1 ? '' : iwpChatCardHTML(enHome)"), 'A8 · la supresión CHAT-NO-REPETIDO sigue muerta (no volvió ninguna forma de la tarjeta al Inicio)');
 {
   const iGrid = APP.indexOf('${gridHTML}');
   const iBloque = APP.indexOf('${hoyBloqueHTML}');
   const iChat = APP.indexOf('${chatGeneralHTML}');
-  ok(iGrid > 0 && iBloque > iGrid && iChat > iBloque, 'A9 · orden en la fuente del retorno: grilla → bloque del día → tarjeta de chat', `grid=${iGrid} bloque=${iBloque} chat=${iChat}`);
+  ok(iGrid > 0 && iBloque === -1 && iChat === -1, 'A9 · [v1429] el retorno de inicioView rinde la grilla y NINGUNO de los dos bloques (ni el del día ni la tarjeta de chat)', `grid=${iGrid} bloque=${iBloque} chat=${iChat}`);
 }
 ok(APP.includes('function pzHoyHoyHTML(p, o)') && APP.includes('function pzHoyCardHTML(p, o)') && APP.includes('function iwpChatCardHTML(en)'), 'A10 · pzHoyHoyHTML, pzHoyCardHTML e iwpChatCardHTML siguen definidos');
 ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A11 · la pantalla del detalle sigue componiendo su héroe (marco IG) como en v1414');
 
 // ---------- §B: VM con iwpChatCardHTML real ----------
-console.log('\n— B. VM: la tarjeta general de chat —');
+console.log('\n— B. VM: la tarjeta general de chat (definición viva; ya no se monta en el Inicio) —');
 function extractFn(src, name) {
   let i = src.indexOf('function ' + name + '(');
   if (i === -1) throw new Error('no fn: ' + name);
@@ -84,7 +87,7 @@ function extractFn(src, name) {
   vm.createContext(sb);
   vm.runInContext(extractFn(APP, 'iwpChatCardHTML'), sb);
   const hEs = vm.runInContext('iwpChatCardHTML', sb)(false);
-  ok(hEs.includes('iwp-chat') && hEs.includes('Escribile a Posty') && hEs.includes('pzChatGeneralAbrir()'), 'B1 · la tarjeta ES trae su puerta al chat general', hEs.slice(0, 120));
+  ok(hEs.includes('iwp-chat') && hEs.includes('Escribile a Posty') && hEs.includes('pzChatGeneralAbrir()'), 'B1 · la tarjeta ES se sigue componiendo igual (la función no se rompió)', hEs.slice(0, 120));
   const hEn = vm.runInContext('iwpChatCardHTML', sb)(true);
   ok(hEn.includes('Write to Posty'), 'B2 · la tarjeta EN habla inglés');
 }
@@ -129,7 +132,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1427', 'C1 · /api/version sirve v1427', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1429', 'C1 · /api/version sirve v1429', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -147,7 +150,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const cab2 = String(reg2.setCookie).split(';')[0];
     const cname2 = cab2.split('=')[0], cvalue2 = cab2.slice(cname2.length + 1);
     ok(!!cvalue2, 'C3 · registro de la cuenta sin posteo de hoy');
-    let hoyId = 0, ayerId = 0;
+    let hoyId = 0;
     const hoyYmd = ymdInTz(new Date(), TZ);
     {
       const db = new DatabaseSync(dbPath);
@@ -170,7 +173,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
         return uid;
       };
       const uid = seedUser(email);
-      ayerId = ins(uid, { user_id: uid, image_path: '/media/es-3.jpg', caption: 'El pan dulce, recién salido', status: 'published', media_type: 'image', ig_media_id: 'igm_ayer_1', scheduled_at: zonedWallToUtc(shiftYmd(hoyYmd, -1), '19:00', TZ), published_at: zonedWallToUtc(shiftYmd(hoyYmd, -1), '19:01', TZ), approval: 'approved' });
+      ins(uid, { user_id: uid, image_path: '/media/es-3.jpg', caption: 'El pan dulce, recién salido', status: 'published', media_type: 'image', ig_media_id: 'igm_ayer_1', scheduled_at: zonedWallToUtc(shiftYmd(hoyYmd, -1), '19:00', TZ), published_at: zonedWallToUtc(shiftYmd(hoyYmd, -1), '19:01', TZ), approval: 'approved' });
       ins(uid, { user_id: uid, image_path: '/media/es-4.jpg', caption: 'La torta de pera', status: 'published', media_type: 'image', ig_media_id: 'igm_torta_1', scheduled_at: zonedWallToUtc(shiftYmd(hoyYmd, -3), '19:00', TZ), published_at: zonedWallToUtc(shiftYmd(hoyYmd, -3), '19:01', TZ), approval: 'approved' });
       hoyId = ins(uid, { user_id: uid, image_path: '/media/es-1.jpg', caption: 'Una semana de Malvón — el posteo de hoy', hashtags: '#malvon #palermo', status: 'scheduled', media_type: 'carousel', carousel_paths: JSON.stringify(['/media/es-1.jpg', '/media/es-2.jpg', '/media/es-3.jpg']), scheduled_at: zonedWallToUtc(hoyYmd, '19:00', TZ), approval: 'auto', redo_left: 2 });
       ins(uid, { user_id: uid, image_path: '/media/es-2.jpg', caption: 'El posteo de mañana', status: 'scheduled', media_type: 'image', scheduled_at: zonedWallToUtc(shiftYmd(hoyYmd, 1), '19:00', TZ), approval: 'auto' });
@@ -179,13 +182,12 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       db.close();
     }
     const cookie = `${cname}=${cvalue}`;
-    const cookie2 = `${cname2}=${cvalue2}`;
-    const bundle = await (await fetch(`${BASE}/app.js?v=1010`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1427'") && bundle.includes('pzHoyHoyHTML(hoyPostR1') && !bundle.includes("HF_VISITOR || hoyPostR1 ? '' : iwpChatCardHTML(enHome)"), 'C4 · el bundle servido es el del lote (bloque vuelve, supresión fuera)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1011`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1429'") && !bundle.includes('pzHoyHoyHTML(hoyPostR1') && !bundle.includes('const chatGeneralHTML'), 'C4 · el bundle servido es el de v1429 (sin bloque del día ni tarjeta de chat en el Inicio)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1010'), 'C5 · el index servido (con sesión) apunta a app.js?v=1010');
+    ok(idxHtml.includes('app.js?v=1011'), 'C5 · el index servido (con sesión) apunta a app.js?v=1011');
 
-    console.log('\n— D. Chromium táctil: feed arriba, posteo del día y chat abajo —');
+    console.log('\n— D. Chromium táctil: el Inicio es SOLO el feed (verdad v1429) —');
     let pw = null;
     for (const cand of [path.join(os.homedir(), 'workspace/posty-stores/tools/node_modules/playwright-core'), '/tmp/pw-boot/node_modules/playwright-core']) {
       try { pw = require(cand); break; } catch (e) {}
@@ -249,10 +251,6 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       const q = (s) => document.querySelector(s);
       const qa = (s) => [...document.querySelectorAll(s)];
       const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; };
-      const absY = (el) => { const r = el.getBoundingClientRect(); return { top: r.top + window.scrollY, bottom: r.bottom + window.scrollY }; };
-      const grid = q('.hf-grid');
-      const bloque = q('#inicioView .pz-hoy-hoy');
-      const chat = q('#inicioView .iwp-chat');
       const tileHoy = q(`.hf-tile[data-post-id="${ids.hoy}"]`);
       const detTira = q('.pz-hoy-tira-detalle');
       return {
@@ -261,76 +259,31 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
         perfilHead: !!q('.hf-head'),
         grilla: qa('.hf-grid').length,
         tiles: qa('.hf-tile[data-post-id]').length,
-        gridPos: grid ? absY(grid) : null,
         tileHoy: !!tileHoy,
         tileHoyBadge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-badge')),
         tiraSemana: !!q('#pzHoyTira'),
         tiraDetalleHoy: !!(detTira && detTira.getAttribute('data-pz-hoy-detalle') === String(ids.hoy)),
-        bloque: !!bloque,
-        bloquePos: bloque ? absY(bloque) : null,
-        bloqueTitulo: bloque ? bloque.textContent.replace(/\s+/g, ' ').slice(0, 60) : '',
-        marcoEnBloque: !!(bloque && bloque.querySelector('.pz-ig')),
-        tiraEnBloque: !!(bloque && bloque.querySelector('.pz-voz-input') && bloque.querySelector('[data-pz-voz-send]')),
-        chat: !!chat,
-        chatPos: chat ? absY(chat) : null,
-        chatEnRail: !!(chat && chat.closest('.iwp-rail')),
+        bloque: !!q('#inicioView .pz-hoy-hoy'),
+        marcoEnInicio: !!q('#inicioView .pz-ig'),
+        chat: !!q('#inicioView .iwp-chat'),
         marcoEnDetalle: !!q('.apv-wrap .pz-ig'),
       };
     }, { hoy: hoyId });
 
-    // (1) El Inicio completo: feed arriba, bloque del día abajo, chat al final.
+    // (1) El Inicio: SOLO el feed (las piezas de v1427 ya no están).
     await page.goto(`${BASE}/#/app/inicio`, { waitUntil: 'load' });
     await page.waitForSelector('#inicioView', { timeout: 25000 }).catch(() => {});
     await limpiarOverlays();
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
-    await esperarEval(page, () => !!document.querySelector('#inicioView .pz-hoy-hoy'), null, 15000);
     await page.waitForTimeout(600);
     const eIni = await estructura();
     ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.tiraSemana, 'D1 · el feed sigue arriba, intacto: tira, perfil y grilla como en INICIO-FEED-PRIMERO', JSON.stringify(eIni));
     ok(eIni.tileHoy && eIni.tileHoyBadge && eIni.tiraDetalleHoy, 'D2 · la casilla de hoy en la grilla y la tarjeta del día en la tira, intactas', JSON.stringify(eIni));
-    ok(eIni.bloque && eIni.marcoEnBloque && /POSTEO DE HOY/.test(eIni.bloqueTitulo), 'D3 · el bloque del posteo del día VOLVIÓ al Inicio, con su marco de Instagram', JSON.stringify(eIni));
-    ok(eIni.bloquePos && eIni.gridPos && eIni.bloquePos.top >= eIni.gridPos.bottom - 2, 'D4 · el bloque está DEBAJO de la grilla (no arriba: el feed manda)', JSON.stringify({ grid: eIni.gridPos, bloque: eIni.bloquePos }));
-    ok(eIni.tiraEnBloque, 'D5 · el bloque trae su puerta de cambio escrito (la tira de voz)', JSON.stringify(eIni));
-    ok(eIni.chat && !eIni.chatEnRail && eIni.chatPos && eIni.bloquePos && eIni.chatPos.top >= eIni.bloquePos.bottom - 2, 'D6 · la tarjeta general de chat está SIEMPRE, debajo del bloque (ya no vive en el rail ni se suprime)', JSON.stringify({ chat: eIni.chatPos, bloque: eIni.bloquePos, enRail: eIni.chatEnRail }));
-    await page.screenshot({ path: path.join(QA, 'inicio-completo-otra-vez.png'), fullPage: true });
-
-    // (1b) La tira del bloque anda: pedir un cambio llega como pedido.
-    const msgCambio = 'cambio desde el bloque del dia 789';
-    await page.fill('#inicioView .pz-hoy-hoy .pz-voz-input', msgCambio);
-    await page.click('#inicioView .pz-hoy-hoy [data-pz-voz-send]');
-    await esperarEval(page, (t) => document.body.innerText.includes(t), msgCambio, 15000);
-    const vistoEnBloque = await page.evaluate((t) => document.body.innerText.includes(t), msgCambio);
-    ok(vistoEnBloque, 'D7 · el cambio pedido desde la tira del bloque queda a la vista en el bloque');
-    let llegoPedido = false;
-    for (let i = 0; i < 12 && !llegoPedido; i++) {
-      try {
-        const pv = await (await fetch(`${BASE}/api/admin/support/conserje/pedidos-voz?limit=60&token=suite-token`)).json();
-        const lista = (pv && pv.pedidos) || [];
-        llegoPedido = lista.some((x) => JSON.stringify(x).includes(msgCambio));
-      } catch (e) {}
-      if (!llegoPedido) await new Promise((r) => setTimeout(r, 700));
-    }
-    ok(llegoPedido, 'D8 · el cambio del bloque LLEGA como pedido a la cola de bamboo (pedidos-voz)');
-
-    // (1c) La tarjeta general abre el chat general.
-    await page.evaluate(() => { const c = document.querySelector('#inicioView .iwp-chat'); if (c) c.scrollIntoView({ block: 'center' }); });
-    await page.waitForTimeout(400);
-    await page.click('#inicioView .iwp-chat .iwp-chat-go');
-    await esperarEval(page, () => { const sh = document.querySelector('#mzSheet'); return !!sh && !sh.hidden; }, null, 12000);
-    const hojaChat = await page.evaluate(() => {
-      const sh = document.querySelector('#mzSheet');
-      return { abierta: !!sh && !sh.hidden, conChat: !!(sh && sh.querySelector('#chatCard') && sh.querySelector('#chatInput, #chatBox')) };
-    });
-    ok(hojaChat.abierta && hojaChat.conChat, 'D9 · tocar «Escribile a Posty…» abre el chat general (la hoja con el chat)', JSON.stringify(hojaChat));
-    await page.evaluate(() => { const x = document.querySelector('#mzSheetX'); if (x) x.click(); });
-    const hojaCerrada = await esperarEval(page, () => { const sh = document.querySelector('#mzSheet'); return !!sh && sh.hidden; }, null, 6000);
-    if (!hojaCerrada) { await page.evaluate(() => { try { mzCloseSheet(); } catch (e) {} }); await page.waitForTimeout(500); }
+    ok(!eIni.bloque && !eIni.marcoEnInicio, 'D3 · [v1429] el bloque del posteo del día YA NO está en el Inicio (la aserción de v1427 queda superada)', JSON.stringify(eIni));
+    ok(!eIni.chat, 'D4 · [v1429] la tarjeta general de chat YA NO está en el Inicio', JSON.stringify(eIni));
+    await page.screenshot({ path: path.join(QA, 'inicio-solo-feed.png'), fullPage: true });
 
     // (2) La casilla de hoy sigue abriendo la pantalla propia (v1414 intacta).
-    // Tras interactuar con la tira del bloque, scrollIntoView solo no
-    // alcanza a traer la casilla al viewport (debug del lote: el toque
-    // caía fuera de pantalla): se scrollea por ventana y por
-    // scrollIntoView hasta que elementFromPoint confirma la casilla.
     let centroTile = null;
     for (let i = 0; i < 6 && !centroTile; i++) {
       const c = await page.evaluate((id) => {
@@ -346,24 +299,32 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       }, hoyId);
       if (c) centroTile = c; else await page.waitForTimeout(400);
     }
-    ok(!!centroTile, 'D10 · la casilla de hoy es tocable en la grilla');
+    ok(!!centroTile, 'D5 · la casilla de hoy es tocable en la grilla');
     await page.touchscreen.tap(centroTile.x, centroTile.y);
     await esperarEval(page, (id) => location.hash === '#/app/post/' + id, hoyId, 15000);
     await esperarEval(page, () => !!document.querySelector('.apv-wrap .pz-ig'), null, 15000);
     await page.waitForTimeout(500);
     const eHoy = await estructura();
-    ok(eHoy.marcoEnDetalle && !eHoy.inicioView, 'D11 · la pantalla propia del posteo sigue intacta (v1414): marco sí, Inicio no', JSON.stringify(eHoy));
+    ok(eHoy.marcoEnDetalle && !eHoy.inicioView, 'D6 · la pantalla propia del posteo sigue intacta (v1414): marco sí, Inicio no', JSON.stringify(eHoy));
 
-    // (4) Volver → el Inicio COMPLETO otra vez.
+    // (3) Volver → el Inicio SOLO feed otra vez.
     await page.click('.apv-back');
     await esperarEval(page, () => location.hash.startsWith('#/app/inicio'), null, 15000);
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
-    await esperarEval(page, () => !!document.querySelector('#inicioView .pz-hoy-hoy'), null, 15000);
     await page.waitForTimeout(500);
     const eBack = await estructura();
-    ok(eBack.inicioView && eBack.grilla === 1 && eBack.bloque && eBack.chat, 'D12 · volver cae en el Inicio completo: feed + bloque del día + chat', JSON.stringify(eBack));
+    ok(eBack.inicioView && eBack.grilla === 1 && !eBack.bloque && !eBack.chat, 'D7 · volver cae en el Inicio de solo feed: sin bloque del día y sin tarjeta de chat', JSON.stringify(eBack));
 
-    // (3) Cuenta SIN posteo de hoy: Inicio sano, sin bloque, con chat.
+    // (4) El chat general sigue accesible por su puerta de siempre
+    // (pzChatGeneralAbrir abre la hoja del chat sobre el Inicio; la
+    // ruta #/app/chat rebota a Inicio por diseño desde TAB-SUBIR).
+    await page.evaluate(() => { try { pzChatGeneralAbrir(); } catch (e) {} });
+    const hojaOk = await esperarEval(page, () => { const sh = document.querySelector('#mzSheet'); return !!sh && !sh.hidden && !!sh.querySelector('#chatCard'); }, null, 15000);
+    ok(hojaOk, 'D8 · el chat general sigue accesible: su puerta abre la hoja del chat sobre el Inicio');
+    await page.evaluate(() => { const x = document.querySelector('#mzSheetX'); if (x) x.click(); });
+    await page.waitForTimeout(500);
+
+    // (5) Cuenta SIN posteo de hoy: Inicio sano, solo feed.
     const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
     await ctx2.addCookies([{ name: cname2, value: cvalue2, url: BASE }]);
     const page3 = await ctx2.newPage();
@@ -377,9 +338,9 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       bloque: !!document.querySelector('#inicioView .pz-hoy-hoy'),
       chat: !!document.querySelector('#inicioView .iwp-chat'),
     }));
-    ok(eSin.inicio && eSin.head && !eSin.bloque && eSin.chat, 'D13 · sin posteo de hoy: Inicio sano, sin bloque ni hueco, y el chat presente igual', JSON.stringify(eSin));
+    ok(eSin.inicio && eSin.head && !eSin.bloque && !eSin.chat, 'D9 · sin posteo de hoy: Inicio sano, solo feed, sin huecos', JSON.stringify(eSin));
     await page3.screenshot({ path: path.join(QA, 'inicio-sin-posteo-de-hoy.png'), fullPage: true });
-    ok(pageErrors.length === 0, 'D14 · sin errores de página en todo el recorrido', pageErrors.slice(0, 3).join(' | '));
+    ok(pageErrors.length === 0, 'D10 · sin errores de página en todo el recorrido', pageErrors.slice(0, 3).join(' | '));
     await browser.close();
   } catch (e) {
     ok(false, 'boot/Chromium sin excepción', String(e && e.message || e).slice(0, 300) + ' || log: ' + srvLog.slice(-200));

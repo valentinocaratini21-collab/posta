@@ -29,7 +29,13 @@
    DEBAJO de la grilla — el feed sigue primero y nada se clava
    arriba. D2/D10 y los pins de sello reflejan la nueva verdad; el
    resto de la suite (la grilla manda, la casilla abre la pantalla
-   propia, la tira con la tarjeta de hoy) no cambia.) */
+   propia, la tira con la tarjeta de hoy) no cambia.)
+   (ACTUALIZACIÓN DE VERDAD · LOTE INICIO-SIN-TARJETA-DIA · v1429 ·
+   29/11 17:39+17:41: el dueño vio el bloque del día en el Inicio y
+   ordenó sacarlo — «ya la información está en el feed» — y con él
+   la tarjeta de chat general. Las aserciones vuelven a la verdad
+   original de esta suite: el Inicio es SOLO el feed, sin héroe en
+   ninguna posición; D2/D10 y los pins de sello reflejan eso.) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -53,12 +59,12 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Argentina/Buenos_Aires';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1427'"), 'A1 · BUILD de server.js en v1427');
-ok(APP.includes("const PZ_BUILD = '20261105-v1427'"), 'A2 · PZ_BUILD de app.js en v1427 (paridad)');
-ok(IDX.includes('app.js?v=1010'), 'A3 · index ES sirve app.js?v=1010');
-ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index (INICIO-COMPLETO-OTRA-VEZ bumpeó CSS)');
-ok(APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (INICIO-COMPLETO-OTRA-VEZ) inicioView vuelve a componer el bloque del posteo del día — debajo del feed');
-ok(APP.includes('El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio'), 'A6 · el héroe sigue fuera de la COLUMNA de Hoy (su lugar es debajo del feed, como hoyBloqueHTML)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1429'"), 'A1 · BUILD de server.js en v1429');
+ok(APP.includes("const PZ_BUILD = '20261105-v1429'"), 'A2 · PZ_BUILD de app.js en v1429 (paridad)');
+ok(IDX.includes('app.js?v=1011'), 'A3 · index ES sirve app.js?v=1011');
+ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (INICIO-SIN-TARJETA-DIA no toca styles.css)');
+ok(!APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (INICIO-SIN-TARJETA-DIA v1429) inicioView ya NO compone el bloque del posteo del día en ninguna posición');
+ok(APP.includes('El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio'), 'A6 · el héroe sigue fuera de la COLUMNA de Hoy — y fuera del Inicio entero (v1429)');
 ok(APP.includes('function pzHoyHoyHTML(p, o)') && APP.includes('function pzHoyCardHTML(p, o)'), 'A7 · pzHoyHoyHTML y pzHoyCardHTML siguen definidos (el detalle los usa)');
 ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A8 · la pantalla del detalle sigue componiendo su héroe (marco IG) como en v1414');
 function extractFn(src, name) {
@@ -149,7 +155,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1427', 'C1 · /api/version sirve v1427', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1429', 'C1 · /api/version sirve v1429', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -212,10 +218,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const cookie2 = `${cname2}=${cvalue2}`;
     const mejor = await req('GET', '/api/estrategia/mejor-posteo', null, cookie);
     ok(mejor.json && Number(mejor.json.post_id || (mejor.json.mejor && mejor.json.mejor.post_id) || 0) === winnerId, 'C4 · la fuente única del recomendado elige al ganador sembrado', JSON.stringify(mejor.json).slice(0, 200));
-    const bundle = await (await fetch(`${BASE}/app.js?v=1010`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1427'") && bundle.includes('pzHoyHoyHTML(hoyPostR1'), 'C5 · el bundle servido es el vigente (con el bloque del día de vuelta, debajo del feed)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1011`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1429'") && !bundle.includes('pzHoyHoyHTML(hoyPostR1'), 'C5 · el bundle servido es el vigente (SIN el bloque del día en el Inicio, INICIO-SIN-TARJETA-DIA)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1010'), 'C6 · el index servido (con sesión) apunta a app.js?v=1010');
+    ok(idxHtml.includes('app.js?v=1011'), 'C6 · el index servido (con sesión) apunta a app.js?v=1011');
 
     console.log('\n— D. Chromium táctil: el Inicio es el feed —');
     let pw = null;
@@ -315,7 +321,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     await page.waitForTimeout(600);
     const eIni = await estructura();
     ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 4, 'D1 · el Inicio abre con el perfil y la grilla (el feed primero)', JSON.stringify(eIni));
-    ok(eIni.heroeEnInicio && eIni.marcoEnInicio && eIni.editorEnInicio && eIni.heroePos && eIni.gridPos && eIni.heroePos.top >= eIni.gridPos.bottom - 2, 'D2 · (INICIO-COMPLETO-OTRA-VEZ) el bloque del día volvió al Inicio con marco y editor — pero DEBAJO de la grilla: nada clavado arriba', JSON.stringify(eIni));
+    ok(!eIni.heroeEnInicio && !eIni.marcoEnInicio && !eIni.editorEnInicio, 'D2 · (INICIO-SIN-TARJETA-DIA v1429) el bloque del día NO está en el Inicio: ni héroe, ni marco, ni editor — el Inicio es solo el feed', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-feed-primero.png'), fullPage: true });
 
     // (2) La casilla de hoy está en la grilla con su chapita, y la
@@ -362,7 +368,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
     await page.waitForTimeout(500);
     const eBack = await estructura();
-    ok(eBack.inicioView && eBack.grilla === 1 && eBack.heroeEnInicio && eBack.tileHoy, 'D10 · volver cae en el Inicio completo: la grilla donde estaba y el bloque del día debajo', JSON.stringify(eBack));
+    ok(eBack.inicioView && eBack.grilla === 1 && !eBack.heroeEnInicio && eBack.tileHoy, 'D10 · volver cae en el Inicio de solo feed: la grilla donde estaba, sin bloque del día', JSON.stringify(eBack));
 
     // (5) La tira funciona: otro día con posteo muestra su tarjeta; el
     // día del ganador muestra la «Recomendación de Posty» si su día

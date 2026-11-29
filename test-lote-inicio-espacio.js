@@ -203,14 +203,16 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
     t(ini.headPos === 'relative' && ini.headTop === 0, 'A2 [FIX] el encabezado arranca en el borde superior (top 0, en línea)', JSON.stringify(ini));
     t(ini.tiraTop !== null && ini.tiraTop <= 70, 'A3 [FIX] la tira de la semana sube al alto del encabezado (~64)', 'tiraTop=' + ini.tiraTop);
     // (RE-PIN INICIO-FEED-PRIMERO v1423 → ACTUALIZACIÓN DE VERDAD
-    // INICIO-COMPLETO-OTRA-VEZ v1427) A4 medía el alto del héroe
+    // INICIO-COMPLETO-OTRA-VEZ v1427 → ACTUALIZACIÓN DE VERDAD
+    // INICIO-SIN-TARJETA-DIA v1429) A4 medía el alto del héroe
     // «EL POSTEO DE HOY». v1423 lo había sacado del Inicio; la orden
-    // del dueño del 29/11 16:45 lo trae de vuelta como bloque DEBAJO
-    // del feed. La verdad vigente: el héroe ESTÁ en el Inicio, pero
-    // abajo (su top queda por debajo de la primera tarjeta, la del
-    // día en la tira, que sigue arrancando pegada a la tira, sin
-    // banda muerta nueva).
-    t(ini.heroTop !== null && ini.detalleTop !== null && ini.heroTop > ini.detalleTop, 'A4a [INICIO-COMPLETO-OTRA-VEZ] el héroe volvió al Inicio, DEBAJO del feed (nunca arriba)', 'heroTop=' + ini.heroTop + ' detalleTop=' + ini.detalleTop);
+    // del dueño del 29/11 16:45 lo trajo de vuelta como bloque DEBAJO
+    // del feed; su orden del 29/11 17:39 lo volvió a sacar («ya la
+    // información está en el feed»). La verdad vigente: el héroe NO
+    // está en el Inicio en ninguna posición, y la primera tarjeta
+    // (la del día en la tira) sigue arrancando pegada a la tira, sin
+    // banda muerta nueva.
+    t(ini.heroTop === null && ini.detalleTop !== null, 'A4a [INICIO-SIN-TARJETA-DIA] el héroe NO está en el Inicio (salió por orden del dueño); la primera tarjeta sigue arriba', 'heroTop=' + ini.heroTop + ' detalleTop=' + ini.detalleTop);
     t(ini.detalleTop !== null && ini.detalleTop <= 210, 'A4b [FIX] la primera tarjeta del Inicio (el día, en la tira) arranca arriba, sin banda muerta', 'detalleTop=' + ini.detalleTop);
 
     console.log('== Navegador: Subir (la cabecera fija NO se toca) ==');

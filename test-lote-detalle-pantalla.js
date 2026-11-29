@@ -40,7 +40,13 @@
    DEBAJO del feed, y el chat como estaba antes. D1 refleja la
    nueva verdad (el Inicio trae el marco, en el bloque del día bajo
    la grilla); la pantalla propia que abre la casilla no cambia;
-   los pins de sello van a v1427.) */
+   los pins de sello van a v1427.)
+   (RE-PIN LOTE INICIO-SIN-TARJETA-DIA · v1429 · 29/11: el dueño vio
+   el bloque en el Inicio y ordenó sacarlo — la info del día ya está
+   en el feed — y con él la tarjeta de chat. D1 vuelve a afirmar la
+   verdad de v1423 (Inicio SIN marco: solo perfil + grilla); la
+   pantalla propia que abre la casilla no cambia; los pins de sello
+   van a v1429.) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -64,10 +70,10 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Argentina/Buenos_Aires';
 
 console.log('\n— A. Estáticos: sellos y forma de la pantalla propia —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1427'"), 'A1 · BUILD de server.js en v1427');
-ok(APP.includes("const PZ_BUILD = '20261105-v1427'"), 'A2 · PZ_BUILD de app.js en v1427 (paridad)');
-ok(IDX.includes('app.js?v=1010'), 'A3 · index ES sirve app.js?v=1010');
-ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index (INICIO-COMPLETO-OTRA-VEZ bumpeó CSS)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1429'"), 'A1 · BUILD de server.js en v1429');
+ok(APP.includes("const PZ_BUILD = '20261105-v1429'"), 'A2 · PZ_BUILD de app.js en v1429 (paridad)');
+ok(IDX.includes('app.js?v=1011'), 'A3 · index ES sirve app.js?v=1011');
+ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (INICIO-SIN-TARJETA-DIA no toca styles.css)');
 ok(APP.includes('let apvHeroHTML') && APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A5 · approvalPostView compone su pantalla con el héroe (marco IG + capas)');
 ok(APP.includes('if (!apvHeroHTML)') && APP.includes('${apvZonaHTML}'), 'A6 · sin héroe cae a la composición anterior completa (nunca vacío)');
 ok(APP.includes("pzHoyBind(apvRootEl)") && APP.includes("document.querySelector('.apv-wrap')"), 'A7 · bindApprovalPost cablea el héroe con pzHoyBind acotado a la vista');
@@ -190,7 +196,7 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1427', 'C1 · /api/version sirve v1427', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1429', 'C1 · /api/version sirve v1429', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -236,10 +242,10 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     ok(detPub.json && detPub.json.post && detPub.json.post.likes === 128 && detPub.json.post.comments_count === 6, 'C3 · el detalle por API trae likes=128 y comments_count=6 de post_metrics', JSON.stringify(detPub.json && detPub.json.post && { l: detPub.json.post.likes, c: detPub.json.post.comments_count }));
     const detHoy = await req('GET', `/api/posts/${hoyId}`, null, cookie);
     ok(detHoy.json && detHoy.json.post && (detHoy.json.post.likes == null), 'C4 · el programado no trae números (nada inventado)');
-    const bundle = await (await fetch(`${BASE}/app.js?v=1010`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1427'") && bundle.includes('apvHeroHTML'), 'C5 · el bundle servido es el del lote');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1011`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1429'") && bundle.includes('apvHeroHTML'), 'C5 · el bundle servido es el del lote');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1010'), 'C6 · el index servido (con sesión) apunta a app.js?v=1010');
+    ok(idxHtml.includes('app.js?v=1011'), 'C6 · el index servido (con sesión) apunta a app.js?v=1011');
 
     console.log('\n— D. Chromium táctil: las dos pantallas, separadas —');
     let pw = null;
@@ -325,9 +331,12 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
     await page.waitForTimeout(600);
     const eIni = await estructura();
-    // (RE-PIN INICIO-FEED-PRIMERO v1423) D1 afirma la nueva verdad:
-    // el Inicio es el perfil + la grilla, SIN el marco del posteo.
-    ok(eIni.inicioView && eIni.marcoEnInicio && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.perfilHead, 'D1 · Inicio = perfil + grilla + bloque del día con marco DEBAJO del feed (INICIO-COMPLETO-OTRA-VEZ); la casilla sigue abriendo la pantalla propia', JSON.stringify(eIni));
+    // (RE-PIN INICIO-SIN-TARJETA-DIA v1429) D1 afirma la verdad
+    // vigente: el Inicio es SOLO el perfil + la grilla, SIN el marco
+    // del posteo (el bloque del día que v1427 había puesto debajo del
+    // feed salió por orden del dueño del 29/11 17:39; el marco vive
+    // en la pantalla propia del posteo).
+    ok(eIni.inicioView && !eIni.marcoEnInicio && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.perfilHead, 'D1 · Inicio = SOLO perfil + grilla (sin bloque del día, INICIO-SIN-TARJETA-DIA v1429); la casilla sigue abriendo la pantalla propia', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-intacto.png'), fullPage: true });
 
     // (1) Abrir el posteo de hoy desde el Inicio → pantalla propia.
