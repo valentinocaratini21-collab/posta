@@ -7553,3 +7553,56 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
    cambios. */
 .bb-app:has(.pz-ads) .pz-shell-head,
 .app-shell:has(.pz-ads) .pz-shell-head{position:fixed;top:0;-webkit-backdrop-filter:none;backdrop-filter:none;background:#fff;-webkit-transform:translateZ(0);transform:translateZ(0)}
+
+/* ===== LOTE FEED-COMO-INSTAGRAM (dueño 29/11: «que el feed del
+   producto se vea como el feed de Instagram») =====
+   Solo la zona perfil+grilla de Inicio, solo presentación: mismos
+   datos, mismo orden, mismos toques. La cabecera deja la tarjeta de
+   vidrio redondeada y se apoya a todo el ancho sobre blanco, como el
+   perfil de IG: avatar a la izquierda con las tres cifras EN COLUMNA
+   AL LADO (número en negrita sobre la etiqueta), nombre/@/categoría/
+   bio debajo, la racha en sutil; la barra de pestañas fina sobre
+   blanco con la activa subrayada; y la grilla de tiles CUADRADAS
+   1:1 borde a borde, sin radio y con la costura fina de 2px. Las
+   capas del dueño quedan intactas: el borde dorado y la píldora
+   «Mañana 19:00» DENTRO de la próxima tile y la chapita «Hoy ·
+   19:00» de la de hoy salen de sus reglas de siempre, no de acá. */
+#inicioView .hf-head{background:#fff;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;margin:0;padding:14px 16px 10px;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:20px;align-items:start}
+#inicioView .hf-prow{display:contents}
+#inicioView .hf-ava{grid-column:1;grid-row:1}
+#inicioView .hf-ava-in{width:77px;height:77px}
+#inicioView .hf-ava-letter{font-size:28px}
+#inicioView .hf-stats{grid-column:2;grid-row:1;align-self:center;margin:0;padding:0;display:flex;gap:0}
+#inicioView .hf-stat{flex:1;display:block;text-align:center}
+#inicioView .hf-stat b{display:block;font-size:17px;font-weight:800;color:#0A1E33}
+#inicioView .hf-stat span{display:block;font-size:13px;font-weight:400;color:#0A1E33}
+#inicioView .hf-who{grid-column:1/-1;grid-row:2;margin-top:10px;min-width:0}
+#inicioView .hf-user{margin:0;font-size:14px;font-weight:700}
+#inicioView .hf-name{margin-top:0;font-size:14px;font-weight:400}
+#inicioView .hf-cat{grid-column:1/-1;margin-top:1px}
+#inicioView .hf-bio{grid-column:1/-1}
+#inicioView .hf-head>.hf-link,#inicioView .hf-head>.hf-links{grid-column:1/-1}
+#inicioView .hf-racha{grid-column:1/-1;margin-top:6px;font-size:13px;font-weight:600;opacity:.85}
+#inicioView .hf-head>.ig-head-chip{grid-column:1/-1;justify-self:start;margin-top:8px}
+#inicioView .hf-hls{grid-column:1/-1}
+#inicioView .hf-tabs{background:#fff;margin-top:0;border-top:1px solid #dbdbdb}
+#inicioView .hf-tab{padding:8px 0 6px}
+#inicioView .hf-grid{background:#fff;gap:2px}
+#inicioView .iwp-main .hf-grid{margin:0}
+#inicioView .hf-grid .hf-tile{border-radius:0}
+#inicioView .hf-tile{aspect-ratio:1/1}
+@media(max-width:1023px){
+  /* Borde a borde de verdad en el teléfono: la zona blanca sale del
+     padding lateral de 14px de .bb-main (la cabecera recupera su
+     propio aire de 16px por dentro). */
+  #inicioView .hf-head{margin-left:-14px;margin-right:-14px}
+  #inicioView .hf-tabs{margin-left:-14px;margin-right:-14px}
+  #inicioView .iwp-main .hf-grid{margin-left:-14px;margin-right:-14px}
+}
+@media(max-height:720px) and (max-width:760px){
+  /* La variante compacta de pantallas bajas conserva su economía:
+     misma estructura IG, avatar y aire más chicos. */
+  #inicioView .hf-head{padding:10px 16px 8px}
+  #inicioView .hf-ava-in{width:56px;height:56px}
+  #inicioView .hf-ava-letter{font-size:22px}
+}
