@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1421';
+const PZ_BUILD = '20261105-v1422';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -32354,7 +32354,14 @@ function pzHoyCardHTML(p, o) {
     // siempre. pzHoyAprobarUno queda definido más abajo (las
     // suites vecinas lo ejercitan por VM); su botón ya no se
     // rinde en ningún lado.
-    const acciones = pillSaleOk
+    // (LOTE RESTOS-SIN-PILL · v1422) La compacta de Inicio pierde su
+    // «Sale hoy · 19:00 ✓»: la misma hora ya vive en la cabecera de
+    // la tarjeta («hoy · 19:00») y en la tira — la familia que el
+    // dueño vetó. Solo cae el caso HOY acá (mañana y los demás
+    // estados de la compacta quedan, como mandó el brief); en el
+    // detalle (héroe y zona apv) caen TODOS, ver abajo.
+    const pillEsHoy = pillSaleOk.indexOf('Sale hoy · ') === 0 || pillSaleOk.indexOf('Goes out today · ') === 0;
+    const acciones = (pillSaleOk && !pillEsHoy)
       ? `<div class="pz-hoy-actions"><span class="pz-hoy-sale-ok">${esc(pillSaleOk)}</span></div>` : '';
     // (LOTE ILUSTRADA-BAJO-LA-VARA · pieza 7) La nota de la tarjeta
     // aprobada tampoco afirma la salida (ni la historia) sin conexión.
@@ -32495,7 +32502,13 @@ function pzHoyCardHTML(p, o) {
       // (el detalle): «Sale mañana…», «Sale en N días…» y el fallback
       // de fecha conservan su píldora acá, y la compacta conserva su
       // zona entera, como siempre. pillSaleOk no se toca.
-      const accionesHero = (pillSaleOk.indexOf('Sale hoy · ') === 0 || pillSaleOk.indexOf('Goes out today · ') === 0) ? '' : acciones;
+      // (LOTE RESTOS-SIN-PILL · v1422) Cierre de la familia: el
+      // héroe del detalle ya no lleva NINGÚN estado de la píldora
+      // de salida — v1409 había sacado solo el de hoy y conservado
+      // «Sale mañana…», «Sale en N días…» y el fallback de fecha;
+      // el dueño aprobó sacarlos todos (la hora ya vive en la
+      // chapita de la tile y en la tira de la semana).
+      const accionesHero = '';
       // (LOTE DETALLE-INSTAGRAM) El bloque media+caption del héroe
       // pasa a ser el marco completo de Instagram (pzHoyMarcoIGHTML,
       // arriba): encabezado de la cuenta, la media, la barra de
@@ -42266,13 +42279,12 @@ async function approvalPostView(id) {
   // se unifican en este único estado: sin compuerta, no hay
   // «antes de aprobar» — hay programado, y sale.
   const apvSaleZone = st === 'scheduled' && ap !== 'rejected';
-  const apvSaleTxt = (() => {
-    try {
-      const pill = (typeof pzHoyPillSalida === 'function') ? pzHoyPillSalida(p, tz, en) : '';
-      if (pill) return (en ? pill : pill.replace(/^Se postea /, 'Sale ')) + ' ✓';
-    } catch (e) {}
-    return '';
-  })();
+  // (LOTE RESTOS-SIN-PILL · v1422) La zona de salida del detalle ya
+  // no lleva la píldora «Sale … ✓» en NINGÚN estado (hoy, mañana, en
+  // N días ni el fallback de fecha): es la misma familia que el
+  // dueño vetó y su hora ya vive en la grilla y en la tira. La zona
+  // conserva sus acciones de siempre (Frenar / Eliminar, abajo).
+  const apvSaleTxt = '';
   const apvDeleteBtn = (canMenu || apvSaleZone) ? `<button class="btn btn-soft apv-sec-direct" id="apvDelete" data-apvid="${esc(String(p.id))}">${pzIc('trash', 18)} ${en ? 'Delete' : 'Eliminar'}</button>` : '';
   const apvZonaHTML = st === 'published'
     ? apvMoreHTML(p, st, canMenu, isDraft)
