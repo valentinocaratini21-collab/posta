@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1408';
+const PZ_BUILD = '20261105-v1409';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -32157,12 +32157,21 @@ function pzHoyCardHTML(p, o) {
       const heroMedia = heroImg
         ? `<div class="pz-hoy-hero-media" data-pz-hoy-detalle="${esc(String(p.id))}" role="button" tabindex="0" aria-label="${en ? 'See post detail' : 'Ver el detalle del posteo'}">${heroBg}${heroImg}${esVideo ? `<span class="pz-hoy-hero-reel">▶ Reel</span>` : ''}</div>`
         : '';
+      // (LOTE SIN-PILL-SALE-HOY · dueño 29/11 con captura del detalle)
+      // La píldora verde «Sale hoy · 19:00 ✓» SALE del detalle: la
+      // misma hora ya vive en la chapita de la tile («Hoy · 19:00») y
+      // en la tira de la semana — su palabra: «Ya dice varias veces
+      // que sale hoy 19:00». Solo cae el caso HOY y solo en el héroe
+      // (el detalle): «Sale mañana…», «Sale en N días…» y el fallback
+      // de fecha conservan su píldora acá, y la compacta conserva su
+      // zona entera, como siempre. pillSaleOk no se toca.
+      const accionesHero = (pillSaleOk.indexOf('Sale hoy · ') === 0 || pillSaleOk.indexOf('Goes out today · ') === 0) ? '' : acciones;
       return `<article class="card pz-hoy-card pz-hoy-hero" data-post-id="${esc(String(p.id))}" data-post-status="${esc(st)}">`
         + heroMedia
         + (caption ? `<p class="pz-hoy-hero-caption">${esc(caption)}</p>` : '')
         + editBox
         + pillEstado
-        + acciones
+        + accionesHero
         + `${(typeof pzVozStripHTML === 'function') ? pzVozStripHTML(p) : ''}`
         + acts
         + `</article>`;
