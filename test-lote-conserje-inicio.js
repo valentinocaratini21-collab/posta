@@ -41,7 +41,7 @@ const jsSrc = read('public/conserje.js');
 const swSrc = read('public/sw.js');
 const srvSrc = read('server.js');
 const vistaSrc = read('conserje-vista.js');
-t('A1 sello conserje.js?v=31', htmlSrc.includes('/conserje.js?v=31'));
+t('A1 sello conserje.js?v=32', htmlSrc.includes('/conserje.js?v=32'));
 t('A2 el inicio existe y la ficha completa queda detrás de su botón',
   jsSrc.includes('function mInicioHtml()') && jsSrc.includes('function mFichaCompletaHtml()') && jsSrc.includes('ficha-completa'));
 t('A3 la hoja de cambio/decisión existe (Agregado A)', jsSrc.includes('function abrirHojaPost(')
@@ -181,6 +181,11 @@ function puertoLibre(p) {
       const browser = await pw.chromium.launch({ executablePath: exe || undefined, args: ['--no-sandbox'] });
       const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
       await page.goto(base + '/conserje?token=' + TOKEN, { waitUntil: 'domcontentloaded' });
+      // (LOTE CONSERJE-PASE) La home del conserje ahora es el pase de
+      // cuentas: esta suite verifica el Inicio clásico, así que entra
+      // por la puerta real — el botón «Consola completa» del pase.
+      await page.waitForSelector('#pzBtnConsola', { state: 'visible', timeout: 20000 });
+      await page.click('#pzBtnConsola');
       await page.waitForSelector('#movil .m-nav', { timeout: 20000 });
       await page.click('#movil [data-mtab="negocios"]');
       await page.waitForSelector('[data-mbiz="401"]', { timeout: 15000 });

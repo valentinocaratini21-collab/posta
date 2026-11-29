@@ -1791,7 +1791,7 @@
       }
       vista = j;
       detectarPedidosNuevos(j);
-      renderTop(); renderGasto(); renderSemaforo(); renderDatosBandeja(); renderRoster(); renderDecisiones(); renderCola(); renderMovil(); renderDescuentos();
+      renderTop(); renderGasto(); renderSemaforo(); renderDatosBandeja(); renderRoster(); renderDecisiones(); renderCola(); renderMovil(); renderDescuentos(); pzCargar();
       // (LOTE CONSERJE-FORMA) Al abrir, el centro es la producción de
       // mañana — la vista de trabajo. La ficha se abre solo cuando el
       // dueño toca una cuenta o un ítem (el drill-in); un recargar la
@@ -2233,6 +2233,791 @@
       if (dec) { dec.scrollIntoView({ block: 'start', behavior: 'smooth' }); dec.classList.remove('flash'); void dec.offsetWidth; dec.classList.add('flash'); }
     }
   });
+
+  // ================= LOTE CONSERJE-PASE =================
+  // El pase de cuentas: la home del conserje con el diseño aprobado
+  // por el dueño (mock conserje-mock-de-diseno v9). Una cuenta por
+  // pantalla en el orden por problema del servidor, la frase que
+  // manda, el teléfono del cliente, la decisión de mañana sobre la
+  // puerta REAL de la revisión (decidir/deshacer), el pedido abierto
+  // por la puerta real de pedidos-voz, la actividad (Subir + Ads), el
+  // feed con su balance y el chat por el canal de correcciones. La
+  // consola completa sigue a un toque («Consola») y la ficha de cada
+  // cuenta detrás de «Ver su ficha completa»: el pase reemplaza la
+  // navegación y la home, no elimina ninguna capacidad.
+  var pzData = null;
+  var pzIdx = 0;
+  var pzDetail = {};
+  var pzDetailLoading = {};
+  var pzMore = false;
+  var pzAnchor = {};
+  var pzClosure = false;
+  var pzSealing = false;
+  var pzReplyOpen = false;
+  var pzReplyPrefill = '';
+  var pzFixOpen = false;
+  var pzConfirmNo = false;
+  var pzPedidoResuelto = {};
+  var pzLb = null;
+  var pzOn = false;
+
+  function pzPlata(cents, moneda) {
+    var v = Math.max(0, Number(cents || 0)) / 100;
+    var txt = v.toLocaleString('es-AR', { minimumFractionDigits: (v % 1) ? 2 : 0, maximumFractionDigits: 2 });
+    return (String(moneda || 'USD') === 'ARS' ? '$ ' : 'US$ ') + txt;
+  }
+  function pzCuenta() { return (pzData && pzData.cuentas && pzData.cuentas[pzIdx]) || null; }
+  function pzDecidible(c) { return !!c && !c.es_casa && c.clase !== 'espacio' && c.clase !== 'demo' && !!c.manana; }
+  function pzGrad(c) { return 'linear-gradient(158deg,' + (c ? c.color : '#2793C8') + ' 0%,' + (c ? c.color : '#2793C8') + ' 52%,#0A1E33 135%)'; }
+
+  function pzSetMode(on) {
+    pzOn = !!on;
+    document.body.classList.toggle('pase-on', pzOn);
+    var bP = $('btnVistaPase'), bC = $('btnVistaConsola'), bM = $('btnVistaPaseM');
+    if (bP) bP.classList.toggle('on', pzOn);
+    if (bC) bC.classList.toggle('on', !pzOn);
+    if (bM) bM.classList.toggle('on', pzOn);
+    if (pzOn) { pzRender(0); window.scrollTo(0, 0); }
+  }
+
+  function pzCargar() {
+    return api('/api/admin/conserje/vista/pase').then(function (j) {
+      if (!j || !j.ok || !j.cuentas) { if (!pzData && pzOn) pzSetMode(false); return; }
+      var prevUid = pzData && pzData.cuentas[pzIdx] ? pzData.cuentas[pzIdx].user_id : 0;
+      pzData = j;
+      if (prevUid) {
+        var ni = pzData.cuentas.findIndex(function (c) { return c.user_id === prevUid; });
+        if (ni >= 0) pzIdx = ni;
+      }
+      if (pzIdx >= pzData.cuentas.length) pzIdx = 0;
+      var pend = pzData.por_decidir || 0;
+      var lt = $('pzLiveTxt');
+      if (lt) lt.textContent = pend === 0 ? 'Todas las cuentas revisadas' : 'Falta decidir mañana en ' + pend + (pend === 1 ? ' cuenta' : ' cuentas');
+      if (pzOn) pzRender(0);
+    }).catch(function () { if (!pzData && pzOn) pzSetMode(false); });
+  }
+
+  function pzLoadDetail(uid) {
+    if (pzDetail[uid] || pzDetailLoading[uid]) return;
+    pzDetailLoading[uid] = true;
+    api('/api/admin/conserje/vista/pase-cliente?user_id=' + uid).then(function (j) {
+      pzDetailLoading[uid] = false;
+      if (j && j.ok) {
+        pzDetail[uid] = j;
+        var c = pzCuenta();
+        if (pzOn && c && c.user_id === uid && !pzClosure) pzRender(0);
+      }
+    }).catch(function () { pzDetailLoading[uid] = false; });
+  }
+
+  function pzRefrescarCuenta(uid) {
+    delete pzDetail[uid];
+    return pzCargar().then(function () { pzLoadDetail(uid); });
+  }
+
+  // ---------- piezas de la pantalla ----------
+  function pzTagsHtml(c) {
+    if (c.es_casa) return '<span class="pz-tag pz-tag-house">Casa</span>';
+    var st = c.nivel === 'bad' ? '<span class="pz-tag pz-tag-bad">' + esc(c.estado_label) + '</span>'
+      : c.nivel === 'warn' ? '<span class="pz-tag pz-tag-warn">' + esc(c.estado_label) + '</span>'
+      : '<span class="pz-tag pz-tag-ok">' + esc(c.estado_label) + '</span>';
+    var cl = c.clase === 'prueba_corriendo' || c.clase === 'prueba_pendiente' ? '<span class="pz-tag pz-tag-trial">' + esc(c.clase_tag) + '</span>'
+      : c.clase === 'pago' ? '<span class="pz-tag pz-tag-paid">' + esc(c.clase_tag) + '</span>'
+      : c.clase_tag ? '<span class="pz-tag pz-tag-house">' + esc(c.clase_tag) + '</span>' : '';
+    return st + ' ' + cl;
+  }
+
+  function pzThumbBtn(c, img, kind, titulo, dataPz, extraCls) {
+    var inner = img
+      ? '<img src="' + esc(img) + '" alt="" loading="lazy">' + (kind ? '<span class="pz-kind">' + esc(kind) + '</span>' : '')
+      : '<span class="pz-thumb-grad" style="background:' + pzGrad(c) + '"></span>' + (kind ? '<span class="pz-kind">' + esc(kind) + '</span>' : '') + '<span class="pz-tt">' + esc(titulo) + '</span>';
+    return '<button type="button" class="pz-thumb ' + (extraCls || '') + '" data-pz="' + dataPz + '" aria-label="Ver en grande: ' + esc(titulo) + '">' + inner + '</button>';
+  }
+
+  function pzPhoneHtml(c, det) {
+    if (!det) return '<div class="pz-phone-zone"><div class="pz-phone-label">La cuenta, como la ve el cliente</div><div class="pz-cargando">Cargando su cuenta…</div></div>';
+    var t = det.telefono;
+    var hora = det.hora_salida || '19:00';
+    var greet = t.hoy.estado === 'publicado'
+      ? 'Tu posteo de hoy ya salió.' + (t.manana ? ' El de mañana sale a las ' + hora + '.' : ' El de mañana lo estamos armando.')
+      : t.hoy.estado === 'programado' ? 'Tu posteo de hoy sale a las ' + (t.hoy.hora || hora) + '.'
+      : 'Tu posteo de hoy está en armado.';
+    var hoyCard;
+    if (t.hoy.post_id || t.hoy.titulo) {
+      var pill = t.hoy.estado === 'publicado' ? '<span class="pz-pill pz-pill-out">Publicado ' + esc(t.hoy.hora || hora) + ' ✓</span>'
+        : t.hoy.estado === 'fallido' ? '<span class="pz-pill pz-pill-miss">No salió</span>'
+        : '<span class="pz-pill pz-pill-next">' + (t.hoy.estado === 'programado' ? 'Sale hoy · ' + esc(t.hoy.hora || hora) : 'En preparación') + '</span>';
+      hoyCard = '<div class="pz-phone-sec"><h4>' + (t.hoy.estado === 'publicado' ? 'Salió hoy · ' + esc(t.hoy.hora || hora) : 'Sale hoy · ' + esc(t.hoy.hora || hora)) + '</h4><div class="pz-post-card">'
+        + pzThumbBtn(c, t.hoy.img, t.hoy.tipo_label, t.hoy.titulo, 'lb-hoy')
+        + '<div class="pz-pc-body"><b>' + esc(t.hoy.titulo || 'Tu posteo de hoy') + '</b><span>' + esc(t.hoy.tipo_label || '') + (t.hoy.linea ? ' · ' + esc(t.hoy.linea) : '') + '</span>' + pill + '</div></div></div>';
+    } else {
+      hoyCard = '<div class="pz-phone-sec"><h4>Hoy</h4><div class="pz-post-card"><div class="pz-thumb-empty">+</div><div class="pz-pc-body"><b>Sin posteo para hoy</b><span>' + esc(t.hoy.linea || 'Todavía no se cargó.') + '</span><span class="pz-pill pz-pill-miss">A cubrir</span></div></div></div>';
+    }
+    var manCard;
+    if (t.manana) {
+      manCard = '<div class="pz-phone-sec"><h4>Sale mañana · ' + esc(hora) + '</h4><div class="pz-post-card">'
+        + pzThumbBtn(c, t.manana.img, t.manana.tipo_label, t.manana.titulo, 'lb-manana')
+        + '<div class="pz-pc-body"><b>' + esc(t.manana.titulo) + '</b><span>' + esc(t.manana.tipo_label) + ' · mañana · ' + esc(hora) + '</span><span class="pz-pill pz-pill-next">Listo para mañana</span></div></div></div>';
+    } else {
+      var dec = det.manana ? det.manana.decision : null;
+      var tit = 'Sin posteo para mañana', txt = 'La semana se cubre igual: Posty lo arma desde su Instagram.', pill = '<span class="pz-pill pz-pill-miss">A cubrir</span>';
+      if (dec && dec.decision === 'no_sale') { tit = 'Mañana no publica'; txt = 'Decidiste que mañana no publica. Se puede deshacer desde tu control.'; pill = '<span class="pz-pill pz-pill-miss">No sale</span>'; }
+      else if ((dec && dec.decision === 'pedir') || (det.manana && det.manana.estado === 'en_preparacion')) { tit = 'Posty lo está armando'; txt = 'La semana se cubre igual, sin pedirle material al cliente.'; pill = '<span class="pz-pill pz-pill-next">En producción</span>'; }
+      manCard = '<div class="pz-phone-sec"><h4>Sale mañana · ' + esc(hora) + '</h4><div class="pz-post-card"><div class="pz-thumb-empty">+</div><div class="pz-pc-body"><b>' + tit + '</b><span>' + txt + '</span>' + pill + '</div></div></div>';
+    }
+    var dots = (t.semana || []).map(function (d) {
+      var sym = d.estado === 'done' ? '✓' : d.estado === 'today' ? d.letra : d.estado === 'miss' ? '✕' : '–';
+      return '<span class="pz-wd ' + d.estado + '">' + esc(sym) + '</span>';
+    }).join('');
+    return '<div class="pz-phone-zone"><div class="pz-phone-label">La cuenta, como la ve el cliente · tocá una imagen para verla en grande</div>'
+      + '<div class="pz-phone"><div class="pz-phone-top"><div class="pz-hi">Su Posty · hoy</div><h3>Hola, ' + esc(c.business_name) + '</h3><p>' + esc(greet) + '</p></div>'
+      + hoyCard + manCard
+      + '<div class="pz-phone-sec"><h4>Su semana</h4></div><div class="pz-phone-week">' + dots + '</div>'
+      + '<p class="pz-phone-foot">' + esc(t.nota_semana || '') + '</p></div></div>';
+  }
+
+  function pzDecideHtml(c, det) {
+    var man = det ? det.manana : c.manana;
+    var hora = det ? (det.hora_salida || '19:00') : '19:00';
+    if (c.es_casa || c.clase === 'espacio' || c.clase === 'demo') {
+      return '<div><h4>Tu control</h4><div class="pz-decide"><div class="pz-d-title">Sin decisión acá</div><div class="pz-d-sub">'
+        + (c.es_casa ? 'La casa publica por el flujo del producto. Esta cuenta está en el pase solo para controlarla de vista.' : 'Cuenta de la casa: está en el pase para controlarla de vista, sin decisión de mañana.')
+        + '</div></div></div>';
+    }
+    if (!man) return '<div><h4>Tu control · mañana</h4><div class="pz-decide"><div class="pz-d-sub">Cargando la pieza de mañana…</div></div></div>';
+    var dec = man.decision;
+    if (dec) {
+      var map = {
+        sale: ['ok', 'Sale así ✓'],
+        arreglar: ['fixv', 'Arreglo pedido — Posty lo rehace'],
+        no_sale: ['nov', man.post ? 'No sale mañana' : 'Mañana no publica'],
+        pedir: ['ok', 'Posty lo arma — queda en producción'],
+      };
+      var mv = map[dec.decision] || ['ok', dec.etiqueta || dec.decision];
+      return '<div><h4>Tu control · mañana ' + esc(hora) + '</h4><div class="pz-decide">'
+        + (man.post ? '<div class="pz-d-title">' + esc(man.post.titulo) + '</div><div class="pz-d-sub">' + esc(man.post.tipo_label || '') + ' · mañana · ' + esc(hora) + '</div>' : '<div class="pz-d-title">Mañana no tiene posteo</div>')
+        + '<div class="pz-verdict show ' + mv[0] + '"><span>' + esc(mv[1]) + '</span><button class="pz-undo" type="button" data-pz="undo">Deshacer</button></div>'
+        + '</div></div>';
+    }
+    if (!man.post) {
+      if (man.estado === 'en_preparacion') {
+        return '<div><h4>Tu control · mañana</h4><div class="pz-decide"><div class="pz-d-title">Posty lo está armando</div><div class="pz-d-sub">La pieza de mañana está en producción. Cuando esté cargada, la decidís acá.</div></div></div>';
+      }
+      return '<div><h4>Tu control · mañana</h4><div class="pz-decide"><div class="pz-d-title">Mañana no tiene posteo</div><div class="pz-d-sub">La semana se cubre igual, sin pedirle material al cliente.</div>'
+        + '<div class="pz-actions"><button class="pz-act arm" type="button" data-pz="decide" data-k="arm">Que lo arme Posty</button>'
+        + (pzConfirmNo
+          ? '<button class="pz-act no confirm" type="button" data-pz="decide" data-k="no">¿Seguro? Mañana no publica</button><button class="pz-act" type="button" data-pz="cancel-no">Cancelar</button>'
+          : '<button class="pz-act no" type="button" data-pz="decide" data-k="no">Dejar sin posteo</button>')
+        + '</div><div class="pz-d-sub" style="margin-top:8px">Dejar sin posteo frena el día: ningún relleno agenda un reemplazo para mañana. Se puede deshacer.</div></div></div>';
+    }
+    var flag = man.necesita_atencion ? '<div class="pz-flag pz-flag-warn"><span>⚠️</span><p><b>Para mirar:</b> ' + esc(man.motivo_atencion || 'la pieza está marcada para revisar') + '</p></div>' : '';
+    var detalleLinea = esc(man.post.tipo_label || '') + ' · mañana · ' + esc(hora)
+      + (man.post.status === 'draft' ? ' — todavía no está programado: con «Sale así» queda agendado.' : ' — ya está agendado; tu toque lo deja aprobado.');
+    return '<div><h4>Tu control · mañana ' + esc(hora) + '</h4><div class="pz-decide">' + flag
+      + '<div class="pz-d-title">' + esc(man.post.titulo) + '</div><div class="pz-d-sub">' + detalleLinea + '</div>'
+      + '<div class="pz-actions"><button class="pz-act sale" type="button" data-pz="decide" data-k="sale">Sale así</button>'
+      + '<button class="pz-act" type="button" data-pz="fix-open">Pedir arreglo</button>'
+      + (pzConfirmNo
+        ? '<button class="pz-act no confirm" type="button" data-pz="decide" data-k="no">¿Seguro? No sale</button><button class="pz-act" type="button" data-pz="cancel-no">Cancelar</button>'
+        : '<button class="pz-act no" type="button" data-pz="decide" data-k="no">No sale</button>')
+      + '</div>'
+      + '<div class="pz-fixbox' + (pzFixOpen ? ' open' : '') + '"><textarea id="pzFixNota" maxlength="500" placeholder="¿Qué hay que arreglar? (opcional) — le llega a bamboo con la pieza indicada"></textarea>'
+      + '<div class="pz-row"><button class="pz-btn white sm" type="button" data-pz="fix-cancel">Cancelar</button><button class="pz-btn blue sm" type="button" data-pz="decide" data-k="fix">Pedir el arreglo</button></div></div>'
+      + '</div></div>';
+  }
+
+  function pzPedidoHtml(c, det) {
+    if (!det || !det.pedido_abierto) return '';
+    var p = det.pedido_abierto;
+    var resuelto = !!pzPedidoResuelto[c.user_id];
+    var cuando = (p.hace ? p.hace.charAt(0).toUpperCase() + p.hace.slice(1) : 'Recién')
+      + (p.post_id ? ' · sobre un posteo' : '') + (p.ambito ? ' · ' + p.ambito : '');
+    var tag = p.tipo === 'idea' ? 'IDEA DE SUBIR' : 'CAMBIO';
+    return '<div class="pz-pedido-wrap' + (resuelto ? ' resolved' : '') + '"><h4>Pedido abierto del cliente</h4>'
+      + '<div class="pz-pedido-box"><small>' + esc(cuando.toUpperCase()) + ' · ' + tag + '</small>«' + esc(p.texto) + '»</div>'
+      + '<div class="pz-pedido-actions"><button class="pz-btn blue sm" type="button" data-pz="reply-open">Responder</button><button class="pz-btn white sm" type="button" data-pz="reply-mano">Ya lo resolví a mano</button></div>'
+      + '<div class="pz-reply-box' + (pzReplyOpen ? ' open' : '') + '"><textarea id="pzReplyTxt" maxlength="2000" placeholder="Escribile la respuesta al cliente…">' + esc(pzReplyPrefill) + '</textarea>'
+      + '<div class="pz-row"><button class="pz-btn white sm" type="button" data-pz="reply-cancel">Cancelar</button><button class="pz-btn blue sm" type="button" data-pz="reply-send">Enviar y cerrar</button></div></div>'
+      + '<p class="pz-resolved-note">✓ Resuelto — respuesta en el hilo del cliente y push enviada.</p></div>';
+  }
+
+  function pzDetalleHtml(c, det) {
+    if (!det) return '';
+    var health = (det.salud || []).map(function (h) {
+      var ic = h.s === 'ok' ? '<span class="pz-ic pz-ic-ok">✓</span>' : '<span class="pz-ic pz-ic-warn">!</span>';
+      return '<div class="pz-health-row">' + ic + '<div class="pz-t">' + esc(h.t) + (h.d ? '<small>' + esc(h.d) + '</small>' : '') + '</div></div>';
+    }).join('');
+    var posts = (det.ultimos || []).map(function (p, i) {
+      var th = p.img
+        ? '<button type="button" class="pz-mthumb" data-pz="lb-mini" data-i="' + i + '" aria-label="Ver en grande: ' + esc(p.titulo) + '"><img src="' + esc(p.img) + '" alt="" loading="lazy"></button>'
+        : '<button type="button" class="pz-mthumb" data-pz="lb-mini" data-i="' + i + '" style="background:' + pzGrad(c) + '" aria-label="Ver en grande: ' + esc(p.titulo) + '"></button>';
+      return '<div class="pz-mini-post">' + th + '<div><b>' + esc(p.titulo) + '</b><span>' + esc(p.cuando) + '</span></div></div>';
+    }).join('');
+    return '<button type="button" class="pz-more-toggle" data-pz="more">' + (pzMore ? 'Ocultar el detalle' : 'Ver el detalle de la cuenta') + ' <span>' + (pzMore ? '▴' : '▾') + '</span></button>'
+      + '<div class="pz-more' + (pzMore ? ' open' : '') + '">'
+      + '<div><h4>Salud de la cuenta</h4><div class="pz-health">' + health + '</div></div>'
+      + (posts ? '<div><h4>Últimos posteos</h4>' + posts + '</div>' : '')
+      + '<div><h4>Nota interna</h4><textarea class="pz-note-input" id="pzNota" maxlength="2000" placeholder="Solo la ve el equipo…">' + esc(det.cuenta.nota || '') + '</textarea>'
+      + '<div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="pz-btn blue sm" type="button" data-pz="nota-save">Guardar nota</button></div></div>'
+      + '<div><button class="pz-btn white sm" type="button" data-pz="ficha">Ver su ficha completa →</button></div>'
+      + '</div>';
+  }
+
+  function pzActividadHtml(c, det) {
+    if (!det) return '';
+    var a = det.actividad || { subir: [], subir_sin_trabajar: 0, ads: { impulso: null, cargas: [], billetera: null } };
+    var nuevos = a.subir_sin_trabajar || 0;
+    var subirBody;
+    if (!a.subir.length) {
+      subirBody = '<div class="pz-quiet">Sin actividad nueva en Subir. No subió fotos ni escribió ideas últimamente.</div>';
+    } else {
+      subirBody = a.subir.map(function (s, i) {
+        var pill = '<span class="pz-status-pill ' + (s.trabajado ? 'pz-status-used' : 'pz-status-new') + '">' + (s.trabajado ? 'Ya usado en un posteo' : 'Sin trabajar') + '</span>';
+        if (s.kind === 'idea') {
+          return '<div class="pz-subir-item"><button type="button" class="pz-subir-idea" data-pz="lb-subir" data-i="' + i + '"><b>«' + esc(s.texto) + '»</b><span>' + esc(s.hace || '') + ' · escrita en Subir</span>' + pill + '</button></div>';
+        }
+        var th = s.img
+          ? '<button type="button" class="pz-subir-thumb" data-pz="lb-subir" data-i="' + i + '" aria-label="Ver en grande: ' + esc(s.titulo) + '"><img src="' + esc(s.img) + '" alt="" loading="lazy"></button>'
+          : '<button type="button" class="pz-subir-thumb" data-pz="lb-subir" data-i="' + i + '" aria-label="Ver en grande: ' + esc(s.titulo) + '"><span class="pz-grad" style="background:' + pzGrad(c) + '">↑</span></button>';
+        return '<div class="pz-subir-item">' + th + '<div class="pz-subir-body"><b>' + esc(s.titulo) + '</b><span>Subida en Subir · ' + esc(s.hace || '') + (s.uso ? ' — ' + esc(s.uso) : '') + '</span>' + pill + '</div></div>';
+      }).join('');
+    }
+    var subirCard = '<div class="pz-act-card' + (nuevos ? ' hot' : '') + '"><div class="pz-act-head"><span class="pz-ac-ic">↑</span><div><b>Subir</b><span>Lo que el cliente subió o escribió</span></div>'
+      + (nuevos ? '<span class="pz-act-count" aria-label="' + nuevos + ' sin trabajar">' + nuevos + '</span>' : '') + '</div>' + subirBody + '</div>';
+    var adsItems = [];
+    var imp = a.ads ? a.ads.impulso : null;
+    if (imp) {
+      var fee = Math.round((imp.presupuesto_cents || 0) * 0.10);
+      adsItems.push('<button type="button" class="pz-ads-item" data-pz="ads-toggle"><span class="pz-ads-top"><b>Impulso activo' + (imp.post_titulo ? ' — «' + esc(imp.post_titulo) + '»' : '') + '</b><span class="pz-ads-amount">' + pzPlata(imp.gasto_cents, imp.moneda) + '</span><span class="pz-ads-chev">▾</span></span>'
+        + '<span class="pz-ads-meta">Día <b>' + (imp.dia || '—') + ' de ' + (imp.dias_total || '—') + '</b>' + (imp.visitas_perfil != null ? ' · <b>' + imp.visitas_perfil + '</b> visitas al perfil' : '') + '</span>'
+        + '<span class="pz-ads-running">● Corriendo</span>'
+        + '<span class="pz-ads-detail">Presupuesto total ' + pzPlata(imp.presupuesto_cents, imp.moneda) + ', descontado de su billetera al mandarlo (la gestión de Posty es el 10%: ' + pzPlata(fee, imp.moneda) + '). Va ' + pzPlata(imp.gasto_cents, imp.moneda) + ' gastado.' + (a.ads.billetera ? ' Saldo en billetera: ' + pzPlata(a.ads.billetera.saldo_cents, a.ads.billetera.moneda) + '.' : '') + '</span></button>');
+    }
+    (a.ads && a.ads.cargas ? a.ads.cargas : []).forEach(function (cg) {
+      adsItems.push('<button type="button" class="pz-ads-item" data-pz="ads-toggle"><span class="pz-ads-top"><b>Cargó la billetera</b><span class="pz-ads-amount">' + pzPlata(cg.monto_cents, cg.moneda) + '</span><span class="pz-ads-chev">▾</span></span>'
+        + '<span class="pz-ads-meta">' + esc(cg.hace || '') + (cg.nota ? ' · ' + esc(cg.nota) : '') + '</span>'
+        + '<span class="pz-ads-detail">Carga a la billetera de ' + esc(c.business_name) + '. De ahí salen los impulsos; el saldo se descuenta a medida que corren.</span></button>');
+    });
+    if (!imp && a.ads && a.ads.billetera) {
+      adsItems.push('<div class="pz-ads-item" style="cursor:default"><span class="pz-ads-top"><b>Saldo en billetera</b><span class="pz-ads-amount">' + pzPlata(a.ads.billetera.saldo_cents, a.ads.billetera.moneda) + '</span></span><span class="pz-ads-meta">Listo para impulsar cuando quiera.</span></div>');
+    }
+    var adsBody = adsItems.length ? adsItems.join('') + '<p class="pz-activity-hint">Tocá un evento para ver su detalle.</p>'
+      : '<div class="pz-quiet">Todavía no impulsó nada. Sin cargas ni impulsos en Ads.</div>';
+    var adsCard = '<div class="pz-act-card"><div class="pz-act-head"><span class="pz-ac-ic">↗</span><div><b>Ads · Impulsar</b><span>Impulsos y billetera del cliente</span></div></div>' + adsBody + '</div>';
+    var sub = nuevos ? 'Hay material sin trabajar — pide tu acción.' : 'Lo que hizo el cliente en su app, sin salir de esta pantalla.';
+    return '<div class="pz-activity"><div class="pz-activity-head"><h4 class="pz-sec-h">Actividad del cliente</h4><span>' + sub + '</span></div><div class="pz-activity-grid">' + subirCard + adsCard + '</div></div>';
+  }
+
+  function pzFeedHtml(c, det) {
+    if (!det || !det.feed) return '';
+    var f = det.feed;
+    var cells = (f.celdas || []).map(function (cell, i) {
+      if (cell.miss) {
+        return '<button type="button" class="pz-cell miss" data-pz="lb-feed" data-i="' + i + '" aria-label="Mañana sin posteo — ver detalle"><span class="pz-miss-txt">Sin posteo</span><span class="pz-plus">+</span><span class="pz-day-tag manana">' + esc(cell.etiqueta) + '</span></button>';
+      }
+      var tag = cell.etiqueta ? '<span class="pz-day-tag' + (cell.es_manana ? ' manana' : cell.es_hoy ? ' hoy' : '') + '">' + esc(cell.etiqueta) + '</span>' : '';
+      var media = cell.img ? '<img src="' + esc(cell.img) + '" alt="" loading="lazy">' : '<span class="pz-grad" style="background:' + pzGrad(c) + '"></span><span class="pz-tt">' + esc(cell.titulo) + '</span>';
+      return '<button type="button" class="pz-cell' + (cell.es_manana ? ' up' : '') + (cell.es_hoy ? ' hoy' : '') + '" data-pz="lb-feed" data-i="' + i + '" aria-label="Ver en grande: ' + esc(cell.titulo) + '">'
+        + media + '<span class="pz-type-badge">' + esc(cell.tipo_label) + '</span>' + tag + '</button>';
+    }).join('');
+    var m = f.balance.mix;
+    var total = Math.max(1, m.total || 0);
+    var seg = [['foto', m.foto, 'var(--pz-blue)'], ['carrusel', m.carrusel, 'var(--pz-gold)'], ['reel', m.reel, '#2FBF7F'], ['video', m.video, 'var(--pz-ink)']];
+    var bar = seg.map(function (s) { return s[1] > 0 ? '<i style="width:' + (s[1] / total * 100) + '%;background:' + s[2] + '"></i>' : ''; }).join('');
+    var labels = { foto: 'fotos', carrusel: 'carruseles', reel: 'reels', video: 'video' };
+    var chips = seg.map(function (s) { return '<span class="pz-mix-chip' + (s[1] === 0 ? ' zero' : '') + '"><span class="pz-cdot" style="background:' + s[2] + '"></span>' + s[1] + ' ' + labels[s[0]] + '</span>'; }).join('');
+    return '<div class="pz-feed"><div class="pz-feed-head"><h4 class="pz-sec-h">Su feed · así va a quedar</h4><span>Lo publicado y lo que se viene, en su posición real de la grilla · tocá una casilla para verla en grande</span></div>'
+      + '<div class="pz-feed-layout"><div class="pz-ig-grid">' + cells + '</div>'
+      + '<div class="pz-mix"><h5>Balance de la semana</h5><div class="pz-mixbar">' + bar + '</div><div class="pz-mix-legend">' + chips + '</div>'
+      + '<p class="pz-mix-verdict ' + (f.balance.veredicto.ok ? 'ok' : 'warn') + '"><span>' + (f.balance.veredicto.ok ? '✓' : '!') + '</span><span>' + esc(f.balance.veredicto.texto) + '</span></p>'
+      + '<p class="pz-mix-ref">' + esc(f.balance.referencia) + '</p></div></div></div>';
+  }
+
+  function pzChatHtml(c, det) {
+    var msgs = det ? (det.correcciones || []) : [];
+    var thread;
+    if (!det) {
+      thread = '<div class="pz-chat-empty"><b>Cargando el hilo…</b></div>';
+    } else if (!msgs.length) {
+      thread = '<div class="pz-chat-empty"><b>Todavía no le pediste nada sobre ' + esc(c.business_name) + '</b>Escribí acá abajo y le llega directo a bamboo, con esta cuenta ya indicada.</div>';
+    } else {
+      thread = msgs.map(function (m) {
+        var anchor = '', texto = String(m.texto || '');
+        var mm = /^\[Sobre: ([^\]]+)\]\s*/.exec(texto);
+        if (mm) { anchor = '<span class="pz-msg-anchor">↳ Sobre: ' + esc(mm[1]) + '</span>'; texto = texto.slice(mm[0].length); }
+        var out = '<div class="pz-msg-row owner"><div class="pz-msg">' + anchor + esc(texto)
+          + (m.estado === 'aplicada' && !m.respuesta ? '<span class="pz-msg-resolved">✓ Resuelto</span>' : '')
+          + '<span class="pz-msg-time">' + esc(m.hace || '') + ' · Vos</span></div></div>';
+        if (m.respuesta) {
+          out += '<div class="pz-msg-row bamboo"><span class="pz-msg-mini" aria-hidden="true">🤖</span><div class="pz-msg">' + esc(m.respuesta)
+            + (m.estado === 'aplicada' ? '<span class="pz-msg-resolved">✓ Resuelto</span>' : '')
+            + '<span class="pz-msg-time">bamboo</span></div></div>';
+        }
+        return out;
+      }).join('');
+    }
+    var anchor = pzAnchor[c.user_id];
+    return '<section class="pz-chat" id="pzChatSec" aria-label="Chat directo con bamboo sobre ' + esc(c.business_name) + '">'
+      + '<div class="pz-chat-head"><span class="pz-bamboo-ava" aria-hidden="true">🤖</span><div style="flex:1;min-width:0"><b>Pedile algo a bamboo sobre este negocio</b><span>Correcciones para mí, sobre <b style="display:inline;font-size:13px">' + esc(c.business_name) + '</b> · le llega anclado a esta cuenta, sin que tengas que explicar de qué cliente hablás.</span></div><span class="pz-online"><i></i>bamboo está</span></div>'
+      + '<div class="pz-thread">' + thread + '</div>'
+      + '<div class="pz-quick" aria-label="Pedidos rápidos"><button type="button" data-pz="quick" data-t="Revisá la pieza de mañana, porfa.">Revisá la de mañana</button><button type="button" data-pz="quick" data-t="Fijate el caption antes de que salga.">Fijate el caption</button><button type="button" data-pz="quick" data-t="Este negocio necesita que lo mires hoy.">Que lo mires hoy</button></div>'
+      + '<div class="pz-anchor-chip' + (anchor ? ' show' : '') + '"><span>↳ ' + (anchor ? esc(anchor.label) : '') + '</span><button type="button" data-pz="anchor-clear" aria-label="Quitar la pieza anclada">✕</button></div>'
+      + '<div class="pz-compose"><textarea id="pzChatIn" placeholder="Escribile a bamboo sobre ' + esc(c.business_name) + '…" aria-label="Escribile a bamboo sobre este negocio"></textarea><button type="button" class="pz-send" data-pz="chat-send">Enviar a bamboo →</button></div>'
+      + '<p class="pz-chat-note">Este hilo es solo de ' + esc(c.business_name) + '. Al pasar a otra cuenta, ves el hilo de esa cuenta.</p>'
+      + '</section>';
+  }
+
+  function pzProgressHtml() {
+    if (!pzData) return '';
+    var total = (pzData.decididas || 0) + (pzData.por_decidir || 0);
+    var done = pzData.decididas || 0;
+    var pend = pzData.por_decidir || 0;
+    var pct = total ? Math.round(done / total * 100) : 0;
+    return '<div class="pz-progress"><span class="pz-ptext">' + done + ' de ' + total + ' decididas</span><div class="pz-pbar"><i style="width:' + pct + '%"></i></div>'
+      + (pend > 0
+        ? '<button class="pz-next-problem" type="button" data-pz="next-problem">Siguiente problema (' + pend + ') →</button>'
+        : '<button class="pz-next-problem" type="button" data-pz="show-closure">Ver el cierre ✓</button>')
+      + '</div>';
+  }
+
+  function pzClosureHtml() {
+    var sale = 0, fix = 0, no = 0, arm = 0;
+    (pzData.cuentas || []).forEach(function (x) {
+      if (!pzDecidible(x)) return;
+      var d = x.manana && x.manana.decision ? x.manana.decision.decision : '';
+      if (d === 'sale') sale++;
+      else if (d === 'arreglar') fix++;
+      else if (d === 'no_sale') no++;
+      else if (d === 'pedir') arm++;
+      else if (x.manana && x.manana.estado === 'en_preparacion' && !x.manana.post) arm++;
+    });
+    return '<div class="pz-closure pz-slide"><div class="pz-crown">✓</div>'
+      + '<div class="pz-big">¡Recorrido completo!</div>'
+      + '<p class="pz-csub">La noche quedó en cero: <b>0 problemas sin mirar</b>.<br>Mañana sale todo a las 19:00, como tiene que ser.</p>'
+      + '<div class="pz-closure-stats">'
+      + '<div class="pz-cstat"><b>' + sale + '</b><span>Salen así</span></div>'
+      + '<div class="pz-cstat"><b>' + fix + '</b><span>Arreglos pedidos</span></div>'
+      + '<div class="pz-cstat"><b>' + no + '</b><span>No salen</span></div>'
+      + '<div class="pz-cstat"><b>' + arm + '</b><span>A armar</span></div>'
+      + '</div>'
+      + '<div style="display:flex;gap:8px;justify-content:center;margin-top:26px;flex-wrap:wrap;position:relative;z-index:2"><button class="pz-btn blue" type="button" data-pz="closure-back">Ver las cuentas de nuevo</button><button class="pz-btn white" type="button" data-pz="closure-consola">Ir a la consola completa</button></div>'
+      + '</div>';
+  }
+
+  function pzSparks() {
+    var host = $('pzStage') ? $('pzStage').querySelector('.pz-closure') : null;
+    if (!host) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var chars = ['✦', '★', '✧'];
+    for (var i = 0; i < 16; i++) {
+      var s = document.createElement('span');
+      s.className = 'pz-spark';
+      s.textContent = chars[i % 3];
+      s.style.left = (4 + Math.random() * 92) + '%';
+      s.style.fontSize = (12 + Math.random() * 14) + 'px';
+      s.style.animationDuration = (1.6 + Math.random() * 1.4) + 's';
+      s.style.animationDelay = (Math.random() * 0.7) + 's';
+      host.appendChild(s);
+    }
+  }
+
+  function pzRender(dir) {
+    var stage = $('pzStage');
+    if (!stage) return;
+    var strip = $('pzStrip'), dots = $('pzDots');
+    if (!pzData || !pzData.cuentas || !pzData.cuentas.length) {
+      stage.innerHTML = '<div class="pz-cargando">' + (pzData ? 'Sin cuentas en el pase.' : 'Cargando el pase…') + '</div>';
+      if (strip) strip.innerHTML = '';
+      if (dots) dots.innerHTML = '';
+      return;
+    }
+    var keep = {};
+    var ci = $('pzChatIn'); if (ci) keep.chat = ci.value;
+    var nt = $('pzNota'); if (nt) keep.nota = nt.value;
+    var fx = $('pzFixNota'); if (fx) keep.fix = fx.value;
+    var rp = $('pzReplyTxt'); if (rp) keep.reply = rp.value;
+    var c = pzCuenta();
+    var det = pzDetail[c.user_id] || null;
+    if (det && det.cuenta && det.cuenta.color) c = Object.assign({}, c, { color: det.cuenta.color });
+    stage.style.setProperty('--biz', c.color);
+    if (strip) {
+      strip.innerHTML = pzData.cuentas.map(function (x, i) {
+        var xc = (pzDetail[x.user_id] && pzDetail[x.user_id].cuenta && pzDetail[x.user_id].cuenta.color) || x.color;
+        return '<button class="pz-chip' + (i === pzIdx ? ' on' : '') + '" type="button" data-pz="goto" data-i="' + i + '">'
+          + '<span class="pz-ava" style="background:' + esc(xc) + '">' + esc(x.inicial) + '</span>' + esc(x.business_name)
+          + '<span class="pz-sema ' + x.nivel + '"></span></button>';
+      }).join('');
+      var on = strip.querySelector('.pz-chip.on');
+      if (on) on.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    }
+    if (dots) {
+      dots.innerHTML = pzData.cuentas.map(function (x, i) {
+        var cls = (i === pzIdx ? 'on' : '') + (pzDecidible(x) && x.decidida ? ' done' : '');
+        return '<button class="' + cls + '" type="button" data-pz="goto" data-i="' + i + '" aria-label="Ir a ' + esc(x.business_name) + '"></button>';
+      }).join('');
+    }
+    if (pzClosure) {
+      stage.innerHTML = pzClosureHtml();
+      pzSparks();
+      return;
+    }
+    var hIcon = c.nivel === 'ok' ? '✓' : c.nivel === 'house' ? '✦' : '!';
+    stage.innerHTML =
+      '<div class="pz-stage-head">'
+      + '<span class="pz-ava pz-ava-live" style="--bizc:' + esc(c.color) + ';width:46px;height:46px;font-size:19px">' + esc(c.inicial) + '</span>'
+      + '<div class="pz-who"><b>' + esc(c.business_name) + ' ' + pzTagsHtml(c)
+      + (c.racha >= 3 ? ' <span class="pz-streak">🔥 ' + c.racha + ' días</span>' : '')
+      + '</b><span>' + (c.ig_username ? '@' + esc(c.ig_username) : '') + (c.categoria ? ' · ' + esc(c.categoria) : '') + '</span></div>'
+      + '<button class="pz-ficha-link" type="button" data-pz="ficha">Ver su ficha completa</button>'
+      + '<span class="pz-counter">CUENTA ' + (pzIdx + 1) + ' DE ' + pzData.cuentas.length + '</span>'
+      + '</div>'
+      + '<div class="pz-headline ' + c.nivel + '"><span class="pz-h-ic">' + hIcon + '</span><div><b>' + esc(c.frase) + '</b><span>' + esc(c.sub) + '</span></div></div>'
+      + '<div class="pz-stage-body pz-slide" style="--dir:' + (dir < 0 ? '-14px' : '14px') + '">'
+      + pzPhoneHtml(c, det)
+      + '<div class="pz-ops">' + pzDecideHtml(c, det) + pzPedidoHtml(c, det) + pzDetalleHtml(c, det) + '</div>'
+      + '</div>'
+      + pzActividadHtml(c, det)
+      + pzFeedHtml(c, det)
+      + pzChatHtml(c, det)
+      + pzProgressHtml();
+    if (keep.chat) { var nci = $('pzChatIn'); if (nci) nci.value = keep.chat; }
+    if (keep.nota) { var nnt = $('pzNota'); if (nnt) nnt.value = keep.nota; }
+    if (keep.fix) { var nfx = $('pzFixNota'); if (nfx) nfx.value = keep.fix; }
+    if (keep.reply) { var nrp = $('pzReplyTxt'); if (nrp) nrp.value = keep.reply; }
+    pzLoadDetail(c.user_id);
+  }
+
+  // ---------- acciones reales ----------
+  function pzSeal(kind, cb) {
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) { cb(); return; }
+    pzSealing = true;
+    var col = kind === 'sale' || kind === 'arm' ? 'var(--pz-green)' : kind === 'fix' ? 'var(--pz-amber)' : 'var(--pz-red)';
+    var word = kind === 'sale' ? 'Sale así' : kind === 'fix' ? 'Arreglo pedido' : kind === 'arm' ? 'Posty lo arma' : 'Decidido';
+    var seal = document.createElement('div');
+    seal.className = 'pz-seal';
+    seal.innerHTML = '<div class="pz-stamp" style="border-color:' + col + ';color:' + col + '"><span>✓</span>' + word + '</div>';
+    var stage = $('pzStage');
+    if (stage) stage.appendChild(seal);
+    setTimeout(function () { pzSealing = false; if (seal.parentNode) seal.parentNode.removeChild(seal); cb(); }, 640);
+  }
+
+  function pzDecide(kind) {
+    var c = pzCuenta();
+    if (!c || pzSealing) return;
+    var det = pzDetail[c.user_id];
+    var man = det ? det.manana : c.manana;
+    if (!man) return;
+    if (kind === 'no' && !pzConfirmNo) { pzConfirmNo = true; pzRender(0); return; }
+    var nota = '';
+    if (kind === 'fix') { var ta = $('pzFixNota'); nota = ta ? String(ta.value || '').trim() : ''; }
+    var decision = kind === 'sale' ? 'sale' : kind === 'fix' ? 'arreglar' : kind === 'no' ? 'no_sale' : 'pedir';
+    pzSeal(kind, function () {
+      var body = { user_id: c.user_id, fecha_posteo: pzData.fecha_revision, decision: decision };
+      if (man.post) body.post_id = man.post.id;
+      if (nota) body.nota = nota;
+      api('/api/admin/support/conserje/revision/decidir', { method: 'POST', body: body }).then(function (j) {
+        if (!j || !j.ok) { toast('No se pudo guardar la decisión' + (j && j.error ? ' (' + j.error + ')' : '') + '.', 'err'); pzRender(0); return; }
+        if (decision === 'arreglar') {
+          var txt = 'Arreglo pedido sobre el posteo de mañana' + (man.post ? ' · «' + man.post.titulo + '»' : '') + (nota ? ': ' + nota : '');
+          api('/api/admin/conserje/correcciones', { method: 'POST', body: { user_id: c.user_id, texto: txt } }).catch(function () {});
+        }
+        var labels = { sale: 'Sale así ✓', arreglar: 'Arreglo pedido — Posty lo rehace', no_sale: man.post ? 'No sale mañana' : 'Mañana no publica', pedir: 'Posty lo arma — queda en producción' };
+        toast((labels[decision] || 'Decidido') + ' · ' + c.business_name);
+        pzFixOpen = false; pzConfirmNo = false;
+        pzRefrescarCuenta(c.user_id).then(function () {
+          if (pzData && pzData.por_decidir === 0 && pzData.decididas > 0) { pzClosure = true; pzRender(0); }
+        });
+      }).catch(function () { toast('No se pudo guardar la decisión.', 'err'); });
+    });
+  }
+
+  function pzUndo() {
+    var c = pzCuenta();
+    if (!c || pzSealing) return;
+    api('/api/admin/support/conserje/revision/deshacer', { method: 'POST', body: { user_id: c.user_id, fecha_posteo: pzData.fecha_revision } }).then(function (j) {
+      if (!j || !j.ok) { toast('No se pudo deshacer la decisión.', 'err'); return; }
+      toast('Decisión deshecha — vuelve a la revisión');
+      pzClosure = false;
+      pzRefrescarCuenta(c.user_id);
+    }).catch(function () { toast('No se pudo deshacer la decisión.', 'err'); });
+  }
+
+  function pzResolvePedido() {
+    var c = pzCuenta();
+    var det = pzDetail[c.user_id];
+    if (!c || !det || !det.pedido_abierto) return;
+    var ta = $('pzReplyTxt');
+    var resp = ta ? String(ta.value || '').trim() : '';
+    if (!resp) { toast('Escribí la respuesta para el cliente primero.'); if (ta) ta.focus(); return; }
+    api('/api/admin/support/conserje/pedidos-voz/resolver', { method: 'POST', body: { message_id: det.pedido_abierto.message_id, respuesta: resp } }).then(function (j) {
+      if (!j || !j.ok) { toast('No se pudo resolver el pedido.', 'err'); return; }
+      pzPedidoResuelto[c.user_id] = true;
+      pzReplyOpen = false; pzReplyPrefill = '';
+      toast('Pedido resuelto — el cliente recibe la respuesta y la push');
+      pzRender(0);
+      pzRefrescarCuenta(c.user_id);
+    }).catch(function () { toast('No se pudo resolver el pedido.', 'err'); });
+  }
+
+  function pzSaveNota() {
+    var c = pzCuenta();
+    if (!c) return;
+    var ta = $('pzNota');
+    var nota = ta ? String(ta.value || '') : '';
+    api('/api/admin/support/conserje/nota', { method: 'POST', body: { user_id: c.user_id, nota: nota } }).then(function (j) {
+      if (!j || !j.ok) { toast('No se pudo guardar la nota.', 'err'); return; }
+      var det = pzDetail[c.user_id];
+      if (det && det.cuenta) det.cuenta.nota = nota;
+      toast('Nota guardada en la ficha de ' + c.business_name);
+    }).catch(function () { toast('No se pudo guardar la nota.', 'err'); });
+  }
+
+  function pzSendChat() {
+    var c = pzCuenta();
+    if (!c) return;
+    var inp = $('pzChatIn');
+    var txt = inp ? String(inp.value || '').trim() : '';
+    if (!txt) { if (inp) inp.focus(); toast('Escribí el pedido para bamboo primero'); return; }
+    var anchor = pzAnchor[c.user_id];
+    var stored = anchor ? '[Sobre: ' + anchor.label + '] ' + txt : txt;
+    api('/api/admin/conserje/correcciones', { method: 'POST', body: { user_id: c.user_id, texto: stored } }).then(function (j) {
+      if (!j || !j.ok) { toast('No se pudo enviar el pedido.', 'err'); return; }
+      delete pzAnchor[c.user_id];
+      if (inp) inp.value = '';
+      var det = pzDetail[c.user_id];
+      if (det) {
+        det.correcciones = det.correcciones || [];
+        det.correcciones.push({ id: j.correccion ? j.correccion.id : 0, texto: stored, estado: 'nueva', respuesta: '', hace: 'recién' });
+      }
+      toast('Pedido enviado a bamboo · sobre ' + c.business_name);
+      pzRender(0);
+      var sec = $('pzChatSec');
+      if (sec) sec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }).catch(function () { toast('No se pudo enviar el pedido.', 'err'); });
+  }
+
+  // ---------- visor ----------
+  function pzOpenLb(cfg) {
+    pzLb = cfg;
+    var c = pzCuenta();
+    var media = $('pzLbMedia');
+    if (media) {
+      media.innerHTML = cfg.img
+        ? '<img src="' + esc(cfg.img) + '" alt="">' + (cfg.kind ? '<span class="pz-kind">' + esc(cfg.kind) + '</span>' : '')
+        : '<span class="pz-grad" style="background:' + pzGrad(c) + '"><span class="pz-tt">' + esc(cfg.gradText || cfg.title) + '</span></span>' + (cfg.kind ? '<span class="pz-kind">' + esc(cfg.kind) + '</span>' : '');
+    }
+    var t = $('pzLbTitle'); if (t) t.textContent = cfg.title || '';
+    var d = $('pzLbDetail'); if (d) d.textContent = cfg.detail || '';
+    var f = $('pzLbFicha');
+    if (f) f.innerHTML = (cfg.ficha || []).map(function (x) { return '<div class="pz-f"><small>' + esc(x[0]) + '</small><b class="' + (x[2] || '') + '">' + esc(x[1]) + '</b></div>'; }).join('');
+    var go = $('pzLbGo'); if (go) go.style.display = cfg.canDecide ? '' : 'none';
+    var lb = $('pzLightbox'); if (lb) lb.classList.add('open');
+  }
+  function pzCloseLb() { var lb = $('pzLightbox'); if (lb) lb.classList.remove('open'); pzLb = null; }
+
+  function pzLbForPost(c, det, which) {
+    var t = det.telefono;
+    var hora = det.hora_salida || '19:00';
+    if (which === 'hoy') {
+      var h = t.hoy;
+      pzOpenLb({
+        img: h.img, kind: h.tipo_label, title: h.titulo || 'Tu posteo de hoy', gradText: h.titulo,
+        detail: (h.tipo_label || 'Posteo') + ' · hoy · ' + (h.hora || hora) + ' · ' + (det.cuenta.business_name || c.business_name),
+        ficha: [['Tipo', h.tipo_label || '—'], ['Cuándo', 'Hoy · ' + (h.hora || hora)], ['Estado', h.estado === 'publicado' ? 'Publicado' : h.estado === 'fallido' ? 'No salió' : 'Programado', h.estado === 'publicado' ? 'ok' : h.estado === 'fallido' ? 'bad' : 'next']],
+        anchorLabel: 'Sobre el posteo de hoy · ' + (h.tipo_label || '') + ' · ' + (h.titulo || ''),
+        canDecide: false,
+      });
+    } else {
+      var m = t.manana;
+      if (!m) return;
+      pzOpenLb({
+        img: m.img, kind: m.tipo_label, title: m.titulo, gradText: m.titulo,
+        detail: (m.tipo_label || 'Posteo') + ' · mañana · ' + hora + ' · ' + (det.cuenta.business_name || c.business_name),
+        ficha: [['Tipo', m.tipo_label || '—'], ['Cuándo', 'Mañana · ' + hora], ['Estado', 'Sale mañana', 'next']],
+        anchorLabel: 'Sobre el posteo de mañana · ' + (m.tipo_label || '') + ' · ' + m.titulo,
+        canDecide: pzDecidible(c),
+      });
+    }
+  }
+
+  // ---------- navegación ----------
+  function pzGo(i, dir) {
+    if (!pzData || !pzData.cuentas.length) return;
+    pzClosure = false; pzMore = false; pzReplyOpen = false; pzReplyPrefill = ''; pzFixOpen = false; pzConfirmNo = false;
+    pzIdx = ((i % pzData.cuentas.length) + pzData.cuentas.length) % pzData.cuentas.length;
+    pzRender(dir || 1);
+  }
+  function pzNextProblem() {
+    if (!pzData) return;
+    for (var k = 1; k <= pzData.cuentas.length; k++) {
+      var j = (pzIdx + k) % pzData.cuentas.length;
+      var x = pzData.cuentas[j];
+      if (pzDecidible(x) && !x.decidida) { pzGo(j, 1); return; }
+    }
+    pzClosure = true; pzRender(0);
+    var w2 = $('pzStageWrap'); if (w2) w2.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  // ---------- eventos ----------
+  document.addEventListener('click', function (ev) {
+    var el = ev.target.closest ? ev.target.closest('[data-pz]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-pz');
+    var c = pzCuenta();
+    if (act === 'goto') { pzGo(Number(el.getAttribute('data-i') || 0), 1); return; }
+    if (!c) return;
+    var det = pzDetail[c.user_id] || null;
+    if (act === 'ficha') {
+      pzSetMode(false);
+      selUser = c.user_id; centroVista = 'semana'; highlightPostId = null;
+      cargarCliente(c.user_id); irAlCentro();
+      return;
+    }
+    if (act === 'decide') { pzDecide(el.getAttribute('data-k')); return; }
+    if (act === 'cancel-no') { pzConfirmNo = false; pzRender(0); return; }
+    if (act === 'fix-open') { pzFixOpen = true; pzRender(0); var ft = $('pzFixNota'); if (ft) ft.focus(); return; }
+    if (act === 'fix-cancel') { pzFixOpen = false; pzRender(0); return; }
+    if (act === 'undo') { pzUndo(); return; }
+    if (act === 'more') { pzMore = !pzMore; pzRender(0); return; }
+    if (act === 'nota-save') { pzSaveNota(); return; }
+    if (act === 'reply-open') { pzReplyOpen = true; pzReplyPrefill = ''; pzRender(0); var rt = $('pzReplyTxt'); if (rt) rt.focus(); return; }
+    if (act === 'reply-mano') { pzReplyOpen = true; pzReplyPrefill = 'Listo ✓ Ya lo resolví.'; pzRender(0); var rt2 = $('pzReplyTxt'); if (rt2) rt2.focus(); return; }
+    if (act === 'reply-cancel') { pzReplyOpen = false; pzReplyPrefill = ''; pzRender(0); return; }
+    if (act === 'reply-send') { pzResolvePedido(); return; }
+    if (act === 'next-problem') { pzNextProblem(); return; }
+    if (act === 'show-closure') { pzClosure = true; pzRender(0); var w = $('pzStageWrap'); if (w) w.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (act === 'closure-back') { pzClosure = false; pzRender(0); return; }
+    if (act === 'closure-consola') { pzSetMode(false); return; }
+    if (act === 'consola') { pzSetMode(false); return; }
+    if (act === 'ads-toggle') { el.classList.toggle('open'); return; }
+    if (act === 'quick') { var qi = $('pzChatIn'); if (qi) { qi.value = el.getAttribute('data-t') || ''; qi.focus(); } return; }
+    if (act === 'anchor-clear') { delete pzAnchor[c.user_id]; pzRender(0); return; }
+    if (act === 'chat-send') { pzSendChat(); return; }
+    if (act === 'lb-hoy' && det) { pzLbForPost(c, det, 'hoy'); return; }
+    if (act === 'lb-manana' && det) { pzLbForPost(c, det, 'manana'); return; }
+    if (act === 'lb-mini' && det) {
+      var mp = (det.ultimos || [])[Number(el.getAttribute('data-i') || 0)];
+      if (mp) pzOpenLb({
+        img: mp.img, kind: mp.tipo_label, title: mp.titulo, gradText: mp.titulo,
+        detail: mp.cuando + ' · ' + c.business_name,
+        ficha: [['Cuándo', mp.cuando.split('·')[0].trim()], ['Estado', mp.status === 'published' ? 'Publicado' : mp.status === 'failed' ? 'No salió' : 'Programado', mp.status === 'published' ? 'ok' : mp.status === 'failed' ? 'bad' : '']],
+        anchorLabel: 'Sobre: ' + mp.titulo + ' · ' + mp.cuando, canDecide: false,
+      });
+      return;
+    }
+    if (act === 'lb-subir' && det) {
+      var s = (det.actividad.subir || [])[Number(el.getAttribute('data-i') || 0)];
+      if (s) {
+        if (s.kind === 'idea') {
+          pzOpenLb({
+            img: '', kind: 'IDEA · SUBIR', title: 'Su idea, en sus palabras', gradText: 'Su idea',
+            detail: '«' + s.texto + '» — escrito en Subir ' + (s.hace || '') + '.',
+            ficha: [['Tipo', 'Idea en Subir'], ['Cuándo', s.hace || '—'], ['Estado', 'Sin trabajar', 'warn']],
+            anchorLabel: 'Sobre lo que subió en Subir · Idea escrita · ' + (s.hace || ''), canDecide: false,
+          });
+        } else {
+          pzOpenLb({
+            img: s.img, kind: (s.kind === 'video' ? 'VIDEO' : s.kind === 'design' ? 'DISEÑO' : 'FOTO') + ' · SUBIR', title: s.titulo, gradText: s.titulo,
+            detail: 'Subido por el cliente en Subir · ' + (s.hace || '') + ' · ' + c.business_name + (s.uso ? ' — ' + s.uso : ''),
+            ficha: [['Tipo', s.kind === 'video' ? 'Video de Subir' : s.kind === 'design' ? 'Diseño' : 'Foto de Subir'], ['Cuándo', s.hace || '—'], ['Estado', s.trabajado ? 'Ya usado en un posteo' : 'Sin trabajar', s.trabajado ? 'ok' : 'warn']],
+            anchorLabel: 'Sobre lo que subió en Subir · ' + s.titulo + ' · ' + (s.hace || ''), canDecide: false,
+          });
+        }
+      }
+      return;
+    }
+    if (act === 'lb-feed' && det) {
+      var cell = (det.feed.celdas || [])[Number(el.getAttribute('data-i') || 0)];
+      if (cell) {
+        if (cell.miss) {
+          pzOpenLb({
+            img: '', kind: '', title: 'Mañana no tiene posteo', gradText: '+',
+            detail: cell.detalle,
+            ficha: [['Tipo', 'A definir'], ['Cuándo', 'Mañana · ' + (det.hora_salida || '19:00')], ['Estado', 'A cubrir', 'bad']],
+            anchorLabel: 'Sobre mañana · Sin posteo · a cubrir', canDecide: pzDecidible(c),
+          });
+        } else {
+          pzOpenLb({
+            img: cell.img, kind: cell.tipo_label, title: cell.titulo, gradText: cell.titulo,
+            detail: cell.detalle + ' · ' + c.business_name,
+            ficha: [['Tipo', cell.tipo_label], ['Cuándo', cell.es_manana ? 'Mañana · ' + (det.hora_salida || '19:00') : cell.es_hoy ? 'Hoy' : (cell.dia_key || '')], ['Estado', cell.estado === 'publicado' ? 'Publicado' : 'Programado', cell.estado === 'publicado' ? 'ok' : 'next']],
+            anchorLabel: (cell.es_manana ? 'Sobre el posteo de mañana' : cell.estado === 'programado' ? 'Sobre un posteo que se viene' : 'Sobre un posteo publicado') + ' · ' + cell.tipo_label + ' · ' + cell.titulo,
+            canDecide: cell.es_manana && pzDecidible(c),
+          });
+        }
+      }
+      return;
+    }
+  });
+
+  var pzPrevBtn = $('pzPrev'), pzNextBtn = $('pzNext');
+  if (pzPrevBtn) pzPrevBtn.addEventListener('click', function () { pzGo(pzIdx - 1, -1); });
+  if (pzNextBtn) pzNextBtn.addEventListener('click', function () { pzGo(pzIdx + 1, 1); });
+  var pzLbEl = $('pzLightbox');
+  if (pzLbEl) pzLbEl.addEventListener('click', function (ev) { if (ev.target === pzLbEl) pzCloseLb(); });
+  var pzLbCloseBtn = $('pzLbClose'); if (pzLbCloseBtn) pzLbCloseBtn.addEventListener('click', pzCloseLb);
+  var pzLbCerrarBtn = $('pzLbCerrar'); if (pzLbCerrarBtn) pzLbCerrarBtn.addEventListener('click', pzCloseLb);
+  var pzLbGoBtn = $('pzLbGo');
+  if (pzLbGoBtn) pzLbGoBtn.addEventListener('click', function () {
+    pzCloseLb();
+    var d = document.querySelector('.pz-decide');
+    if (d) d.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+  var pzLbChatBtn = $('pzLbChat');
+  if (pzLbChatBtn) pzLbChatBtn.addEventListener('click', function () {
+    var c = pzCuenta();
+    if (!c || !pzLb) return;
+    pzAnchor[c.user_id] = { label: pzLb.anchorLabel || ('Sobre: ' + (pzLb.title || 'esta pieza')) };
+    pzCloseLb();
+    pzRender(0);
+    var sec = $('pzChatSec');
+    if (sec) sec.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(function () { var inp = $('pzChatIn'); if (inp) inp.focus(); }, 350);
+    toast('Pieza anclada — escribí qué querés pedir sobre ella');
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { pzCloseLb(); return; }
+    if (!pzOn) return;
+    var lb = $('pzLightbox');
+    if (lb && lb.classList.contains('open')) return;
+    var gate = $('gate');
+    if (gate && gate.classList.contains('open')) return;
+    var ae = document.activeElement;
+    if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) {
+      if (ae.id === 'pzChatIn' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); pzSendChat(); }
+      return;
+    }
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); pzGo(pzIdx + 1, 1); }
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); pzGo(pzIdx - 1, -1); }
+  });
+  var pzTouchX = null;
+  var pzWrap = $('pzStageWrap');
+  if (pzWrap) {
+    pzWrap.addEventListener('touchstart', function (e) { pzTouchX = e.changedTouches[0].clientX; }, { passive: true });
+    pzWrap.addEventListener('touchend', function (e) {
+      if (pzTouchX === null) return;
+      var dx = e.changedTouches[0].clientX - pzTouchX;
+      pzTouchX = null;
+      if (Math.abs(dx) > 60) pzGo(pzIdx + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    }, { passive: true });
+  }
+  var pzBtnPase = $('btnVistaPase'), pzBtnConsola = $('btnVistaConsola'), pzBtnPaseM = $('btnVistaPaseM');
+  if (pzBtnPase) pzBtnPase.addEventListener('click', function () { pzSetMode(true); });
+  if (pzBtnConsola) pzBtnConsola.addEventListener('click', function () { pzSetMode(false); });
+  if (pzBtnPaseM) pzBtnPaseM.addEventListener('click', function () { pzSetMode(true); });
+
+  // El pase es la home: se enciende al abrir, salvo que un deep link
+  // (?user=) mande directo a la ficha de un cliente.
+  var pzKicker = $('pzKicker');
+  if (pzKicker) {
+    try {
+      var fTxt = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+      pzKicker.textContent = fTxt.charAt(0).toUpperCase() + fTxt.slice(1) + ' · revisión de la noche';
+    } catch (e) { /* la etiqueta base alcanza */ }
+  }
+  if (!deepUser) pzSetMode(true);
+  else pzOn = false;
 
   // ---------------- gate ----------------
   function abrirGate() { $('gate').classList.add('open'); var i = $('gateToken'); if (i) i.focus(); }

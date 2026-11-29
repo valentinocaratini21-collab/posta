@@ -487,7 +487,21 @@ function decidirRevision(db, opts) {
   } else {
     const r = posteoDeManana(db, uid, fecha, tz);
     post = r.post; origen = r.origen;
-    if (!post) return { ok: false, error: 'sin_posteo' };
+    if (!post) {
+      // (LOTE CONSERJE-PASE) «No sale» sobre un día SIN posteo: no hay
+      // pieza que frenar — lo que se decide es el DÍA. Queda el stop
+      // durable de la fecha y la decisión registrada sin posteo (la
+      // producción de mañana ya sabe leer ese estado: «listo» con
+      // sin_posteo_decidido). El gesto inverso es el deshacer o
+      // «pedir» («Que lo arme Posty»), que limpian el stop.
+      if (decision === 'no_sale') {
+        dayStopSetC(db, uid, fecha, null, 'conserje_no_sale');
+        guardarDecision(db, uid, fecha, null, 'no_sale', nota, 'dueno');
+        logRevision(db, uid, null, 'revision_noche', 'Revisión noche ' + fecha + ': No sale — el día queda sin posteo por decisión del dueño.');
+        return { ok: true, decision: 'no_sale', user_id: uid, fecha_posteo: fecha, post_id: null, sin_posteo: true };
+      }
+      return { ok: false, error: 'sin_posteo' };
+    }
   }
   if (post.status === 'published') return { ok: false, error: 'ya_publicado' };
   if (post.status !== 'scheduled' && post.status !== 'draft') return { ok: false, error: 'estado' };
@@ -864,6 +878,63 @@ function fichaCliente(db, userId, opts) {
   };
 }
 
+// =====================================================================
+// (LOTE CONSERJE-PASE) DESHACER LA DECISIÓN DE LA REVISIÓN — el gesto
+// inverso de decidirRevision, con la misma honestidad por tipo:
+//   · sale     → la pieza vuelve a «para decidir» (approval pending,
+//                needs_review 1). Si «sale» la había programado desde
+//                un borrador, CONSERVA su horario: deshacer retira la
+//                aprobación del dueño, no reescribe la agenda.
+//   · arreglar → se levanta el freno durable de la pieza; el borrador
+//                queda como estaba (volver de un arreglo no lo agenda).
+//   · no_sale  → se levanta el freno de la pieza y el stop del día; la
+//                pieza queda como borrador disponible, SIN horario:
+//                no recupera su slot sola (eso lo decide «sale»).
+//   · pedir    → solo se retira la marca (pedir no había tocado nada
+//                más que limpiar el stop del día, que queda limpio).
+// La fila de conserje_revision se borra en todos los casos: la cuenta
+// vuelve a contar como «por decidir» en la cola y en el pase.
+// =====================================================================
+function deshacerRevision(db, opts) {
+  const o = opts || {};
+  ensureRevisionTable(db);
+  const uid = Number(o.user_id) || 0;
+  const fecha = String(o.fecha_posteo || o.fecha || '');
+  if (!uid) return { ok: false, error: 'sin_usuario' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { ok: false, error: 'fecha_invalida' };
+  const user = safe(() => db.prepare('SELECT id FROM users WHERE id = ?').get(uid), null);
+  if (!user) return { ok: false, error: 'sin_usuario' };
+  const prev = revisionDe(db, uid, fecha);
+  if (!prev) return { ok: false, error: 'sin_decision' };
+  const decision = prev.decision;
+  const postId = prev.post_id ? Number(prev.post_id) : null;
+  const post = postId ? safe(() => db.prepare('SELECT * FROM posts WHERE id = ? AND user_id = ?').get(postId, uid), null) : null;
+  try { db.exec('BEGIN IMMEDIATE'); } catch (e) { /* ya había transacción */ }
+  try {
+    if (post && decision === 'sale') {
+      if (post.status === 'scheduled' || post.status === 'draft') {
+        db.prepare(`UPDATE posts SET approval = 'pending', needs_review = 1 WHERE id = ?`).run(post.id);
+      }
+      patronesSerie.marcarFrenada(db, post.id, false);
+    } else if (post && decision === 'arreglar') {
+      patronesSerie.marcarFrenada(db, post.id, false);
+    } else if (post && decision === 'no_sale') {
+      db.prepare(`UPDATE posts SET approval = 'pending' WHERE id = ?`).run(post.id);
+      safe(() => db.prepare(`UPDATE posts SET user_stopped = 0 WHERE id = ?`).run(post.id), null);
+      patronesSerie.marcarFrenada(db, post.id, false);
+    }
+    if (decision === 'no_sale') dayStopClearC(db, uid, fecha);
+    db.prepare('DELETE FROM conserje_revision WHERE user_id = ? AND fecha_posteo = ?').run(uid, fecha);
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch (_) {}
+    return { ok: false, error: 'db' };
+  }
+  logRevision(db, uid, postId, 'revision_noche',
+    'Revisión noche ' + fecha + ': decisión deshecha (' + (DECISION_LABEL[decision] || decision) + ').');
+  return { ok: true, deshecha: decision, user_id: uid, fecha_posteo: fecha, post_id: postId };
+}
+
 module.exports = {
   OWNER_USER_ID,
   VENTANA_ABRE_HORA,
@@ -883,6 +954,7 @@ module.exports = {
   casoConserjeAbierto,
   colaRevision,
   decidirRevision,
+  deshacerRevision,
   cierreNoche,
   wallToUtc,
   accountTz,

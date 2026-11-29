@@ -13977,6 +13977,37 @@ app.post('/api/admin/support/conserje/revision/armar', requireAdminToken, (req, 
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
 });
+// (LOTE CONSERJE-PASE) Deshacer la decisión de la revisión: el gesto
+// inverso de decidir, sobre la misma puerta (ver deshacerRevision).
+app.post('/api/admin/support/conserje/revision/deshacer', requireAdminToken, (req, res) => {
+  try {
+    const b = req.body || {};
+    const r = conserjeRevision.deshacerRevision(db, {
+      user_id: b.user_id, fecha_posteo: b.fecha_posteo || b.fecha,
+    });
+    if (!r.ok) return res.status(r.error === 'sin_usuario' ? 404 : 400).json(r);
+    res.json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
+});
+
+// (LOTE CONSERJE-PASE) El pase de cuentas: el roster vivo con su nivel,
+// su frase que manda y su decisión de mañana por cuenta — la home del
+// conserje con el diseño aprobado. Y el detalle del pase por cuenta:
+// su teléfono, su feed con balance, su actividad (Subir + Ads), su
+// salud y su hilo de correcciones, en una sola lectura.
+app.get('/api/admin/conserje/vista/pase', requireAdminToken, (req, res) => {
+  try { res.json(conserjeVista.pase(db, { absImageUrl, posterUrlFor: posterUrlDePosteo }, Date.now())); }
+  catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
+});
+app.get('/api/admin/conserje/vista/pase-cliente', requireAdminToken, (req, res) => {
+  try {
+    if (!/^\d+$/.test(String(req.query.user_id || ''))) return res.status(400).json({ ok: false, error: 'sin_usuario' });
+    const r = conserjeVista.paseCliente(db, Number(req.query.user_id), { absImageUrl, posterUrlFor: posterUrlDePosteo });
+    if (!r.ok) return res.status(404).json(r);
+    res.json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
+});
+
 // Ficha de un cliente (adenda 7/11 ~02:40): lo que Posty ya sabe de él.
 // Sin fuente, el campo sale como "sin registrar" (ver `faltantes`).
 app.get('/api/admin/support/conserje/ficha', requireAdminToken, (req, res) => {
@@ -50528,7 +50559,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1410';
+const BUILD_ID = '20261105-v1411';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

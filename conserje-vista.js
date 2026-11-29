@@ -1433,7 +1433,7 @@ function postDelDia(db, uid, tz, key, o) {
     const t = toMs(p.scheduled_at || p.published_at || p.created_at);
     if (!Number.isFinite(t)) continue;
     if (safe(() => dayKeyInTz(new Date(t), tz), '') !== key) continue;
-    if (!best || (rango[p.status] || 0) > (rango[best.p.status] || 0)) best = p;
+    if (!best || (rango[p.status] || 0) > (rango[best.status] || 0)) best = p;
   }
   if (!best) return null;
   const abs = typeof o.absImageUrl === 'function' ? o.absImageUrl : null;
@@ -2406,6 +2406,561 @@ function producto(db, userId, opts) {
   };
 }
 
+// ---------------------------------------------------------------------
+// (LOTE CONSERJE-PASE) EL PASE DE CUENTAS — la home del conserje con el
+// diseño aprobado por el dueño (mock «conserje-mock-de-diseno» v9,
+// veredicto 29/11 04:44: «armalo asi, con este diseno, en el conserje
+// verdadero»). Una cuenta por pantalla, ordenada por problema, con UNA
+// frase que manda por cuenta, la decisión de mañana sobre las puertas
+// REALES de la revisión (conserje-revision: sale / arreglar / no_sale /
+// pedir, con deshacer), la actividad del cliente (Subir + Ads), su feed
+// como va a quedar con el balance de la semana, y el chat con bamboo por
+// el canal de CORRECCIONES que ya existe. Nada de ejemplo: cada campo
+// sale de las mismas fuentes que la consola (roster vivo, producción de
+// mañana, pedidos, material, impulsos, billetera). Lo que no tiene
+// fuente no se afirma: sin paleta en el fundamento, el tinte de la
+// cuenta es un color estable por user_id (decisión de diseño, no un
+// dato del negocio).
+// ---------------------------------------------------------------------
+const PASE_COLORES = ['#B76E8B', '#2E5C40', '#A06A2C', '#8A6D3B', '#7A4A21', '#5B6ABF', '#3E7A6E', '#96504F', '#4A5D23', '#6E4A7A'];
+function colorPaseDe(uid, paleta) {
+  if (Number(uid) === Number(conserjeRevision.OWNER_USER_ID)) return '#1668A0';
+  if (Array.isArray(paleta)) {
+    for (const p of paleta) {
+      const hex = String((p && p.hex) || '').trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(hex)) return hex;
+    }
+  }
+  return PASE_COLORES[Math.abs(Number(uid) || 0) % PASE_COLORES.length];
+}
+function inicialesPase(nombre) {
+  const p = String(nombre || '?').trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return '?';
+  return ((p[0].charAt(0) || '?') + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase();
+}
+function claseTagPase(f) {
+  if (f.clase === 'casa') return 'La casa';
+  if (f.clase === 'pago') return f.plan_status === 'past_due' ? 'Pago · cobro pendiente' : 'Pago · plan activo';
+  if (f.clase === 'prueba_corriendo') {
+    const d = f.prueba ? Number(f.prueba.dias_restantes) : NaN;
+    if (Number.isFinite(d)) return 'Prueba corriendo · ' + (d === 1 ? 'le queda 1 día' : 'le quedan ' + d + ' días');
+    return 'Prueba corriendo';
+  }
+  if (f.clase === 'prueba_pendiente') return 'Prueba · esperando conexión';
+  if (f.clase === 'espacio') return f.clase_label || 'Espacio de la casa';
+  if (f.clase === 'demo') return 'Demo de la casa';
+  return f.clase_label || '';
+}
+function tipoDePostPase(p) {
+  const mt = String((p && p.media_type) || 'image').toLowerCase();
+  const tp = String((p && p.tipo) || '').toLowerCase();
+  if (mt === 'carousel') return 'carrusel';
+  if (mt === 'reel' || mt === 'reels' || tp === 'reel' || tp === 'reels') return 'reel';
+  if (mt === 'video') return 'video';
+  return 'foto';
+}
+function tipoLabelPase(p) {
+  if (String((p && p.tipo) || '').toLowerCase() === 'film') return 'FILM';
+  return { foto: 'FOTO', carrusel: 'CARRUSEL', reel: 'REEL', video: 'VIDEO' }[tipoDePostPase(p)];
+}
+function diaSemanaPase(key) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+  if (!m) return '';
+  const d = DIAS_CORTOS[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay()] || '';
+  return d ? d.charAt(0).toUpperCase() + d.slice(1) : '';
+}
+function fechaDM(key) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+  return m ? Number(m[3]) + '/' + Number(m[2]) : String(key || '');
+}
+function fmtPlataPase(cents, moneda) {
+  const v = Math.max(0, Number(cents || 0)) / 100;
+  const txt = v.toLocaleString('es-AR', { minimumFractionDigits: (v % 1) ? 2 : 0, maximumFractionDigits: 2 });
+  return (String(moneda || 'USD') === 'ARS' ? '$ ' : 'US$ ') + txt;
+}
+
+// La frase que manda y el nivel del semáforo de UNA cuenta del pase.
+// Orden de la casa (el del mock): lo roto primero (mañana sin posteo,
+// la conexión caída, el posteo que no salió), después lo que espera la
+// mano del dueño (pedido abierto, la pieza marcada, material sin
+// trabajar, la prueba que termina), y al final «Todo listo».
+function frasePaseDe(db, f, manItem, extra, hoyKey) {
+  const uid = f.user_id;
+  if (f.clase === 'casa') {
+    const tiene = !!(manItem && manItem.post);
+    return {
+      nivel: 'house', estado_label: 'Casa',
+      frase: tiene ? 'La casa está al día' : 'A la casa le falta el posteo de mañana',
+      sub: 'Solo para verla: la casa publica por su propio flujo.',
+    };
+  }
+  const alertas = (extra && extra.alertas) || [];
+  const roja = alertas.find((a) => a.tono === 'rojo');
+  if (roja) {
+    return {
+      nivel: 'bad',
+      estado_label: roja.tipo === 'conexion' ? 'Conexión caída' : 'Posteo fallido',
+      frase: roja.tipo === 'conexion' ? 'La conexión de Instagram está caída' : 'El posteo de hoy no salió',
+      sub: roja.texto || '',
+    };
+  }
+  if (manItem && manItem.estado === 'falta') {
+    const dias = f.prueba ? Number(f.prueba.dias_restantes) : NaN;
+    return {
+      nivel: 'bad', estado_label: 'Sin posteo mañana',
+      frase: 'Falta el posteo de mañana',
+      sub: f.clase === 'prueba_corriendo' && Number.isFinite(dias)
+        ? 'Le quedan ' + dias + (dias === 1 ? ' día' : ' días') + ' de prueba — cubrir mañana es lo que más vale hoy.'
+        : 'La semana se cubre igual: Posty lo arma desde su Instagram, sin pedirle material al cliente.',
+    };
+  }
+  const ped = extra && extra.pedido;
+  if (ped) {
+    const esIdea = ped.tipo === 'idea';
+    return {
+      nivel: 'warn', estado_label: esIdea ? 'Idea en Subir' : 'Pedido abierto',
+      frase: (esIdea ? 'Dejó una idea en Subir' : 'Pidió un cambio') + (ped.hace ? ' ' + ped.hace : ''),
+      sub: 'Es lo único que necesita tu mano en esta cuenta.',
+    };
+  }
+  if (manItem && manItem.necesita_atencion) {
+    return {
+      nivel: 'warn', estado_label: 'Para mirar',
+      frase: 'La pieza de mañana necesita una mirada',
+      sub: manItem.motivo_atencion || 'Es lo único que necesita tu mano en esta cuenta.',
+    };
+  }
+  const sub2 = (extra && extra.subir) || { nuevos: 0, fotos: 0, hace: '' };
+  if (sub2.nuevos > 0) {
+    return {
+      nivel: 'warn', estado_label: 'Subió material',
+      frase: sub2.fotos > 0
+        ? 'Subió ' + sub2.fotos + (sub2.fotos === 1 ? ' foto nueva' : ' fotos nuevas')
+        : 'Dejó una idea nueva en Subir',
+      sub: (sub2.hace ? 'En Subir · ' + sub2.hace + ' · todavía sin trabajar. ' : 'Todavía sin trabajar. ') + 'Es material fresco para la semana.',
+    };
+  }
+  if (f.clase === 'prueba_corriendo' && f.prueba && f.prueba.termina_key && hoyKey && f.prueba.termina_key === hoyKey) {
+    return {
+      nivel: 'warn', estado_label: 'Prueba termina hoy',
+      frase: 'Su prueba termina hoy',
+      sub: 'Hoy es el día de la venta: la cuenta decide si sigue.',
+    };
+  }
+  if (f.mini && f.mini.hoy === 'fallo') {
+    return { nivel: 'bad', estado_label: 'Posteo fallido', frase: 'El posteo de hoy no salió', sub: f.estado || 'Es lo único que necesita tu mano en esta cuenta.' };
+  }
+  if (f.mini && f.mini.hoy === 'falta') {
+    return { nivel: 'warn', estado_label: 'Hoy sin posteo', frase: 'Hoy todavía no salió su posteo', sub: f.estado || 'Es lo único que necesita tu mano en esta cuenta.' };
+  }
+  if (manItem && manItem.estado === 'en_preparacion') {
+    return {
+      nivel: 'warn', estado_label: 'Para mirar',
+      frase: 'La pieza de mañana está en propuesta',
+      sub: 'Todavía no está programada: con «Sale así» queda agendada a su hora.',
+    };
+  }
+  // El punto amarillo por la sola decisión nocturna pendiente NO es un
+  // problema: es el estado normal de todo el recorrido (el mock lo
+  // muestra «Todo listo» y la decisión vive en su caja, no en la frase).
+  return { nivel: 'ok', estado_label: 'Sano', frase: 'Todo listo', sub: 'Nada pendiente en esta cuenta — pasá a la siguiente.' };
+}
+
+// Señales livianas por cuenta para el roster del pase: el pedido
+// abierto más viejo sin resolver y el material de Subir sin trabajar.
+function senalesPaseDe(db, uid, tz, o, nowMs) {
+  const pedidos = pedidosAbiertosDe(db, uid, o, nowMs);
+  const ped = pedidos.length ? pedidos[0] : null;
+  const subs = subidosPaseDe(db, uid, tz, nowMs, o);
+  const sinUso = subs.filter((s) => !s.trabajado);
+  const ideas = pedidos.filter((p) => p.tipo === 'idea');
+  return {
+    pedido: ped ? {
+      message_id: ped.message_id || 0, tipo: ped.tipo || 'pedido', ambito: ped.ambito || '',
+      texto: ped.texto || '', hace: ped.hace || '', espera_min: ped.espera_min || 0,
+      post_id: ped.post_id || 0,
+    } : null,
+    pedidos_total: pedidos.length,
+    subir: {
+      nuevos: sinUso.length + ideas.length,
+      fotos: sinUso.length,
+      ideas: ideas.length,
+      hace: sinUso.length ? (sinUso[0].hace || '') : (ideas.length ? (ideas[0].hace || '') : ''),
+    },
+  };
+}
+
+function pase(db, opts, nowMs) {
+  const o = opts || {};
+  const now = Number(nowMs) || Date.now();
+  const users = usuariosAtendidos(db, now);
+  const filas = users.map((u) => filaRoster(db, u, o, now));
+  for (const f of filas) f.urgencia = safe(() => urgenciaDe(db, f.user_id, f.clase, o, now), 0);
+  const man = produccionManana(db, filas, o, now);
+  const manPor = {};
+  for (const it of (man.items || [])) manPor[it.user_id] = it;
+  const RANK = { bad: 0, warn: 1, ok: 2, house: 3 };
+  const cuentas = filas.map((f) => {
+    const uid = f.user_id;
+    const u = users.find((x) => x.id === uid) || { id: uid };
+    const tz = conserjeRevision.accountTz(db, uid);
+    const hoyKey = safe(() => dayKeyInTz(new Date(now), tz), '');
+    const sen = senalesPaseDe(db, uid, tz, o, now);
+    const alertas = alertasDe(db, u, tz, now);
+    const manItem = manPor[uid] || null;
+    const fr = frasePaseDe(db, f, manItem, { pedido: sen.pedido, subir: sen.subir, alertas }, hoyKey);
+    return {
+      user_id: uid,
+      business_name: f.business_name || '',
+      inicial: inicialesPase(f.business_name || f.ig_username || '?'),
+      ig_username: f.ig_username || '',
+      categoria: f.categoria || '',
+      clase: f.clase || '', clase_label: f.clase_label || '', clase_tag: claseTagPase(f),
+      plan_status: f.plan_status || '',
+      es_casa: f.clase === 'casa',
+      color: colorPaseDe(uid, null),
+      racha: Number(f.racha || 0),
+      nivel: fr.nivel, estado_label: fr.estado_label, frase: fr.frase, sub: fr.sub,
+      dot: f.dot || '', estado: f.estado || '', urgencia: f.urgencia || 0,
+      mini: f.mini || null, pendientes: f.pendientes || null,
+      prueba: f.prueba || null,
+      manana: manItem ? {
+        estado: manItem.estado, sin_posteo_decidido: !!manItem.sin_posteo_decidido,
+        necesita_atencion: !!manItem.necesita_atencion, motivo_atencion: manItem.motivo_atencion || '',
+        decision: manItem.decision || null,
+        post: manItem.post ? {
+          id: manItem.post.id, titulo: manItem.post.titulo || '', caption: manItem.post.caption || '',
+          image_url: manItem.post.image_url || '', poster_url: manItem.post.poster_url || '',
+          media_type: manItem.post.media_type || 'image', tipo_label: tipoLabelPase(manItem.post),
+          status: manItem.post.status || '', cuando: manItem.post.cuando || '',
+        } : null,
+      } : null,
+      pedido_abierto: sen.pedido,
+      pedidos_total: sen.pedidos_total,
+      subir_nuevos: sen.subir.nuevos,
+      decidida: !!(manItem && manItem.decision) || !!(manItem && manItem.estado === 'en_preparacion' && !manItem.post),
+    };
+  });
+  cuentas.sort((a, b) => (RANK[a.nivel] - RANK[b.nivel]) || (b.urgencia - a.urgencia) || String(a.business_name).localeCompare(String(b.business_name)));
+  // Decidible: la producción de mañana la incluye (manana presente) y
+  // no es una cuenta de la casa. La prueba pendiente SIN posteo de
+  // mañana queda fuera a propósito — su mañana no se le exige (la
+  // misma regla de produccionManana).
+  const decidibles = cuentas.filter((c) => !c.es_casa && c.clase !== 'espacio' && c.clase !== 'demo' && !!c.manana);
+  return {
+    ok: true,
+    generado_en: new Date(now).toISOString(),
+    fecha_revision: man.fecha || '',
+    fecha_label: man.fecha_label || '',
+    total: cuentas.length,
+    por_decidir: decidibles.filter((c) => !c.decidida).length,
+    decididas: decidibles.filter((c) => c.decidida).length,
+    cuentas,
+  };
+}
+
+// El material de Subir con su «hace» y su trabajado explícito (la
+// versión del pase de subidosDe: misma fuente y mismo cruce por nombre
+// de archivo, con la marca que el diseño necesita).
+function subidosPaseDe(db, uid, tz, nowMs, o) {
+  const absM = typeof o.absImageUrl === 'function' ? o.absImageUrl : (x) => x;
+  const assets = safe(() => db.prepare(
+    `SELECT id, kind, file_path, thumb_path, producto, created_at FROM assets
+     WHERE user_id = ? AND kind IN ('photo','video','design') ORDER BY created_at DESC LIMIT 6`).all(Number(uid)), []);
+  if (!assets.length) return [];
+  const posts = safe(() => db.prepare(
+    `SELECT id, status, image_path, carousel_paths, scheduled_at, published_at FROM posts WHERE user_id = ?`).all(Number(uid)), []);
+  const baseDe = (p) => String(p || '').split('/').pop();
+  const hoyK = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
+  const manK = hoyK ? shiftDayKey(hoyK, 1) : '';
+  return assets.map((a) => {
+    const bn = baseDe(a.file_path);
+    let usoPost = null;
+    if (bn) {
+      for (const p of posts) {
+        if (baseDe(p.image_path) === bn || String(p.carousel_paths || '').includes(bn)) { usoPost = p; break; }
+      }
+    }
+    let uso = 'Lo tengo guardado para su semana.';
+    if (usoPost) {
+      const t = toMs(usoPost.published_at || usoPost.scheduled_at);
+      const k = Number.isFinite(t) ? safe(() => dayKeyInTz(new Date(t), tz), '') : '';
+      if (usoPost.status === 'published') uso = 'Salió en el posteo de ' + (k ? fechaCortaDeKey(k) : 'su semana') + '.';
+      else if (usoPost.status === 'scheduled') uso = k === hoyK ? 'Sale hoy en su posteo.' : (k === manK ? 'Sale mañana.' : 'Está en el posteo de ' + (k ? fechaCortaDeKey(k) : 'su semana') + '.');
+      else if (usoPost.status === 'draft') uso = 'Está en un posteo en preparación.';
+      else if (usoPost.status === 'failed') uso = 'Estaba en un posteo que no salió.';
+    }
+    return {
+      id: Number(a.id), kind: a.kind || 'photo',
+      img: (a.thumb_path || a.file_path) ? absM(Number(uid), a.thumb_path || a.file_path) : '',
+      producto: String(a.producto || ''),
+      titulo: String(a.producto || '').trim()
+        ? (a.kind === 'video' ? 'Video: ' : a.kind === 'design' ? 'Diseño: ' : 'Foto: ') + String(a.producto).trim()
+        : (a.kind === 'video' ? 'Video nuevo' : a.kind === 'design' ? 'Diseño armado con su material' : 'Foto nueva'),
+      uso, post_id: usoPost ? Number(usoPost.id) : null,
+      trabajado: !!usoPost,
+      hace: haceLabelDe(nowMs, a.created_at),
+      creada_en: a.created_at || '',
+    };
+  });
+}
+
+function balanceSemanaPase(db, uid, tz, semana, manFalta) {
+  const keys = (semana || []).map((d) => d.key).filter(Boolean);
+  const mix = { foto: 0, carrusel: 0, reel: 0, video: 0, total: 0 };
+  if (keys.length) {
+    const rows = safe(() => db.prepare(
+      `SELECT status, media_type, tipo, scheduled_at, published_at, created_at FROM posts
+       WHERE user_id = ? AND status IN ('published','scheduled','draft')
+       AND COALESCE(approval, 'pending') <> 'rejected' AND COALESCE(media_type, '') <> 'story'`).all(Number(uid)), []);
+    for (const p of rows) {
+      const t = toMs(p.scheduled_at || p.published_at || p.created_at);
+      if (!Number.isFinite(t)) continue;
+      const k = safe(() => dayKeyInTz(new Date(t), tz), '');
+      if (!keys.includes(k)) continue;
+      mix[tipoDePostPase(p)]++;
+      mix.total++;
+    }
+  }
+  const nombres = { foto: 'fotos', carrusel: 'carruseles', reel: 'reels', video: 'video' };
+  const faltan = ['foto', 'carrusel', 'reel', 'video'].filter((t) => mix[t] === 0);
+  let veredicto;
+  if (!mix.total) {
+    veredicto = { ok: false, texto: 'La semana todavía no tiene piezas.' };
+  } else if (manFalta) {
+    const sug = faltan.length ? faltan[0] : '';
+    veredicto = { ok: false, texto: 'Semana incompleta: falta la pieza de mañana.' + (sug ? ' Cuando se arme, que sea ' + (sug === 'video' ? 'video' : nombres[sug].replace(/s$/, '')) + ' — es el tipo que falta para cerrar la variedad.' : '') };
+  } else if (mix.video === 0 && mix.reel === 0) {
+    veredicto = { ok: false, texto: 'Sin nada en movimiento esta semana: ni reels ni video grande.' };
+  } else if (mix.video === 0) {
+    veredicto = { ok: false, texto: 'Falta el video grande de la semana.' };
+  } else if (['foto', 'carrusel', 'reel', 'video'].some((t) => mix[t] === mix.total)) {
+    veredicto = { ok: false, texto: 'Todo de un solo tipo esta semana: falta variedad.' };
+  } else if (faltan.length === 1) {
+    veredicto = { ok: false, texto: 'Falta ' + nombres[faltan[0]] + ' esta semana para cerrar la variedad.' };
+  } else if (faltan.length > 1) {
+    veredicto = { ok: false, texto: 'Esta semana faltan ' + faltan.map((t) => nombres[t]).join(' y ') + '.' };
+  } else {
+    veredicto = { ok: true, texto: 'Variedad completa: la semana toca los cuatro tipos, como pide la referencia.' };
+  }
+  return { mix, veredicto, referencia: 'Referencia de Posty: 2 fotos · 2 carruseles · 2 reels · 1 video grande por semana. La variedad se lee acá, antes de que salga.' };
+}
+
+function paseCliente(db, userId, opts) {
+  const o = opts || {};
+  const nowMs = Date.now();
+  const base = cliente(db, userId, o);
+  if (!base || !base.ok) return base || { ok: false, error: 'sin_usuario' };
+  const uid = Number(userId);
+  // cliente() devuelve la fila del roster ESPARCIDA en el objeto
+  // ({ ...fila, ficha, semana, ... }): la «fila» ES base.
+  const fila = base;
+  const tz = conserjeRevision.accountTz(db, uid);
+  const prod = safe(() => producto(db, uid, o), null);
+  const manItems = safe(() => produccionManana(db, [fila], o, nowMs).items, []);
+  let manItem = manItems && manItems.length ? manItems[0] : null;
+  const fechaRev = conserjeRevision.fechaRevision(db, nowMs);
+  if (!manItem) {
+    // La producción de mañana excluye a propósito algunas cuentas (el
+    // espacio sin Instagram, la prueba pendiente sin posteo): el pase
+    // las muestra igual, con su posteo de mañana leído directo y sin
+    // exigirles nada — el estado lo pinta la clase, no la falta.
+    const r = safe(() => conserjeRevision.posteoDeManana(db, uid, fechaRev, tz), { post: null, origen: '' });
+    const dec = safe(() => conserjeRevision.revisionDe(db, uid, fechaRev), null);
+    const post = r && r.post ? r.post : null;
+    manItem = {
+      user_id: uid, clase: fila.clase || '', en_produccion: false,
+      estado: post ? (post.status === 'scheduled' ? 'listo' : 'en_preparacion') : (dec && dec.decision === 'no_sale' ? 'listo' : 'falta'),
+      sin_posteo_decidido: !post && !!dec && dec.decision === 'no_sale',
+      necesita_atencion: false, motivo_atencion: '',
+      decision: dec ? { decision: dec.decision, etiqueta: dec.etiqueta } : null,
+      post: post ? {
+        id: post.id, titulo: conserjeRevision.tituloDe(post), caption: trunc(post.caption || '', 400),
+        image_url: (typeof o.absImageUrl === 'function' && post.image_path && !String(post.image_path).startsWith('data:')) ? o.absImageUrl(uid, post.image_path) : '',
+        poster_url: (typeof o.posterUrlFor === 'function') ? (safe(() => o.posterUrlFor(uid, post), '') || '') : '',
+        media_type: post.media_type || 'image', tipo_label: tipoLabelPase(post),
+        status: post.status || '', cuando: '',
+      } : null,
+    };
+  } else {
+    manItem = { ...manItem, en_produccion: true };
+    if (manItem.post) manItem.post = { ...manItem.post, tipo_label: tipoLabelPase(manItem.post) };
+  }
+  const hoyKey = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
+  const manKey = hoyKey ? shiftDayKey(hoyKey, 1) : '';
+  const horaSalida = (base.inicio && base.inicio.hora_salida) || '19:00';
+  // --- el teléfono: hoy (lo que el cliente ve, de su producto) y mañana
+  const hoyPost = hoyKey ? postDelDia(db, uid, tz, hoyKey, o) : null;
+  const prodHoy = prod && prod.hoy ? prod.hoy : null;
+  const telefono = {
+    saludo: prodHoy ? (prodHoy.linea || '') : '',
+    hoy: {
+      post_id: hoyPost ? hoyPost.id : (prodHoy ? prodHoy.post_id : null),
+      titulo: hoyPost ? hoyPost.titulo : (prodHoy ? prodHoy.titulo || '' : ''),
+      tipo_label: hoyPost ? tipoLabelPase(hoyPost) : '',
+      img: hoyPost ? (hoyPost.poster_url || hoyPost.image_url || '') : (prodHoy ? prodHoy.img || '' : ''),
+      estado: hoyPost ? hoyPost.estado : (prodHoy ? prodHoy.estado : ''),
+      hora: hoyPost ? hoyPost.hora || horaSalida : (prodHoy ? prodHoy.hora || horaSalida : horaSalida),
+      linea: prodHoy ? (prodHoy.linea || '') : '',
+    },
+    manana: manItem.post ? {
+      post_id: manItem.post.id, titulo: manItem.post.titulo || '',
+      tipo_label: manItem.post.tipo_label || tipoLabelPase(manItem.post),
+      img: manItem.post.poster_url || manItem.post.image_url || '',
+      estado: manItem.estado, hora: horaSalida,
+      decision: manItem.decision || null,
+    } : null,
+    semana: (base.semana || []).map((d) => {
+      let s = 'todo';
+      if (d.es_hoy) s = 'today';
+      else if (d.post_id) s = 'done';
+      else if (d.estado === 'falta') s = 'miss';
+      return { letra: d.dia || '', estado: s, key: d.key || '' };
+    }),
+    nota_semana: manItem.estado === 'falta'
+      ? 'Mañana queda cubierto cuando apruebes «Que lo arme Posty».'
+      : 'Todo armado. Solo falta tu toque de esta noche.',
+  };
+  // --- su feed, como va a quedar
+  const feedRows = safe(() => db.prepare(
+    `SELECT * FROM posts WHERE user_id = ? AND status IN ('published','scheduled')
+     AND COALESCE(approval, 'pending') <> 'rejected' AND COALESCE(media_type, '') <> 'story'`).all(uid), []);
+  const abs = typeof o.absImageUrl === 'function' ? o.absImageUrl : null;
+  let celdas = feedRows.map((p) => {
+    const t = toMs(p.published_at || p.scheduled_at || p.created_at);
+    const k = Number.isFinite(t) ? safe(() => dayKeyInTz(new Date(t), tz), '') : '';
+    let poster = '';
+    if (typeof o.posterUrlFor === 'function') { try { poster = o.posterUrlFor(uid, p) || ''; } catch (e) { poster = ''; } }
+    const hora = Number.isFinite(t) ? horaEnTzTxt(t, tz) : '';
+    const esMan = k && k === manKey;
+    const esHoy = k && k === hoyKey;
+    return {
+      post_id: p.id, titulo: conserjeRevision.tituloDe(p),
+      tipo: tipoDePostPase(p), tipo_label: tipoLabelPase(p),
+      img: poster || (abs && p.image_path && !String(p.image_path).startsWith('data:') ? abs(uid, p.image_path) : ''),
+      dia_key: k, ts: Number.isFinite(t) ? t : 0,
+      estado: p.status === 'published' ? 'publicado' : 'programado',
+      es_hoy: !!esHoy, es_manana: !!esMan,
+      etiqueta: esMan ? 'Mañana ' + (hora || horaSalida) : esHoy ? 'Hoy · ' + (hora || horaSalida) : (k && k > hoyKey ? diaSemanaPase(k) + ' ' + (hora || horaSalida) : ''),
+      detalle: tipoLabelPase(p).charAt(0) + tipoLabelPase(p).slice(1).toLowerCase() + ' · '
+        + (esMan ? 'mañana ' + fechaDM(k) : esHoy ? 'hoy' : fechaCortaDeKey(k)) + ' · ' + (hora || horaSalida)
+        + (p.status === 'published' ? ' · publicado' : ''),
+    };
+  }).sort((a, b) => b.ts - a.ts).slice(0, 12);
+  if (manItem.estado === 'falta' && manKey && !celdas.some((c) => c.dia_key === manKey)) {
+    const miss = {
+      miss: true, post_id: null, titulo: 'Mañana no tiene posteo', tipo: '', tipo_label: '',
+      img: '', dia_key: manKey, ts: 0, estado: 'a_cubrir', es_hoy: false, es_manana: true,
+      etiqueta: 'Mañana ' + horaSalida,
+      detalle: diaSemanaPase(manKey) + ' ' + fechaDM(manKey) + ' · ' + horaSalida + ' — la semana se cubre igual: Posty lo arma desde su Instagram, sin pedirle material al cliente.',
+    };
+    let idxIns = celdas.findIndex((c) => c.dia_key && c.dia_key < manKey);
+    if (idxIns < 0) idxIns = celdas.length;
+    celdas.splice(idxIns, 0, miss);
+    celdas = celdas.slice(0, 12);
+  }
+  const balance = balanceSemanaPase(db, uid, tz, base.semana || [], manItem.estado === 'falta');
+  // --- actividad del cliente: Subir + Ads
+  const subs = subidosPaseDe(db, uid, tz, nowMs, o);
+  const pedidos = pedidosAbiertosDe(db, uid, o, nowMs);
+  const ideas = pedidos.filter((p) => p.tipo === 'idea').map((p) => ({
+    kind: 'idea', id: 0, message_id: p.message_id || 0, texto: p.texto || '',
+    hace: p.hace || '', trabajado: false, uso: '', post_id: 0, img: '', producto: '',
+    titulo: 'Idea escrita en Subir', ts: toMs(p.desde) || 0,
+  }));
+  const subirItems = [...subs.map((s) => ({ ...s, ts: toMs(s.creada_en) || 0 })), ...ideas]
+    .sort((a, b) => b.ts - a.ts).slice(0, 6);
+  const impulso = base.impulso || null;
+  let impulsoTitulo = '';
+  if (impulso) {
+    const brow = safe(() => db.prepare('SELECT post_id FROM ad_boosts WHERE id = ?').get(Number(impulso.boost_id)), null);
+    if (brow && brow.post_id) {
+      const prow = safe(() => db.prepare('SELECT * FROM posts WHERE id = ?').get(Number(brow.post_id)), null);
+      if (prow) impulsoTitulo = conserjeRevision.tituloDe(prow);
+    }
+  }
+  const cargas = safe(() => db.prepare(
+    `SELECT amount_cents, note, created_at FROM ad_transactions
+     WHERE user_id = ? AND kind LIKE 'topup%' AND amount_cents > 0 ORDER BY id DESC LIMIT 3`).all(uid), [])
+    .map((c) => ({
+      monto_cents: Number(c.amount_cents || 0),
+      moneda: (base.billetera && base.billetera.moneda) || (impulso && impulso.moneda) || 'USD',
+      hace: haceLabelDe(nowMs, c.created_at), nota: c.note || '',
+    }));
+  const actividad = {
+    subir: subirItems,
+    subir_sin_trabajar: subirItems.filter((s) => !s.trabajado).length,
+    ads: {
+      impulso: impulso ? { ...impulso, post_titulo: impulsoTitulo } : null,
+      cargas,
+      billetera: base.billetera || null,
+    },
+  };
+  // --- salud de la cuenta (el detalle plegable)
+  const conPieza = (base.semana || []).filter((d) => d.post_id).length;
+  const salud = [];
+  salud.push(conPieza >= 7
+    ? { s: 'ok', t: 'Semana completa', d: 'Los 7 días tienen pieza' }
+    : { s: 'warn', t: 'Semana con huecos', d: conPieza + ' de 7 días tienen pieza' });
+  salud.push(fila.ig_connected
+    ? { s: 'ok', t: 'Instagram conectado', d: 'Sin avisos de conexión' }
+    : { s: 'warn', t: 'Instagram sin conectar', d: 'La cuenta todavía no conectó su Instagram' });
+  const hoyEst = telefono.hoy.estado;
+  if (hoyEst === 'publicado') salud.push({ s: 'ok', t: 'Posteo de hoy publicado', d: 'Salió ' + telefono.hoy.hora + ' sin fallas' });
+  else if (hoyEst === 'programado') salud.push({ s: 'ok', t: 'Posteo de hoy programado', d: 'Sale ' + telefono.hoy.hora });
+  else if (hoyEst === 'fallido') salud.push({ s: 'warn', t: 'El posteo de hoy no salió', d: 'Hay que rehacerlo' });
+  else salud.push({ s: 'warn', t: 'Hoy no tiene posteo', d: 'Nada cargado para hoy' });
+  salud.push(pedidos.length
+    ? { s: 'warn', t: pedidos.length === 1 ? 'Un pedido abierto' : pedidos.length + ' pedidos abiertos', d: 'El primero está acá al lado' }
+    : { s: 'ok', t: 'Sin pedidos abiertos', d: '—' });
+  salud.push(manItem.post
+    ? { s: 'ok', t: 'Posteo de mañana listo', d: manItem.decision ? 'Ya decidido: ' + (manItem.decision.etiqueta || manItem.decision.decision) : 'Espera tu decisión acá al lado' }
+    : { s: 'warn', t: 'Sin posteo para mañana', d: 'Posty lo arma desde su Instagram — sin pedirle material al cliente' });
+  if (impulso) {
+    salud.push({ s: 'ok', t: 'Impulso activo', d: 'Día ' + (impulso.dia || '—') + ' de ' + (impulso.dias_total || '—') + ' · ' + fmtPlataPase(impulso.gasto_cents, impulso.moneda) + ' de ' + fmtPlataPase(impulso.presupuesto_cents, impulso.moneda) + (impulso.visitas_perfil != null ? ' · ' + impulso.visitas_perfil + ' visitas al perfil' : '') });
+  } else {
+    salud.push({ s: 'warn', t: 'Sin impulso activo', d: 'Todavía no impulsó nada' });
+  }
+  for (const a of (base.alertas || [])) salud.push({ s: 'warn', t: a.texto || '', d: '' });
+  // --- últimos posteos (mini filas del detalle)
+  const ultimos = (base.posteos || []).slice(0, 3).map((p) => {
+    const cuando = p.dia_key === hoyKey ? 'Hoy' : p.dia_key === manKey ? 'Mañana' : (p.dia_key ? fechaCortaDeKey(p.dia_key) : '');
+    const estTxt = p.status === 'published' ? 'publicado' : p.status === 'scheduled' ? (p.dia_key === manKey ? 'en revisión' : 'programado') : p.status === 'failed' ? 'no salió' : 'en preparación';
+    return {
+      id: p.id, titulo: p.titulo || '', cuando: (cuando ? cuando + ' · ' : '') + estTxt,
+      img: p.poster_url || p.image_url || '', tipo_label: tipoLabelPase(p), status: p.status || '',
+    };
+  });
+  const sen = senalesPaseDe(db, uid, tz, o, nowMs);
+  const fr = frasePaseDe(db, { ...fila, user_id: uid }, manItem, { pedido: sen.pedido, subir: sen.subir, alertas: base.alertas || [] }, hoyKey);
+  return {
+    ok: true,
+    user_id: uid,
+    fecha_revision: fechaRev,
+    hora_salida: horaSalida,
+    cuenta: {
+      user_id: uid, business_name: fila.business_name || '', inicial: inicialesPase(fila.business_name || fila.ig_username || '?'),
+      ig_username: fila.ig_username || '', categoria: fila.categoria || '',
+      clase: fila.clase || '', clase_label: fila.clase_label || '', clase_tag: claseTagPase({ ...fila, plan_status: fila.plan_status }),
+      plan_status: fila.plan_status || '', es_casa: fila.clase === 'casa',
+      color: colorPaseDe(uid, base.ficha && base.ficha.paleta),
+      racha: Number(fila.racha || 0),
+      nivel: fr.nivel, estado_label: fr.estado_label, frase: fr.frase, sub: fr.sub,
+      nota: (base.ficha && base.ficha.nota) || '',
+      lang: prod ? prod.lang || 'es' : 'es',
+    },
+    manana: manItem,
+    telefono,
+    feed: { celdas, balance },
+    actividad,
+    salud,
+    ultimos,
+    pedido_abierto: sen.pedido,
+    pedidos_total: sen.pedidos_total,
+    correcciones: base.correcciones || [],
+  };
+}
+
 module.exports = {
   catalogoTratamientos,
   tratamientoDe,
@@ -2438,4 +2993,6 @@ module.exports = {
   marcarCorreccion,
   correccionesNuevas,
   vista,
+  pase,
+  paseCliente,
 };
