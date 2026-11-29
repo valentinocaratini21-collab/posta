@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1425';
+const PZ_BUILD = '20261105-v1426';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -29612,7 +29612,7 @@ function hfPeekHTML(p, en, opts) {
     ? '<span class="hf-tile-ph">' + pzIc('sparkle', 18) + '</span>'
     : isV
       ? `<video src="${esc(p.image_path)}"${covP.has ? ` poster="${esc(covP.path)}"` : ''} autoplay muted loop playsinline></video>`
-      : `<img src="${esc(mv(p.image_path, 640))}" alt="" onerror="__imgFb(this)">`;
+      : `<img src="${esc(mv(p.image_path, 640))}" data-full="${esc(p.image_path)}" alt="" onerror="__imgFb(this)">`;
   let stateLine = '';
   if (pzIsPubReal(p)) {
     const rel = hfRelShort(p.published_at || p.scheduled_at, en);
@@ -29668,7 +29668,7 @@ function hfFollowerHTML(p, opts) {
     ? '<span class="hf-tile-ph">' + pzIc('sparkle', 18) + '</span>'
     : isV
       ? `<video src="${esc(p.image_path)}"${covF.has ? ` poster="${esc(covF.path)}"` : ''} autoplay muted loop playsinline></video>`
-      : `<img src="${esc(p.image_path)}" alt="" onerror="__imgFb(this)">`;
+      : `<img src="${esc(p.image_path)}" data-full="${esc(p.image_path)}" alt="" onerror="__imgFb(this)">`;
   const lk = (p.likes === null || p.likes === undefined || !Number.isFinite(Number(p.likes))) ? null : Number(p.likes);
   const cc = (p.comments_count === null || p.comments_count === undefined || !Number.isFinite(Number(p.comments_count))) ? null : Number(p.comments_count);
   const likesLine = lk === null ? ''
@@ -29725,7 +29725,7 @@ function hfEsArchivoVideo(src) {
 // Instagram, la salida a verlo allá. Nunca un rectángulo negro.
 function hfPosterVideoHTML(p, poster) {
   const img = poster
-    ? `<img src="${esc(poster)}" alt="" onerror="__imgFb(this)">`
+    ? `<img src="${esc(poster)}" data-full="${esc(poster)}" alt="" onerror="__imgFb(this)">`
     : '<span class="hf-tile-ph">' + pzIc('sparkle', 18) + '</span>';
   const badge = '<span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:34px;text-shadow:0 1px 10px rgba(0,0,0,.5);pointer-events:none">▶</span>';
   const link = String((p && p.ig_permalink) || '');
@@ -30030,7 +30030,7 @@ function homeTileHTML(t, i) {
   const guestTile = (typeof pzIsGuest === 'function' && pzIsGuest());
   if (t.kind === 'ig') {
     const glyph = t.pinned ? HOME_PIN_SVG : t.type === 'video' ? HOME_REEL_SVG : t.type === 'carousel' ? HOME_CAR_SVG : '';
-    return `<button type="button" class="hf-tile pub${guestTile ? ' hf-tile-espejo' : ''}" data-hf-filtro="publicados" data-lightbox="${esc(t.img)}" data-video="0" data-cap="" data-tags=""${t.shortcode ? ` data-shortcode="${esc(String(t.shortcode))}"` : ''} aria-label="Posteo de tu Instagram"><img src="${esc(t.img)}" loading="lazy" alt="" onerror="__imgFb(this)">${glyph}</button>`;
+    return `<button type="button" class="hf-tile pub${guestTile ? ' hf-tile-espejo' : ''}" data-hf-filtro="publicados" data-lightbox="${esc(t.img)}" data-video="0" data-cap="" data-tags=""${t.shortcode ? ` data-shortcode="${esc(String(t.shortcode))}"` : ''} aria-label="Posteo de tu Instagram"><img src="${esc(t.img)}" data-full="${esc(t.img)}" loading="lazy" alt="" onerror="__imgFb(this)">${glyph}</button>`;
   }
   const p = t.post;
   const esPieza = guestTile && !!p && String(p.source || '') === 'trial';
@@ -30054,7 +30054,7 @@ function homeTileHTML(t, i) {
   const media = !p.image_path
     ? '<span class="hf-tile-ph hf-tile-ph-txt"><span>' + pzIc('sparkle', 16) + '</span><span>' + esc(phTxt || (phEn ? 'Image on its way' : 'imagen en camino')) + '</span></span>'
     : isV && covT.has
-      ? `<img src="${esc(covT.path)}" data-hf-cover="1" style="object-position:50% ${covT.pos}%" onerror="__imgFb(this)" loading="lazy" alt="">`
+      ? `<img src="${esc(covT.path)}" data-full="${esc(covT.path)}" data-hf-cover="1" style="object-position:50% ${covT.pos}%" onerror="__imgFb(this)" loading="lazy" alt="">`
     : isV
       // (Corrección grilla 2026-10-25, Valentino — «el reel aparece
       // vacío»): la tile de reel SIEMPRE tiene portada. Con portada
@@ -30589,7 +30589,7 @@ function homeStoriesTrayHTML(stories, opts) {
   const circ = list.map((s, i) => {
     const media = s.isVideo
       ? `<video src="${esc(s.path)}" muted playsinline preload="metadata"></video>`
-      : `<img src="${esc(mv(s.path, 240))}" loading="lazy" alt="" onerror="__imgFb(this)">`;
+      : `<img src="${esc(mv(s.path, 240))}" data-full="${esc(s.path)}" loading="lazy" alt="" onerror="__imgFb(this)">`;
     const lbl = hfStoryDayLabel(s.day, en);
     return `<button type="button" class="hf-story" data-sidx="${i}" aria-label="${en ? 'Story' : 'Historia'} ${esc(lbl)}"><span class="hf-story-ring${s.past ? ' past' : ''}"><span class="hf-story-in">${media}</span></span><span class="hf-story-lbl">${esc(lbl)}</span></button>`;
   }).join('');
@@ -30809,8 +30809,8 @@ function hfDetailHTML(p, opts) {
         ? `<video src="${esc(slides[0])}"${covD.has ? ` poster="${esc(covD.path)}"` : ''} autoplay muted loop playsinline></video>`
         : hfPosterVideoHTML(p, covD.has ? covD.path : slides[0]))
       : isCar
-        ? `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`
-        : `<img src="${esc(slides[0])}" alt="" onerror="__imgFb(this)">`;
+        ? `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" data-full="${esc(s)}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`
+        : `<img src="${esc(slides[0])}" data-full="${esc(slides[0])}" alt="" onerror="__imgFb(this)">`;
   // (Tanda feed 6B · ítem 7) Overlay del recorte 3:4 dentro de la
   // media + su interruptor junto a ella: el cableado (delegado global
   // data-hf-crop) lo muestra/oculta y, en el detalle, afina el marco a
@@ -31035,7 +31035,7 @@ function hfArchStatusLabel(st, en) {
   return m[st] || String(st || '');
 }
 function hfArchThumb(src) {
-  return src ? '<img src="' + esc(mv(src, 240)) + '" alt="" loading="lazy" onerror="__imgFb(this)">' : '<span class="hf-ar-noimg"></span>';
+  return src ? '<img src="' + esc(mv(src, 240)) + '" data-full="' + esc(src) + '" alt="" loading="lazy" onerror="__imgFb(this)">' : '<span class="hf-ar-noimg"></span>';
 }
 function hfArchiveHTML(data, en) {
   const D = data || {};
@@ -32226,9 +32226,9 @@ function pzHoyMarcoIGHTML(p, o) {
         + `<video class="pz-hoy-hero-video" src="${esc(String(p.image_path))}"${coverSrc ? ` poster="${esc(coverSrc)}"` : ''} autoplay muted loop playsinline preload="auto" data-pz-video-vivo="hero"></video>`
         + '<span class="pz-ig-mute" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 8.6l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></span>';
     } else if (isCar) {
-      mediaInner = `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 1080))}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`;
+      mediaInner = `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 640))}" data-full="${esc(s)}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`;
     } else if (slides.length) {
-      mediaInner = `<img class="pz-hoy-hero-img" src="${esc(mv(slides[0], 1080))}" data-full="${esc(slides[0])}" onerror="__imgFb(this)" alt="" loading="lazy">`;
+      mediaInner = `<img class="pz-hoy-hero-img" src="${esc(mv(slides[0], 640))}" data-full="${esc(slides[0])}" onerror="__imgFb(this)" alt="" loading="lazy">`;
     }
     const media = mediaInner
       ? `<div class="pz-ig-media" data-pz-hoy-detalle="${esc(String(p.id))}" role="button" tabindex="0" aria-label="${en ? 'See post detail' : 'Ver el detalle del posteo'}">${mediaInner}</div>${isCar ? `<div class="hf-d-dots">${slides.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div>` : ''}`
@@ -34847,7 +34847,7 @@ function pzRitualHTML(d, en) {
     const pasoSinSalir = !s.jugado && !s.hoy && esFecha && String(s.dia || '') < String(hoyKeyAlb || '');
     const diaEn = diaTx ? `<span class="pz-ritual-dia-en">${esc(diaTx)}</span>` : '';
     const inner = s.imagen
-      ? `<div class="pz-ritual-slot${s.hoy ? ' hoy' : ''}${s.dorada ? ' gold' : ''}" title="${esc(s.etiqueta)}">${diaEn}<img src="${esc(mv(s.imagen, 200))}" onerror="__imgFb(this)" alt=""></div>`
+      ? `<div class="pz-ritual-slot${s.hoy ? ' hoy' : ''}${s.dorada ? ' gold' : ''}" title="${esc(s.etiqueta)}">${diaEn}<img src="${esc(mv(s.imagen, 200))}" data-full="${esc(s.imagen)}" onerror="__imgFb(this)" alt=""></div>`
       : `<div class="pz-ritual-slot sil${s.hoy ? ' hoy' : ''}" title="${esc(s.etiqueta)}">${diaEn}<span>${pasoSinSalir ? '🔒' : '✦'}</span></div>`;
     return `<div class="pz-ritual-slotcol">${inner}</div>`;
   }).join('');
@@ -40912,7 +40912,7 @@ function pzPcStripHTML(post, en) {
   var thumb = '';
   if (img) {
     var big = img;
-    try { big = mv(img, 1080); } catch (e) {}
+    try { big = mv(img, 640); } catch (e) {}
     thumb = '<img class="pz-pc-strip-img" src="' + esc(big) + '" alt="" data-full="' + esc(img) + '" onerror="__imgFb(this)">';
   } else {
     thumb = '<div class="pz-pc-strip-img pz-pc-strip-ph"><span>✦</span></div>';
@@ -42226,7 +42226,7 @@ async function approvalPostView(id) {
   const apvMediaInner = isVideo
     ? `<video src="${esc(p.image_path)}"${p.cover_path ? ` poster="${esc(p.cover_path)}"` : ''} controls playsinline preload="metadata"></video>`
     : apvIsCar
-      ? `<div class="hf-d-track">${apvSlides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" alt="Posteo" loading="lazy" data-lightbox="${esc(s)}" data-cap="${esc(String(p.caption || ''))}" data-tags="${esc(String(p.hashtags || ''))}" ${(isDraft || st === 'scheduled') ? `data-post="${esc(String(p.id))}" data-postlabel="Editar este posteo"` : ''} onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${apvSlides.length}</span>`
+      ? `<div class="hf-d-track">${apvSlides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" data-full="${esc(s)}" alt="Posteo" loading="lazy" data-lightbox="${esc(s)}" data-cap="${esc(String(p.caption || ''))}" data-tags="${esc(String(p.hashtags || ''))}" ${(isDraft || st === 'scheduled') ? `data-post="${esc(String(p.id))}" data-postlabel="Editar este posteo"` : ''} onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${apvSlides.length}</span>`
       : `<img src="${esc(p.image_path)}" alt="Posteo" loading="eager" data-lightbox="${esc(p.image_path)}" data-cap="${esc(String(p.caption || ''))}" data-tags="${esc(String(p.hashtags || ''))}" ${(isDraft || st === 'scheduled') ? `data-post="${esc(String(p.id))}" data-postlabel="Editar este posteo"` : ''}>`;
   // (LOTE REEL-ENTERO · 27/11) Ídem héroe de Inicio: el video del
   // detalle iba en una caja 1:1 con cover (styles.css) y el reel 9:16
