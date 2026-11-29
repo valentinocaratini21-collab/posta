@@ -1894,7 +1894,28 @@ function captionOpenIsGarbledEn(caption) {
     // suelto en posición inicial del bloque — ningún texto arranca
     // con una subordinante/preposición cortada por coma.
     if (/^(?:from|where|when|while|because|since|although|though|unless|until|whereas|with|without|by|of|to|for|and|but|or)\s*,/i.test(first)) return true;
-    if (/\b(\w+)\s+\1\b/i.test(first)) return true;
+    // DUP-ENFASIS (Juli, 2026-11-29 — id real 805, Gristle/Hafu Tattoo,
+    // cuenta 144, PUBLICADO 2026-11-27): la apertura «Sick sick sick
+    // Hanya knee tat…» es la voz verificada del tatuador — repetición
+    // enfática TRIPLE de una palabra de contenido — y esta regla la
+    // marcaba como empalme («the the» era su caso real). La duplicación
+    // de una palabra FUNCIÓN sigue siendo empalme siempre (ningún humano
+    // enfatiza «the the»), y la duplicación DOBLE de contenido también:
+    // el tartamudeo de a dos es ambiguo y la costura clásica duplica de
+    // a dos. Lo que se exime es solo la repetición de TRES o más de una
+    // palabra de contenido: eso es énfasis, no costura.
+    {
+      const FUNC_DUP = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'at', 'for', 'with', 'from', 'by', 'your', 'our', 'their', 'my', 'his', 'her', 'its', 'this', 'that', 'it', 'is', 'are', 'was', 'were', 'be', 'as', 'we', 'you', 'they', 'he', 'she', 'if', 'so', 'no', 'up', 'out']);
+      const dupRe = /\b(\w+)(?:\s+\1\b)+/gi;
+      let dm;
+      while ((dm = dupRe.exec(first)) !== null) {
+        const w = dm[1].toLowerCase();
+        const reps = dm[0].trim().split(/\s+/).length;
+        if (FUNC_DUP.has(w)) return true;
+        if (reps >= 3) continue;
+        return true;
+      }
+    }
     // EMPALME-EN-POSESIVO (Juli, 2026-11-13 — LOTE MNO v1007, ítem (m)
     // de M208.3; id real 656, semana regenerada de VEJA en la corrida
     // #6): «3 keys to choosing your the salar well» — la fórmula EN del
