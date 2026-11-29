@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1420';
+const PZ_BUILD = '20261105-v1421';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -23710,7 +23710,43 @@ function pzAdsImpulsoTarjetaHTML(b) {
   return `<div style="background:linear-gradient(168deg,#3EA6DB 0%,#2793C8 34%,#1B6FA0 68%,#0A1E33 100%);border:1.5px solid rgba(255,255,255,.35);border-radius:18px;padding:13px 14px;box-shadow:0 6px 18px rgba(10,30,51,.28);margin-top:12px;color:#fff">`
     + `<div style="display:flex;align-items:center;gap:10px">${thumb}<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700;line-height:1.3">${esc(titulo)}</div><div style="font-size:11.5px;color:rgba(255,255,255,.78)">${esc(en ? 'Post' : 'Posteo')} #${esc(String(b.post_id || '?'))}</div></div>`
     + `<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:10.5px;font-weight:700;border-radius:20px;padding:3px 9px;flex:none"><i class="pz-ads-dot"></i>${esc(en ? 'BOOSTING' : 'IMPULSANDO')}</span></div>`
-    + cuerpo + `</div>`;
+    + cuerpo + pzAdsResultadosHTML(b) + `</div>`;
+}
+
+// (LOTE ADS-PANEL-RESULTADOS · v1421) El panel «Resultados» del
+// impulso activo: la foto completa que computa el servidor
+// (ads-stats.resultadosDe) — el gasto con centavos y TODAS las
+// métricas reales que Meta devolvió, con el saldo de la billetera a
+// la vista. Sin lectura real (tiene_datos=false) el panel NO se
+// pinta: la tarjeta ya dice que Meta todavía no reporta números, y
+// acá jamás se muestra un cero falso ni una métrica que la API no
+// dio — la que no vino, no está.
+function pzAdsResultadosHTML(b) {
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  const r = (b && b.resultados) || null;
+  if (!r || !r.tiene_datos || !Array.isArray(r.metricas)) return '';
+  const loc = en ? 'en-US' : 'es-AR';
+  const etiquetas = {
+    alcance: en ? 'Reach' : 'Alcance',
+    impresiones: en ? 'Impressions' : 'Impresiones',
+    clics: en ? 'Clicks' : 'Clics',
+    visitas_perfil: en ? 'Profile visits' : 'Visitas al perfil',
+    interacciones: en ? 'Interactions' : 'Interacciones',
+    conversaciones: en ? 'Messages' : 'Mensajes',
+  };
+  const fmtG = (c, cur) => (cur === 'USD' ? 'US$' : '$') + (Math.max(0, Number(c || 0)) / 100).toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ((cur && cur !== 'USD') ? ' ' + cur : '');
+  const frescoTxt = (r.actualizado_hace_min === null || r.actualizado_hace_min === undefined) ? ''
+    : (r.actualizado_hace_min <= 0
+      ? (en ? 'Updated just now' : 'Actualizado recién')
+      : (en ? 'Updated ' + r.actualizado_hace_min + ' min ago' : 'Actualizado hace ' + r.actualizado_hace_min + ' min'));
+  const filas = r.metricas.map((m) => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eef3f7"><span style="font-size:12.5px;color:#5b7183">${esc(etiquetas[m.clave] || m.clave)}</span><b style="font-size:13.5px;color:#0A1E33">${esc(Number(m.valor || 0).toLocaleString(loc))}</b></div>`).join('');
+  const bil = (typeof pzBoostState !== 'undefined' && pzBoostState && pzBoostState.billetera) || null;
+  const saldoTxt = (bil && bil.balance_cents !== undefined && bil.balance_cents !== null)
+    ? `<div style="display:flex;justify-content:space-between;padding:7px 0 0"><span style="font-size:12.5px;color:#5b7183">${esc(en ? 'Wallet balance' : 'Saldo en tu billetera')}</span><b style="font-size:13.5px;color:#0A1E33">${esc(fmtG(bil.balance_cents, bil.currency || 'USD'))}</b></div>` : '';
+  return `<div style="background:#fff;border-radius:14px;padding:12px 14px;margin-top:12px;color:#0A1E33">`
+    + `<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:13px;font-weight:800">${esc(en ? 'Results' : 'Resultados')}</span>${frescoTxt ? `<span style="font-size:10.5px;color:#8ca1b1">${esc(frescoTxt)}</span>` : ''}</div>`
+    + `<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #eef3f7"><span style="font-size:12.5px;color:#5b7183">${esc(en ? 'Spent' : 'Gasto')}</span><b style="font-size:13.5px;color:#0A1E33">${esc(fmtG(r.gasto_cents, r.currency))}</b></div>`
+    + filas + saldoTxt + `</div>`;
 }
 
 // La sección de tarjetas: una por impulso activo con su tarjeta

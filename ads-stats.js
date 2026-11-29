@@ -154,4 +154,46 @@ function tarjetaDe(boost, ahoraMs) {
   };
 }
 
-module.exports = { tarjetaDe, diaDe, statDelObjetivo, verdadDe, actualizadoHaceMin };
+// (LOTE ADS-PANEL-RESULTADOS · v1421) La foto COMPLETA de resultados
+// de un impulso, para el panel «Resultados» de la tarjeta activa: no
+// el recorte de 3 stats de la tarjeta, sino TODAS las métricas que
+// Meta devolvió y quedaron persistidas — gasto con centavos,
+// alcance, impresiones, clics, visitas al perfil, interacciones y
+// conversaciones — con la misma disciplina de verdad de la tarjeta:
+// · Sin lectura real (stats_updated_at vacío): tiene_datos=false y
+//   ninguna métrica — el panel no se pinta, nunca un cero de relleno.
+// · Cada métrica viaja solo si su valor no es nulo: las columnas
+//   nullable (interacciones) se omiten en silencio cuando Meta no
+//   devolvió esa acción; las NOT NULL siguen la convención de la
+//   tarjeta (tras una lectura real, el 0 persistido es el número).
+// · El gasto va en centavos exactos (la pantalla lo muestra con
+//   decimales, como manda ADS-MONTO) y la frescura acompaña, para
+//   que el cliente sepa de cuándo es el número que está mirando.
+function resultadosDe(boost, ahoraMs) {
+  if (!boost || typeof boost !== 'object') return null;
+  const tieneDatos = !!boost.stats_updated_at;
+  if (!tieneDatos) return { tiene_datos: false, metricas: [] };
+  const defs = [
+    ['alcance', boost.last_reach],
+    ['impresiones', boost.last_impressions],
+    ['clics', boost.last_clicks],
+    ['visitas_perfil', boost.last_visitas_perfil],
+    ['interacciones', boost.last_interacciones],
+    ['conversaciones', boost.last_conversaciones],
+  ];
+  const metricas = [];
+  for (const [clave, v] of defs) {
+    const n = numONull(v);
+    if (n !== null) metricas.push({ clave, valor: n });
+  }
+  return {
+    tiene_datos: true,
+    gasto_cents: Math.max(0, Number(boost.last_spend_cents || 0) || 0),
+    currency: String(boost.currency || 'USD'),
+    metricas,
+    stats_updated_at: String(boost.stats_updated_at),
+    actualizado_hace_min: actualizadoHaceMin(boost, ahoraMs),
+  };
+}
+
+module.exports = { tarjetaDe, diaDe, statDelObjetivo, verdadDe, actualizadoHaceMin, resultadosDe };

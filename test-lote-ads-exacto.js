@@ -121,7 +121,7 @@ const escStub = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;
 
 // app.js: historial + tarjeta activa
 {
-  const piezas = ['pzAdsHistorialHTML', 'pzAdsImpulsoTarjetaHTML'].map((n) => fnFrom(APP, 'function ' + n + '('));
+  const piezas = ['pzAdsHistorialHTML', 'pzAdsImpulsoTarjetaHTML', 'pzAdsResultadosHTML'].map((n) => fnFrom(APP, 'function ' + n + '(')); // (+pzAdsResultadosHTML: la tarjeta la llama desde v1421)
   t(piezas.every(Boolean), '§C: las piezas del render de app.js extraen enteras del bundle');
   if (piezas.every(Boolean) && adsStats) {
     const sandbox = { console, Set, Map, esc: escStub, ME: { lang: 'es' } };

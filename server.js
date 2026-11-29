@@ -17491,7 +17491,7 @@ app.get('/api/ads/boosts', requireAuth, async (req, res) => {
         }
       } catch (e) { posteo = null; }
     }
-    return { ...b, resultado: adsAudiencia.resultadoDe(b), tarjeta: adsStats.tarjetaDe(b), posteo };
+    return { ...b, resultado: adsAudiencia.resultadoDe(b), tarjeta: adsStats.tarjetaDe(b), resultados: adsStats.resultadosDe(b), posteo };
   }) });
 });
 
@@ -50580,7 +50580,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1420';
+const BUILD_ID = '20261105-v1421';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
