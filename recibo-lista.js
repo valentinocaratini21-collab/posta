@@ -43,7 +43,7 @@
 // recibo que les correspondía, con su lugar real. Es la deuda del
 // recibo, no un envío nuevo inventado.
 
-const { sendEmail, emailFaceHeader } = require('./email');
+const { sendEmail } = require('./email');
 const modoLista = require('./modo-lista');
 
 // =====================================================================
@@ -56,7 +56,7 @@ const COPIA = {
     es: {
       asunto: (lugar) => `Ya estás en la fila de Posty: tu lugar es el ${lugar}`,
       cuerpo: (lugar) => `
-    <p style="font-size:16px;margin:0 0 12px">Hola 👋</p>
+    <p style="font-size:16px;margin:0 0 12px">Hola, soy Valentino, fundador de Posty.</p>
     <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
       Ya estás en la lista de Posty. <b style="color:#0A1E33">Tu lugar en la fila es el ${lugar}</b> y quedó reservado para tu negocio.
     </p>
@@ -67,7 +67,7 @@ const COPIA = {
       Mientras tanto no tenés que hacer nada. Guardá este email: es tu recibo.
     </p>`,
       texto: (lugar) => [
-        'Hola 👋',
+        'Hola, soy Valentino, fundador de Posty.',
         '',
         `Ya estás en la lista de Posty. Tu lugar en la fila es el ${lugar} y quedó reservado para tu negocio.`,
         '',
@@ -79,7 +79,7 @@ const COPIA = {
     en: {
       asunto: (lugar) => `You are on Posty's list: your place in line is ${lugar}`,
       cuerpo: (lugar) => `
-    <p style="font-size:16px;margin:0 0 12px">Hi 👋</p>
+    <p style="font-size:16px;margin:0 0 12px">Hi, I'm Valentino, founder of Posty.</p>
     <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
       You are on Posty's list. <b style="color:#0A1E33">Your place in line is ${lugar}</b> and it is reserved for your business.
     </p>
@@ -90,7 +90,7 @@ const COPIA = {
       In the meantime, you don't have to do anything. Keep this email: it is your receipt.
     </p>`,
       texto: (lugar) => [
-        'Hi 👋',
+        'Hi, I\'m Valentino, founder of Posty.',
         '',
         `You are on Posty's list. Your place in line is ${lugar} and it is reserved for your business.`,
         '',
@@ -102,9 +102,9 @@ const COPIA = {
   },
   toque: {
     es: {
-      asunto: () => 'Tu lugar en la fila de Posty sigue reservado 💛',
+      asunto: () => 'Tu lugar en la fila de Posty sigue reservado',
       cuerpo: (lugar) => `
-    <p style="font-size:16px;margin:0 0 12px">Hola 👋</p>
+    <p style="font-size:16px;margin:0 0 12px">Hola, soy Valentino, fundador de Posty.</p>
     <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
       Te sumaste a la lista de Posty hace un tiempo y te escribimos por una sola cosa: <b style="color:#0A1E33">tu lugar en la fila sigue reservado</b>. Es el ${lugar}, y es tuyo.
     </p>
@@ -112,7 +112,7 @@ const COPIA = {
       El 1° de febrero abren las pruebas y los cupos salen por orden de llegada. Cuando llegue tu turno, te avisamos a este mismo email. No tenés que hacer nada.
     </p>`,
       texto: (lugar) => [
-        'Hola 👋',
+        'Hola, soy Valentino, fundador de Posty.',
         '',
         `Te sumaste a la lista de Posty hace un tiempo y te escribimos por una sola cosa: tu lugar en la fila sigue reservado. Es el ${lugar}, y es tuyo.`,
         '',
@@ -120,9 +120,9 @@ const COPIA = {
       ].join('\n'),
     },
     en: {
-      asunto: () => 'Your place in line at Posty is still reserved 💛',
+      asunto: () => 'Your place in line at Posty is still reserved',
       cuerpo: (lugar) => `
-    <p style="font-size:16px;margin:0 0 12px">Hi 👋</p>
+    <p style="font-size:16px;margin:0 0 12px">Hi, I'm Valentino, founder of Posty.</p>
     <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
       You joined Posty's list a while ago and we are writing for one reason only: <b style="color:#0A1E33">your place in line is still reserved</b>. It is ${lugar}, and it is yours.
     </p>
@@ -130,7 +130,7 @@ const COPIA = {
       Trials open on February 1 and spots are assigned in order of arrival. When your turn comes, we will email you at this same address. You don't have to do anything.
     </p>`,
       texto: (lugar) => [
-        'Hi 👋',
+        'Hi, I\'m Valentino, founder of Posty.',
         '',
         `You joined Posty's list a while ago and we are writing for one reason only: your place in line is still reserved. It is ${lugar}, and it is yours.`,
         '',
@@ -151,13 +151,11 @@ function shellLista(inner, lang) {
     : `Te escribimos porque te sumaste a la lista de espera de Posty.<br>
       ¿No querés recibir estos avisos? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.`;
   return `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFaceHeader(lang)}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
+<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
     ${inner}
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:20px 0 0">${foot}
+    <p style="font-size:15.5px;line-height:1.6;margin:26px 0 0;color:#222222"><b>Valentino Caratini</b><br><span style="color:#666666">${lang === 'en' ? 'Founder of Posty' : 'Fundador de Posty'}</span></p>
+    <p style="font-size:12.5px;line-height:1.6;color:#777777;margin:30px 0 0;border-top:1px solid #E3E3E3;padding-top:14px">${foot}
     </p>
-  </div>
 </div>`;
 }
 

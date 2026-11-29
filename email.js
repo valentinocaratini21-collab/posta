@@ -30,7 +30,10 @@ function emailConfigured() {
 // formato de email válido («email@example.com» o «Nombre <email@example.com>»),
 // se ignora, se usa el remitente canónico y el error queda registrado una vez
 // por proceso en email_send_log (status 'config_error').
-const DEFAULT_FROM = 'Posty <hola@postycommunitymanager.com>';
+// (v1430 · EMAIL-PRINCIPAL-PROFESIONAL) El remitente canónico ES la persona: la orden del dueño
+// 29/11 es que todo email de Posty llegue como carta personal del fundador. El guard P0 sigue
+// intacto: un EMAIL_FROM válido del entorno manda; uno inválido cae a este canónico.
+const DEFAULT_FROM = 'Valentino Caratini <hola@postycommunitymanager.com>';
 let _fromConfigLogged = false;
 function validFrom(v) {
   if (!v || typeof v !== 'string') return false;
@@ -156,42 +159,35 @@ function weeklyReminderEmailEn(user, baseUrl, streak, mission) {
   const name = (user.email || '').split('@')[0];
   const cta = `${baseUrl}/#/app/semana`;
   const hasStreak = streak && streak.current > 0 && streak.level;
-  const subject = hasStreak ? `Your streak is still alive ${streak.level.emoji}` : "Let's build this week's posts 📱";
-  const streakLine = hasStreak ? `
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      You've gone <b>${streak.current} ${streak.current === 1 ? 'week' : 'weeks'} in a row</b> ${streak.level.emoji}. We build this week's posts too, and the streak keeps growing.
-    </p>` : '';
-  const missionLine = (mission && mission.length) ? `
-    <div style="background:#fff;border:1.5px dashed #FEC14D;border-radius:12px;padding:16px 18px;margin:0 0 20px">
-      <p style="font-size:15px;font-weight:800;margin:0 0 8px;color:#0A1E33">📸 Your photo mission for this week</p>
-      ${mission.map((s, i) => `<p style="font-size:14px;line-height:1.5;margin:0 0 6px;color:#47617A"><b>${i + 1}.</b> ${s}</p>`).join('')}
-      <p style="font-size:13px;line-height:1.5;margin:8px 0 0;color:#47617A">Upload them in the app: they'll be the stars of your posts. With real content, everything comes out so much better.</p>
-    </div>` : '';
-  const html = `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader('en')}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋 I'm Valentino, founder of Posty.</p>
-    ${streakLine}
-    ${missionLine}
-    <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
-      New week, new posts. We build them with your products, your photos and your style, and we publish them for you. It takes 1 minute inside the app.
-    </p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      We're fans of what you do, and we want your feed to show it.
-    </p>
-    <p style="text-align:center;margin:0 0 20px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Build my week</a>
-    </p>
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:0">
-      You're getting this reminder because you have a Posty account and haven't installed the app on your phone yet.
-      Once you install it, these emails turn off by themselves.<br>
-      Don't want them anymore? Write to us at <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.<br>
-      Valentino Caratini, Founder of Posty
-    </p>
-  </div>
-</div>`;
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+  const subject = hasStreak ? "Your streak is alive: let's line up this week's posts" : "Let's line up your posts for this week";
+  const why = "You are getting this reminder because you have a Posty account and haven't installed the app on your phone yet. Once you install it, these emails turn off by themselves.";
+  const streakTxt = hasStreak ? `You've gone ${streak.current} ${streak.current === 1 ? 'week' : 'weeks'} in a row. We build this week's posts too, and the streak keeps growing.` : '';
+  const missionParas = (mission && mission.length) ? [
+    'Your photo mission for this week:',
+    ...mission.map((s, i) => `${i + 1}. ${s}`),
+    "Upload them in the app: they'll be the stars of your posts. With real content, everything comes out so much better.",
+  ] : [];
+  const missionHtml = (mission && mission.length) ? `
+    <p style="${LETTER_P}"><b>Your photo mission for this week</b></p>
+    ${mission.map((s, i) => `<p style="${LETTER_P}"><b>${i + 1}.</b> ${s}</p>`).join('')}
+    <p style="${LETTER_P}">Upload them in the app: they'll be the stars of your posts. With real content, everything comes out so much better.</p>` : '';
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    streakTxt,
+    ...missionParas,
+    'New week, new posts. We build them with your products, your photos and your style, and we publish them for you. It takes 1 minute inside the app.',
+    "We're fans of what you do, and we want your feed to show it.",
+    `Build my week: ${cta}`,
+  ];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    ${hasStreak ? `<p style="${LETTER_P}">${streakTxt}</p>` : ''}
+    ${missionHtml}
+    <p style="${LETTER_P}">New week, new posts. We build them with your products, your photos and your style, and we publish them for you. It takes 1 minute inside the app.</p>
+    <p style="${LETTER_P}">We're fans of what you do, and we want your feed to show it.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Build my week')}</p>`, 'en', { foot: why });
+  const text = letterText(paras, 'en', { foot: why });
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function weeklyReminderEmail(user, baseUrl, streak, mission) {
@@ -199,117 +195,117 @@ function weeklyReminderEmail(user, baseUrl, streak, mission) {
   const name = (user.email || '').split('@')[0];
   const cta = `${baseUrl}/#/app/semana`;
   const hasStreak = streak && streak.current > 0 && streak.level;
-  const subject = hasStreak ? `Tu racha sigue viva ${streak.level.emoji}` : 'Armá los posteos de tu semana 📱';
-  const streakLine = hasStreak ? `
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Llevás <b>${streak.current} ${streak.current === 1 ? 'semana seguida' : 'semanas seguidas'}</b> ${streak.level.emoji}. Armamos los de esta semana y la racha sigue creciendo.
-    </p>` : '';
-  const missionLine = (mission && mission.length) ? `
-    <div style="background:#fff;border:1.5px dashed #FEC14D;border-radius:12px;padding:16px 18px;margin:0 0 20px">
-      <p style="font-size:15px;font-weight:800;margin:0 0 8px;color:#0A1E33">📸 Tu misión de fotos de esta semana</p>
-      ${mission.map((s, i) => `<p style="font-size:14px;line-height:1.5;margin:0 0 6px;color:#47617A"><b>${i + 1}.</b> ${s}</p>`).join('')}
-      <p style="font-size:13px;line-height:1.5;margin:8px 0 0;color:#47617A">Subilas en la app: van a protagonizar tus posteos. Con contenido real, todo sale muchísimo mejor.</p>
-    </div>` : '';
-  const html = `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader()}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋 Soy Valentino, el fundador de Posty.</p>
-    ${streakLine}
-    ${missionLine}
-    <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
-      Nueva semana, nuevos posteos. Los armamos con tus productos, tus fotos y tu estilo, y los publicamos por vos. Te lleva 1 minuto desde la app.
-    </p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Somos fans de lo que hacés, y queremos que tu feed lo muestre.
-    </p>
-    <p style="text-align:center;margin:0 0 20px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Armar mi semana</a>
-    </p>
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:0">
-      Te llega este recordatorio porque tenés cuenta en Posty y todavía no instalaste la app en tu teléfono.
-      Cuando la instales, estos mails se apagan solos.<br>
-      ¿No querés recibirlos más? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.<br>
-      Valentino Caratini, Founder de Posty
-    </p>
-  </div>
-</div>`;
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+  const subject = hasStreak ? 'Tu racha sigue viva: armemos los posteos de esta semana' : 'Armemos los posteos de tu semana';
+  const why = 'Te llega este recordatorio porque tenés cuenta en Posty y todavía no instalaste la app en tu teléfono. Cuando la instales, estos mails se apagan solos.';
+  const streakTxt = hasStreak ? `Llevás ${streak.current} ${streak.current === 1 ? 'semana seguida' : 'semanas seguidas'}. Armamos los de esta semana y la racha sigue creciendo.` : '';
+  const missionParas = (mission && mission.length) ? [
+    'Tu misión de fotos de esta semana:',
+    ...mission.map((s, i) => `${i + 1}. ${s}`),
+    'Subilas en la app: van a protagonizar tus posteos. Con contenido real, todo sale muchísimo mejor.',
+  ] : [];
+  const missionHtml = (mission && mission.length) ? `
+    <p style="${LETTER_P}"><b>Tu misión de fotos de esta semana</b></p>
+    ${mission.map((s, i) => `<p style="${LETTER_P}"><b>${i + 1}.</b> ${s}</p>`).join('')}
+    <p style="${LETTER_P}">Subilas en la app: van a protagonizar tus posteos. Con contenido real, todo sale muchísimo mejor.</p>` : '';
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    streakTxt,
+    ...missionParas,
+    'Nueva semana, nuevos posteos. Los armamos con tus productos, tus fotos y tu estilo, y los publicamos por vos. Te lleva 1 minuto desde la app.',
+    'Somos fans de lo que hacés, y queremos que tu feed lo muestre.',
+    `Armar mi semana: ${cta}`,
+  ];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    ${hasStreak ? `<p style="${LETTER_P}">${streakTxt}</p>` : ''}
+    ${missionHtml}
+    <p style="${LETTER_P}">Nueva semana, nuevos posteos. Los armamos con tus productos, tus fotos y tu estilo, y los publicamos por vos. Te lleva 1 minuto desde la app.</p>
+    <p style="${LETTER_P}">Somos fans de lo que hacés, y queremos que tu feed lo muestre.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Armar mi semana')}</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
-// LA CARA (2026-10-25 · regla de los dos motivos): todo email a un cliente
-// abre con la cara de quien lo manda — avatar + nombre + rol. El nombre y
-// el rol van en TEXTO visible siempre: el email se sostiene sin imágenes
-// (si el cliente las bloquea, la cabecera sigue diciendo quién escribe).
-// Cabecera COMPARTIDA: vive solo acá y la reusan todos los shells
-// (email.js, notify-email.js, ideas-email.js, wins.js, health-plays.js y
-// los emails inline de server.js). Avatar = el servido del producto.
+// LA CARA (2026-10-25 · regla de los dos motivos) — SUPERADA por el
+// estándar carta de v1430 (ver el bloque EMAIL-PRINCIPAL-PROFESIONAL más
+// abajo): la identidad de quien escribe ya no va en un banner con avatar
+// (señal de Promociones) sino en el saludo y la firma de la carta. Las
+// funciones emailFaceHeader/emailFounderHeader quedan como no-op para
+// los importadores históricos (notify-email, ideas-email, wins,
+// health-plays, recibo-lista, server, dogfood).
 const EMAIL_FACE_BASE = () => process.env.BASE_URL || process.env.APP_URL || 'https://postycommunitymanager.com';
-function emailFaceHeader(lang) {
-  const role = lang === 'en' ? 'your community manager' : 'tu community manager';
-  return `<div style="background:#2793C8;padding:20px 28px;border-radius:14px 14px 0 0">
-    <img src="${EMAIL_FACE_BASE()}/ai-avatar.png" alt="Posty" width="46" height="46" style="border-radius:50%;display:inline-block;vertical-align:middle">
-    <span style="display:inline-block;vertical-align:middle;margin-left:12px;font-size:17px;font-weight:800;color:#fff">Posty <span style="font-weight:600">— ${role}</span></span>
-  </div>`;
-}
 
-function emailShell(inner, lang) {
-  const foot = lang === 'en' ? `
-      We're writing because you have content pending in Posty.<br>
-      Don't want these notices? Write to us at <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.` : `
-      Te avisamos porque tenés contenido pendiente en Posty.<br>
-      ¿No querés recibir estos avisos? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.`;
-  return `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFaceHeader(lang)}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    ${inner}
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:20px 0 0">${foot}
-    </p>
-  </div>
-</div>`;
-}
+// (LOTE EMAIL-PRINCIPAL-PROFESIONAL · v1430 · orden del dueño 29/11/2026:
+// «este posteo llega a promociones y no a la bandeja principal» + «todos
+// los emails de posty tienen que llegar a la bandeja de entrada principal»
+// + «no podemos arrancar con "che", tenemos que sonar mas profesional»)
+// ESTÁNDAR ÚNICO DE EMAIL DE POSTY: CARTA PERSONAL DEL FUNDADOR.
+// Texto primero, HTML mínimo: sin banner, sin tarjeta de color, sin
+// avatar ni imágenes de cabecera, UN enlace en texto plano, asunto de
+// persona (sin emojis ni tono de campaña), saludo profesional y firma
+// personal. La autenticación del dominio ya está completa (SPF en raíz
+// y en el subdominio send de Resend, DKIM resend._domainkey, DMARC):
+// lo que mandaba estos correos a Promociones era el FORMATO de campaña.
+// Las cabeceras visuales quedan como no-op: los módulos que las importan
+// (notify-email, ideas-email, wins, health-plays, recibo-lista, server,
+// dogfood) heredan la carta sin cambiar su código de llamada.
+function emailFaceHeader(lang) { return ''; }
+function emailFounderHeader(lang) { return ''; }
 
-// (LOTE VOZ-FUNDADOR · 13/11/2026) La voz del fundador: el correo que
-// presenta a Posty a un negocio lo escribe Valentino en primera persona,
-// presentando a Posty, y el trabajo se atribuye al EQUIPO en plural
-// («armamos», «publicamos», «dejamos programado»), nunca «Posty arma»
-// en tercera persona. Reglas de la casa para todo copy nuevo de este
-// lote: sin rayas largas (Valentino, 13/11 21:34: suenan a IA) y, en las
-// piezas de presentación, una línea de fan genuina hacia el negocio
-// antes de la oferta. Referencia canónica de la voz: la carta del
-// fundador aprobada el 13/11 (equipo-posty/representantes/carta-fundador/).
-// La cabecera del fundador comparte la identidad visual de la casa; el
-// nombre y el rol van en TEXTO visible, como la regla de la cara pide.
 const FOUNDER_FROM = 'Valentino Caratini <hola@postycommunitymanager.com>';
-function emailFounderHeader(lang) {
-  const role = lang === 'en' ? 'Founder of Posty' : 'Founder de Posty';
-  return `<div style="background:#2793C8;padding:20px 28px;border-radius:14px 14px 0 0">
-    <img src="${EMAIL_FACE_BASE()}/ai-avatar.png" alt="Posty" width="46" height="46" style="border-radius:50%;display:inline-block;vertical-align:middle">
-    <span style="display:inline-block;vertical-align:middle;margin-left:12px;font-size:17px;font-weight:800;color:#fff">Valentino Caratini <span style="font-weight:600">· ${role}</span></span>
+
+const LETTER_P = 'font-size:15.5px;line-height:1.65;margin:0 0 14px;color:#222222';
+function letterLinkHtml(url, label) {
+  return `<a href="${url}" style="color:#2793C8;text-decoration:underline">${label}</a>`;
+}
+function letterSignHtml(lang, signOff) {
+  const role = lang === 'en' ? 'Founder of Posty' : 'Fundador de Posty';
+  return `<p style="font-size:15.5px;line-height:1.6;margin:26px 0 0;color:#222222">${signOff ? `${signOff}<br>` : ''}<b>Valentino Caratini</b><br><span style="color:#666666">${role}</span></p>`;
+}
+function letterFootHtml(lang, why) {
+  const baja = lang === 'en'
+    ? `Don't want these emails? Write to us at <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.`
+    : `¿No querés recibir estos emails? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.`;
+  return `<p style="font-size:12.5px;line-height:1.6;color:#777777;margin:30px 0 0;border-top:1px solid #E3E3E3;padding-top:14px">${why ? `${why}<br>` : ''}${baja}</p>`;
+}
+// La cáscara-carta: papel blanco, tipografía simple, firma y pie honesto.
+// opts: { sign:false } sin firma · { signOff:'Con cariño,' } línea sobre
+// la firma · { foot:'...' } motivo honesto del correo · { foot:null } sin pie.
+function emailShell(inner, lang, opts) {
+  const o = opts || {};
+  const sign = o.sign === false ? '' : letterSignHtml(lang, o.signOff);
+  const why = o.foot !== undefined ? o.foot : (lang === 'en' ? 'We are writing because you have content pending in Posty.' : 'Te escribimos porque tenés contenido pendiente en Posty.');
+  const foot = why === null ? '' : letterFootHtml(lang, why);
+  return `<div style="font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
+    ${inner}
+    ${sign}
+    ${foot}
   </div>`;
 }
-
-function emailFounderShell(inner, lang) {
-  const foot = lang === 'en' ? `
-      Valentino Caratini, Founder of Posty.<br>
-      Don't want these emails? Write to us at <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.` : `
-      Valentino Caratini, Founder de Posty.<br>
-      ¿No querés recibir estos mails? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.`;
-  return `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader(lang)}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    ${inner}
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:20px 0 0">${foot}
-    </p>
-  </div>
-</div>`;
+function emailFounderShell(inner, lang, opts) {
+  const o = opts || {};
+  const why = o.foot !== undefined ? o.foot : (lang === 'en' ? 'I am writing because you have a Posty account.' : 'Te escribo porque tenés tu cuenta en Posty.');
+  return emailShell(inner, lang, { signOff: o.signOff, sign: o.sign, foot: why });
+}
+// Parte de texto plano equivalente de la carta (multipart de Resend).
+function letterSignText(lang) {
+  return `Valentino Caratini\n${lang === 'en' ? 'Founder of Posty' : 'Fundador de Posty'}`;
+}
+function letterFootText(lang, why) {
+  const baja = lang === 'en' ? "Don't want these emails? Write to us at hola@postycommunitymanager.com." : '¿No querés recibir estos emails? Escribinos a hola@postycommunitymanager.com.';
+  return (why ? `${why}\n` : '') + baja;
+}
+function letterText(paras, lang, opts) {
+  const o = opts || {};
+  const parts = (paras || []).filter((p) => p !== null && p !== undefined && String(p).trim() !== '');
+  if (o.signOff) parts.push(o.signOff);
+  if (o.sign !== false) parts.push(letterSignText(lang));
+  if (o.foot !== null) parts.push(letterFootText(lang, o.foot || ''));
+  return parts.join('\n\n');
 }
 
-// Firma del fundador para los avisos operativos (clase b del lote): las
-// plantillas transaccionales conservan su cuerpo; solo la firma o el
-// saludo de marca («Posty 🤖») pasa a ser la firma del fundador.
+// Firma del fundador en línea (compatibilidad: la importan módulos que
+// la incrustaban en el cuerpo; las cartas nuevas firman desde la cáscara).
 function founderSignLine(lang) {
   return lang === 'en' ? '<b>Valentino Caratini</b>, Founder of Posty' : '<b>Valentino Caratini</b>, Founder de Posty';
 }
@@ -361,214 +357,180 @@ function draftsNudgeCards(user, lang) {
     const cap = draftsNudgeEsc(String(x.caption || '').split('\n')[0].trim());
     const when = draftsNudgeDayLabel(x.when, tz, lang);
     return `
-    <div style="background:#fff;border-radius:12px;overflow:hidden;margin:0 0 12px;box-shadow:0 2px 10px rgba(10,30,51,.08)">
+    <div style="margin:0 0 18px">
       <img src="${draftsNudgeEsc(x.img)}" alt="" style="width:100%;display:block">
-      <div style="padding:12px 14px">
-        <p style="margin:0 0 4px;font-size:15px;font-weight:700">${cap}</p>
-        ${when ? `<p style="margin:0;font-size:13px;color:#47617A">${draftsNudgeEsc(when)}</p>` : ''}
-      </div>
+      <p style="margin:8px 0 2px;font-size:15px;font-weight:700;color:#222222">${cap}</p>
+      ${when ? `<p style="margin:0;font-size:13.5px;color:#666666">${draftsNudgeEsc(when)}</p>` : ''}
     </div>`;
   }).join('');
   const total = (user && user.count) || list.length;
   const rest = total - shown.length;
   const more = rest > 0 ? `
-    <p style="font-size:14px;color:#47617A;text-align:center;margin:0 0 20px">${lang === 'en' ? `+ ${rest} more waiting for your review` : `+ ${rest} más esperando tu revisión`}</p>` : '';
+    <p style="font-size:14px;color:#666666;margin:0 0 18px">${lang === 'en' ? `+ ${rest} more waiting for your review` : `+ ${rest} más esperando tu revisión`}</p>` : '';
   return cards + more;
 }
 
-// Nudge "ya tenemos tus posteos listos": el usuario tiene borradores sin revisar.
-// Solo se manda si los borradores existen de verdad (el mensaje tiene que ser verdad).
-// (v373 · paridad total) Variante EN del nudge de borradores.
+// Los mismos borradores como líneas de texto plano (parte text de la carta).
+function draftsNudgeTextLines(user, lang) {
+  const list = Array.isArray(user && user.drafts) ? user.drafts : [];
+  const shown = list.filter((x) => x && x.img).slice(0, 3);
+  if (!shown.length) return [];
+  const tz = (user && user.tz) || 'America/Argentina/Buenos_Aires';
+  const lines = shown.map((x) => {
+    const cap = String(x.caption || '').split('\n')[0].trim();
+    const when = draftsNudgeDayLabel(x.when, tz, lang);
+    return when ? `${when}: ${cap}` : cap;
+  });
+  const total = (user && user.count) || list.length;
+  const rest = total - shown.length;
+  if (rest > 0) lines.push(lang === 'en' ? `+ ${rest} more waiting for your review` : `+ ${rest} más esperando tu revisión`);
+  return lines;
+}
+
 function buildDraftsNudgeEmailEn(user, baseUrl) {
   const name = (user.name || '').trim();
   const cta = `${baseUrl}/#/app/ideas`;
-  const subject = `Your Instagram posts for this week are ready 👀`;
-  // REGLA DE LOS DOS MOTIVOS (2026-10-25): si el barrido trae el link
-  // firmado de aprobación (user.approveUrl), la decisión se da CON UN
-  // TOQUE desde el email — botón principal «Approve my week» — y la app
-  // queda como camino secundario para revisar/editar antes. Sin
-  // approveUrl, la pieza sale exactamente como siempre.
+  const subject = 'Your Instagram posts for this week are ready';
+  // REGLA DE LOS DOS MOTIVOS (2026-10-25) en formato carta (v1430): con
+  // link firmado de aprobación (user.approveUrl), la decisión se da con
+  // un toque desde el email (enlace de texto principal) y la app queda
+  // como camino secundario para revisar/editar antes. Sin approveUrl,
+  // un solo enlace a la app.
   const approve = user && user.approveUrl ? String(user.approveUrl) : '';
   const lead = approve
-    ? 'Approve them right here in one tap and they go out on schedule —'
-    : 'Jump in and schedule them in one click —';
-  const buttons = approve ? `
-    <p style="text-align:center;margin:0 0 10px">
-      <a href="${approve}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">✅ Approve my week</a>
-    </p>
-    <p style="text-align:center;margin:0 0 8px;font-size:13px">
-      <a href="${cta}" style="color:#2793C8;font-weight:700;text-decoration:none">or review and edit them in the app first →</a>
-    </p>` : `
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Schedule my posts</a>
-    </p>`;
+    ? 'Approve them in one tap and they go out on schedule, or review and edit them in the app before they go out.'
+    : 'Open the app to schedule them, or edit anything you want before they go out.';
+  const linkParas = approve
+    ? [`Approve my week: ${approve}`, `Or review them in the app first: ${cta}`]
+    : [`Schedule my posts: ${cta}`];
+  const linksHtml = approve ? `
+    <p style="${LETTER_P}">${letterLinkHtml(approve, 'Approve my week')}</p>
+    <p style="${LETTER_P}">Or ${letterLinkHtml(cta, 'review and edit them in the app')} first.</p>` : `
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Schedule my posts')}</p>`;
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    `I already built your posts for this week with your brand and your style. ${lead}`,
+    ...draftsNudgeTextLines(user, 'en'),
+    ...linkParas,
+  ];
   const html = emailShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      I already built them with your brand and your style. ${lead}
-      or edit anything you want before they go out. I'll be waiting 😄<br>
-      <span style="font-size:13px">${founderSignLine('en')}</span>
-    </p>${draftsNudgeCards(user, 'en')}${buttons}`, 'en');
-  return { subject, html };
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">I already built your posts for this week with your brand and your style. ${lead}</p>${draftsNudgeCards(user, 'en')}${linksHtml}`, 'en');
+  const text = letterText(paras, 'en');
+  return { subject, html, text };
 }
 
 function buildDraftsNudgeEmail(user, baseUrl) {
   if (user && user.lang === 'en') return buildDraftsNudgeEmailEn(user, baseUrl);
   const name = (user.name || '').trim();
-  const n = user.count || 0;
   const cta = `${baseUrl}/#/app/ideas`;
-  const subject = `Tus posteos de la semana para Instagram ya están listos 👀`;
-  // REGLA DE LOS DOS MOTIVOS (2026-10-25): con user.approveUrl (link
-  // firmado /aprobar del barrido), la decisión se da CON UN TOQUE desde
-  // el email — botón principal «Aprobar mi semana» — y la app queda como
-  // camino secundario. Sin approveUrl, la pieza sale como siempre.
+  const subject = 'Tus posteos de la semana para Instagram ya están listos';
+  // REGLA DE LOS DOS MOTIVOS (2026-10-25) en formato carta (v1430): con
+  // user.approveUrl (link firmado /aprobar del barrido), la decisión se
+  // da con un toque desde el email (enlace de texto principal) y la app
+  // queda como camino secundario. Sin approveUrl, un solo enlace.
   const approve = user && user.approveUrl ? String(user.approveUrl) : '';
   const lead = approve
-    ? 'Aprobalos acá mismo, con un toque, y salen programados —'
-    : 'Entrá y programalos con un clic —';
-  const buttons = approve ? `
-    <p style="text-align:center;margin:0 0 10px">
-      <a href="${approve}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">✅ Aprobar mi semana</a>
-    </p>
-    <p style="text-align:center;margin:0 0 8px;font-size:13px">
-      <a href="${cta}" style="color:#2793C8;font-weight:700;text-decoration:none">o revisalos y editalos en la app antes →</a>
-    </p>` : `
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Programar mis posteos</a>
-    </p>`;
+    ? 'Aprobalos con un toque y salen programados, o revisalos y editalos en la app antes de que salgan.'
+    : 'Entrá a la app para programarlos, o editá lo que quieras antes de que salgan.';
+  const linkParas = approve
+    ? [`Aprobar mi semana: ${approve}`, `O revisalos en la app antes: ${cta}`]
+    : [`Programar mis posteos: ${cta}`];
+  const linksHtml = approve ? `
+    <p style="${LETTER_P}">${letterLinkHtml(approve, 'Aprobar mi semana')}</p>
+    <p style="${LETTER_P}">O ${letterLinkHtml(cta, 'revisalos y editalos en la app')} antes.</p>` : `
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Programar mis posteos')}</p>`;
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    `Ya armé tus posteos de la semana con tu marca y tu estilo. ${lead}`,
+    ...draftsNudgeTextLines(user, 'es'),
+    ...linkParas,
+  ];
   const html = emailShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Ya los armé con tu marca y tu estilo. ${lead}
-      o editá lo que quieras antes de que salgan. Te espero 😄<br>
-      <span style="font-size:13px">${founderSignLine('es')}</span>
-    </p>${draftsNudgeCards(user, 'es')}${buttons}`);
-  return { subject, html };
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Ya armé tus posteos de la semana con tu marca y tu estilo. ${lead}</p>${draftsNudgeCards(user, 'es')}${linksHtml}`);
+  const text = letterText(paras, 'es');
+  return { subject, html, text };
 }
 
 // Wrapper de envío (firma intacta para scheduler.js): construye y manda.
 function draftsNudgeEmail(user, baseUrl) {
   const b = buildDraftsNudgeEmail(user, baseUrl);
-  return sendEmail({ to: user.email, subject: b.subject, html: b.html });
+  return sendEmail({ to: user.email, subject: b.subject, html: b.html, text: b.text });
 }
 
-// Nudge "tu semana te está esperando" (abandono de trial, 2026-09-30).
-// Segmento: leads NO registrados que generaron su semana en /prueba, dejaron
-// su email en la pantalla de resultados y no volvieron en ~24h. UN solo email
-// por lead (trial_cache.abandon_sent). Si se registraron, no se manda.
-// NO se solapa con los otros emails de este archivo: weeklyReminderEmail,
-// draftsNudgeEmail, emptyWeekEmail, publishedEmail y weeklyReportEmail apuntan
-// a users registrados (con cuenta); este apunta a trial_cache (sin cuenta).
-// El email es único y transaccional; el opt-out es responder/escribir a hola@.
-// (v373 · paridad total) Variante EN del abandono de prueba. El destinatario
-// es un lead sin cuenta: el idioma viaja en el payload de su prueba (lang).
 function trialAbandonEmailEn(lead, baseUrl, bizName, link) {
   const biz = String(bizName || 'your business').replace(/</g, '&lt;').slice(0, 80);
-  const subject = 'Your week is still saved 👀';
-  const html = `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader('en')}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    <p style="font-size:16px;margin:0 0 12px">Hey 👋 I'm Valentino, founder of Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Your week is still saved 👀 We built it for <b>${biz}</b> and it came out great.
-      We're fans of what you do, and this week shows it. Take a look before it's gone:
-    </p>
-    <p style="text-align:center;margin:0 0 20px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">See my week 👀</a>
-    </p>
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:0">
-      This is the only notice we'll send you: your week deletes itself in 72 hours.
-      You left your email in Posty's free trial.<br>
-      Don't want it? Write to us at <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.<br>
-      Valentino Caratini, Founder of Posty
-    </p>
-  </div>
-</div>`;
-  return sendEmail({ to: lead.email, subject, html, from: FOUNDER_FROM });
+  const bizTxt = String(bizName || 'your business').slice(0, 80);
+  const subject = 'Your week is still saved';
+  const why = "This is the only notice we'll send you: your week deletes itself in 72 hours. You left your email in Posty's free trial.";
+  const paras = [
+    "Hi, I'm Valentino, founder of Posty.",
+    `Your week is still saved. We built it for ${bizTxt} and it came out great. We're fans of what you do, and this week shows it.`,
+    `See my week: ${link}`,
+  ];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Your week is still saved. We built it for <b>${biz}</b> and it came out great. We're fans of what you do, and this week shows it.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'See my week')}</p>`, 'en', { foot: why });
+  const text = letterText(paras, 'en', { foot: why });
+  return sendEmail({ to: lead.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function trialAbandonEmail(lead, baseUrl, bizName, link, lang) {
   if (lang === 'en') return trialAbandonEmailEn(lead, baseUrl, bizName, link);
   const biz = String(bizName || 'tu negocio').replace(/</g, '&lt;').slice(0, 80);
-  const subject = 'Tu semana sigue guardada 👀';
-  const html = `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader()}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    <p style="font-size:16px;margin:0 0 12px">Che 👋 Soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tu semana sigue guardada 👀 La armamos para <b>${biz}</b> y está buenísima.
-      Somos fans de lo que hacés, y esta semana lo muestra. Mirala acá antes de que se borre:
-    </p>
-    <p style="text-align:center;margin:0 0 20px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Ver mi semana 👀</a>
-    </p>
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:0">
-      Este es el único aviso que te mandamos: tu semana se borra sola en 72 horas.
-      Dejaste tu email en la prueba gratuita de Posty.<br>
-      ¿No querés recibirlo? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.<br>
-      Valentino Caratini, Founder de Posty
-    </p>
-  </div>
-</div>`;
-  return sendEmail({ to: lead.email, subject, html, from: FOUNDER_FROM });
+  const bizTxt = String(bizName || 'tu negocio').slice(0, 80);
+  const subject = 'Tu semana sigue guardada';
+  const why = 'Este es el único aviso que te mandamos: tu semana se borra sola en 72 horas. Dejaste tu email en la prueba gratuita de Posty.';
+  const paras = [
+    'Hola, soy Valentino, fundador de Posty.',
+    `Tu semana sigue guardada. La armamos para ${bizTxt} y quedó muy bien. Somos fans de lo que hacés, y esta semana lo muestra.`,
+    `Ver mi semana: ${link}`,
+  ];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Tu semana sigue guardada. La armamos para <b>${biz}</b> y quedó muy bien. Somos fans de lo que hacés, y esta semana lo muestra.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Ver mi semana')}</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: lead.email, subject, html, text, from: FOUNDER_FROM });
 }
 
-// ---------------------------------------------------------------------------
-// Email «tu posteo de mañana está listo» (LOTE POST-WOW v929 · veredicto
-// Valentino 11/11): al invitado que dejó su email en la prueba, cuando el
-// posteo del día siguiente se revela (9:00). Lo trae de vuelta a VERLO.
-// NUNCA «a punto de postear»: en la prueba nada se postea de verdad.
-// ---------------------------------------------------------------------------
 function trialPostReadyEmailEn(lead, baseUrl, bizName, link) {
   const biz = String(bizName || 'your business').replace(/</g, '&lt;').slice(0, 80);
+  const bizTxt = String(bizName || 'your business').slice(0, 80);
   const subject = 'Your post for tomorrow is ready';
-  const html = `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader('en')}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    <p style="font-size:16px;margin:0 0 12px">Hey 👋 I'm Valentino, founder of Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Your post for tomorrow is ready 👀 We built it for <b>${biz}</b> and it's waiting for you.
-      We're fans of what you do, and it shows in this one. Take a look:
-    </p>
-    <p style="text-align:center;margin:0 0 20px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">See my post 👀</a>
-    </p>
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:0">
-      You left your email in Posty's free trial.<br>
-      Don't want it? Write to us at <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.<br>
-      Valentino Caratini, Founder of Posty
-    </p>
-  </div>
-</div>`;
-  return sendEmail({ to: lead.email, subject, html, from: FOUNDER_FROM });
+  const why = "You left your email in Posty's free trial.";
+  const paras = [
+    "Hi, I'm Valentino, founder of Posty.",
+    `Your post for tomorrow is ready. We built it for ${bizTxt} and it's waiting for you. We're fans of what you do, and it shows in this one.`,
+    `Take a look: ${link}`,
+  ];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Your post for tomorrow is ready. We built it for <b>${biz}</b> and it's waiting for you. We're fans of what you do, and it shows in this one.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Take a look')}</p>`, 'en', { foot: why });
+  const text = letterText(paras, 'en', { foot: why });
+  return sendEmail({ to: lead.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function trialPostReadyEmail(lead, baseUrl, bizName, link, lang) {
   if (lang === 'en') return trialPostReadyEmailEn(lead, baseUrl, bizName, link);
   const biz = String(bizName || 'tu negocio').replace(/</g, '&lt;').slice(0, 80);
-  const subject = 'Tu posteo de mañana está listo';  const html = `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader()}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-    <p style="font-size:16px;margin:0 0 12px">Che 👋 Soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tu posteo de mañana está listo 👀 Lo armamos para <b>${biz}</b> y te está esperando.
-      Somos fans de lo que hacés, y en este posteo se nota. Miralo acá:
-    </p>
-    <p style="text-align:center;margin:0 0 20px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Ver mi posteo 👀</a>
-    </p>
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:0">
-      Dejaste tu email en la prueba gratuita de Posty.<br>
-      ¿No querés recibirlo? Escribinos a <a href="mailto:hola@postycommunitymanager.com" style="color:#2793C8">hola@postycommunitymanager.com</a>.<br>
-      Valentino Caratini, Founder de Posty
-    </p>
-  </div>
-</div>`;
-  return sendEmail({ to: lead.email, subject, html, from: FOUNDER_FROM });
+  const bizTxt = String(bizName || 'tu negocio').slice(0, 80);
+  const subject = 'Tu posteo de mañana está listo';
+  const why = 'Dejaste tu email en la prueba gratuita de Posty.';
+  const paras = [
+    'Hola, soy Valentino, fundador de Posty.',
+    `Tu posteo de mañana está listo. Lo armamos para ${bizTxt} y te está esperando. Somos fans de lo que hacés, y en este posteo se nota.`,
+    `Miralo acá: ${link}`,
+  ];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Tu posteo de mañana está listo. Lo armamos para <b>${biz}</b> y te está esperando. Somos fans de lo que hacés, y en este posteo se nota.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Miralo acá')}</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: lead.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 // ---------------------------------------------------------------------------
@@ -637,7 +599,7 @@ valentino
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid #E7EEF3;border-radius:14px"><tr><td style="padding:26px 34px 22px">
   ${P(draftsNudgeEsc(lineas[0]), true)}
   ${P(draftsNudgeEsc(lineas[1]))}
-  <div style="margin:22px 0 2px"><a href="${cta}" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-size:16px;font-weight:700;padding:13px 28px;border-radius:99px;text-decoration:none">${ctaTxt}</a></div>
+  <p style="margin:22px 0 2px;font-size:16.5px"><a href="${cta}" style="color:#2793C8;text-decoration:underline">${ctaTxt}</a></p>
   ${P(draftsNudgeEsc(lineas[2]))}
   <div style="margin-top:20px;font-size:16.5px;line-height:1.5;color:#22384C">${sign}<br><b style="color:#0A1E33">valentino</b></div>
   <div style="margin-top:14px;font-size:12px;line-height:1.5;color:#8CA1B1">${draftsNudgeEsc(foot)}</div>
@@ -712,7 +674,7 @@ function trialRecuerdaEmail(data) {
   ${P(draftsNudgeEsc(p5))}
   ${P(draftsNudgeEsc(p6))}
   ${P(draftsNudgeEsc(team))}
-  <div style="margin:24px 0 2px"><a href="${data.irUrl}" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-size:16px;font-weight:700;padding:13px 28px;border-radius:99px;text-decoration:none">${cta}</a></div>
+  <p style="margin:24px 0 2px;font-size:16.5px"><a href="${data.irUrl}" style="color:#2793C8;text-decoration:underline">${cta}</a></p>
   ${P(draftsNudgeEsc(reply))}
   <div style="margin-top:20px;font-size:16.5px;line-height:1.5;color:#22384C">${signWord}<br><b style="color:#0A1E33">valentino</b></div>
   <div style="margin-top:20px;padding-top:15px;border-top:1px solid #E4EDF2;font-size:13.5px;line-height:1.6;color:#5B7183">${ps}</div>
@@ -822,92 +784,87 @@ function founderTouchEmail(lead, baseUrl, weekLink, lang) {
 function emptyWeekEmailEn(user, baseUrl) {
   const name = (user.name || '').trim();
   const cta = `${baseUrl}/#/app/ideas`;
-  const subject = 'Your posts for the week, ready in 2 minutes ⚡';
+  const subject = 'Your posts for the week, ready in 2 minutes';
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    "This week your posts can be ready without you thinking about a thing: we build them for you, with copy, designs and a reel in your brand and your style. We're fans of what you do.",
+    `Let's build your week: ${cta}`,
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋 I'm Valentino, founder of Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
-      This week your posts can be ready without you thinking about a thing: tap the
-      button and we build them for you, with copy, designs and a reel in your brand and your style.
-      We're fans of what you do. Come on, let's crush it together 💪
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">⚡ Let's build your week</a>
-    </p>`, 'en');
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">This week your posts can be ready without you thinking about a thing: we build them for you, with copy, designs and a reel in your brand and your style. We're fans of what you do.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, "Let's build your week")}</p>`, 'en');
+  const text = letterText(paras, 'en');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function emptyWeekEmail(user, baseUrl) {
   if (user && user.lang === 'en') return emptyWeekEmailEn(user, baseUrl);
   const name = (user.name || '').trim();
   const cta = `${baseUrl}/#/app/ideas`;
-  const subject = 'Tus posteos de la semana, listos en 2 minutos ⚡';
+  const subject = 'Tus posteos de la semana, listos en 2 minutos';
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    'Esta semana tus posteos pueden estar listos sin que pienses en nada: los armamos por vos, con textos, diseños y un reel con tu marca y tu estilo. Somos fans de lo que hacés.',
+    `Armemos tu semana: ${cta}`,
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋 Soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#47617A">
-      Esta semana tus posteos pueden estar listos sin que pienses en nada: tocá el
-      botón y los armamos por vos, con textos, diseños y reel con tu marca y tu estilo.
-      Somos fans de lo que hacés. Dale, que la rompemos juntos 💪
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">⚡ Armemos tu semana</a>
-    </p>`);
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Esta semana tus posteos pueden estar listos sin que pienses en nada: los armamos por vos, con textos, diseños y un reel con tu marca y tu estilo. Somos fans de lo que hacés.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Armemos tu semana')}</p>`);
+  const text = letterText(paras, 'es');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
-// Aviso "ya salió": cada vez que un posteo se publica, el cliente recibe la prueba
-// de que Posta cumple "se publica solo". Corto, con link al posteo.
-// referralLink (opcional): si viene, se suma un bloque discreto de referido
-// (solo se pasa cuando el usuario tiene <2 referidos activos).
-// (v373 · paridad total) Variante EN del aviso "ya salió" (+ bloque de referido).
 function publishedEmailEn(user, post, baseUrl, permalink, isFirst, referralLink) {
   const name = (user.name || '').trim();
   const isVideo = post.media_type === 'video';
-  const subject = `✅ Your ${isVideo ? 'reel' : 'post'} is live on Instagram`;
+  const subject = `Your ${isVideo ? 'reel' : 'post'} is live on Instagram`;
+  const why = 'We are writing because your posts go out through Posty.';
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    `Your ${isVideo ? 'reel' : 'post'} is now published on Instagram.`,
+    isFirst ? "It's your first post with Posty. The first of many: I'll make sure every week comes out better." : '',
+    "You didn't have to do a thing: Posty took care of everything.",
+    permalink ? `View on Instagram: ${permalink}` : '',
+    referralLink ? `Know someone with a business? If they join with your link, you both get 50% off: ${referralLink}` : '',
+  ];
   const html = emailShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋</p>
-    <p style="font-size:17px;line-height:1.6;margin:0 0 8px;color:#0A1E33"><b>Your ${isVideo ? 'reel' : 'post'} is now published on Instagram. ✅</b></p>
-    ${isFirst ? `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#0A1E33">🎉 <b>It's your first post with me!</b> The first of many — I'll make sure every week comes out better.</p>` : ''}
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      You didn't have to do a thing — we take care of everything.<br>
-      <span style="font-size:13px">With love, ${founderSignLine('en')}</span>
-    </p>
-    ${permalink ? `<p style="text-align:center;margin:0 0 8px">
-      <a href="${permalink}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">View on Instagram</a>
-    </p>` : ''}
-    ${referralLink ? `<p style="font-size:13px;line-height:1.6;margin:14px 0 0;color:#7B93A9;text-align:center">
-      💛 Know someone with a business? If they join with your link, you both get 50% off 👇<br>
-      <a href="${referralLink}" style="color:#2793C8;text-decoration:underline">${referralLink}</a>
-    </p>` : ''}`, 'en');
-  return sendEmail({ to: user.email, subject, html });
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}"><b>Your ${isVideo ? 'reel' : 'post'} is now published on Instagram.</b></p>
+    ${isFirst ? `<p style="${LETTER_P}">It's your first post with Posty. The first of many: I'll make sure every week comes out better.</p>` : ''}
+    <p style="${LETTER_P}">You didn't have to do a thing: Posty took care of everything.</p>
+    ${permalink ? `<p style="${LETTER_P}">${letterLinkHtml(permalink, 'View on Instagram')}</p>` : ''}
+    ${referralLink ? `<p style="${LETTER_P}">Know someone with a business? If they join with your link, you both get 50% off: ${letterLinkHtml(referralLink, referralLink)}</p>` : ''}`, 'en', { foot: why, signOff: 'With love,' });
+  const text = letterText(paras, 'en', { foot: why, signOff: 'With love,' });
+  return sendEmail({ to: user.email, subject, html, text });
 }
 
 function publishedEmail(user, post, baseUrl, permalink, isFirst, referralLink) {
   if (user && user.lang === 'en') return publishedEmailEn(user, post, baseUrl, permalink, isFirst, referralLink);
   const name = (user.name || '').trim();
   const isVideo = post.media_type === 'video';
-  const subject = `✅ Tu ${isVideo ? 'reel' : 'posteo'} ya salió en Instagram`;
+  const subject = `Tu ${isVideo ? 'reel' : 'posteo'} ya salió en Instagram`;
+  const why = 'Te escribimos porque tus posteos salen desde Posty.';
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    `Tu ${isVideo ? 'reel' : 'posteo'} ya está publicado en Instagram.`,
+    isFirst ? 'Es tu primer posteo con Posty. El primero de muchos: me ocupo de que cada semana salga mejor.' : '',
+    'No tuviste que hacer nada: Posty se encargó de todo.',
+    permalink ? `Ver en Instagram: ${permalink}` : '',
+    referralLink ? `¿Conocés a alguien con un negocio? Si se suma con tu link, los dos tienen 50% off: ${referralLink}` : '',
+  ];
   const html = emailShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋</p>
-    <p style="font-size:17px;line-height:1.6;margin:0 0 8px;color:#0A1E33"><b>Tu ${isVideo ? 'reel' : 'posteo'} ya está publicado en Instagram. ✅</b></p>
-    ${isFirst ? `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;color:#0A1E33">🎉 <b>¡Es tu primer posteo conmigo!</b> El primero de muchísimos — yo me ocupo de que cada semana salga mejor.</p>` : ''}
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      No tuviste que hacer nada — nosotros nos ocupamos de todo.<br>
-      <span style="font-size:13px">Con cariño, ${founderSignLine('es')}</span>
-    </p>
-    ${permalink ? `<p style="text-align:center;margin:0 0 8px">
-      <a href="${permalink}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Ver en Instagram</a>
-    </p>` : ''}
-    ${referralLink ? `<p style="font-size:13px;line-height:1.6;margin:14px 0 0;color:#7B93A9;text-align:center">
-      💛 ¿Conocés a alguien con negocio? Si entra con tu link, los dos ganan 50% off 👇<br>
-      <a href="${referralLink}" style="color:#2793C8;text-decoration:underline">${referralLink}</a>
-    </p>` : ''}`);
-  return sendEmail({ to: user.email, subject, html });
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}"><b>Tu ${isVideo ? 'reel' : 'posteo'} ya está publicado en Instagram.</b></p>
+    ${isFirst ? `<p style="${LETTER_P}">Es tu primer posteo con Posty. El primero de muchos: me ocupo de que cada semana salga mejor.</p>` : ''}
+    <p style="${LETTER_P}">No tuviste que hacer nada: Posty se encargó de todo.</p>
+    ${permalink ? `<p style="${LETTER_P}">${letterLinkHtml(permalink, 'Ver en Instagram')}</p>` : ''}
+    ${referralLink ? `<p style="${LETTER_P}">¿Conocés a alguien con un negocio? Si se suma con tu link, los dos tienen 50% off: ${letterLinkHtml(referralLink, referralLink)}</p>` : ''}`, 'es', { foot: why, signOff: 'Con cariño,' });
+  const text = letterText(paras, 'es', { foot: why, signOff: 'Con cariño,' });
+  return sendEmail({ to: user.email, subject, html, text });
 }
 
-// Reporte semanal de resultados: "Tu semana en números" (domingo 19:30).
-// La prueba visible de que Posta funciona: alcance, likes y mejor posteo.
-// (v373 · paridad total) Variante EN del reporte semanal: números con
-// formato en-US y etiquetas en inglés; la rama ES conserva es-AR exacto.
 function weeklyReportEmailEn(user, baseUrl, rows) {
   const name = (user.name || '').trim();
   const tot = rows.reduce((a, r) => ({
@@ -917,33 +874,37 @@ function weeklyReportEmailEn(user, baseUrl, rows) {
   }), { reach: 0, likes: 0, comments: 0 });
   const best = rows.slice().sort((a, b) => (b.reach || 0) - (a.reach || 0))[0];
   const bestCap = best ? String(best.caption || '').split('\n')[0].slice(0, 60) : '';
-  const subject = `📊 Your week in numbers: ${tot.reach.toLocaleString('en-US')} people reached`;
-  const cards = rows.map(r => {
+  const subject = `Your week on Instagram: ${tot.reach.toLocaleString('en-US')} people reached`;
+  const why = 'This is the weekly summary of your Posty account.';
+  const rowLines = rows.map(r => {
     const cap = String(r.caption || '').split('\n')[0].slice(0, 70) || (r.media_type === 'story' ? 'Story' : 'Post');
-    const kind = r.media_type === 'video' ? '🎬' : r.media_type === 'story' ? '📱' : '🖼️';
-    return `<div style="background:#F4F8FB;border-radius:12px;padding:12px 14px;margin:0 0 8px">
-      <div style="font-size:14px;font-weight:700;color:#0A1E33;margin-bottom:4px">${kind} ${cap.replace(/</g, '&lt;')}</div>
-      <div style="font-size:13px;color:#47617A">👁️ ${(r.reach || 0).toLocaleString('en-US')} reach &nbsp;•&nbsp; ❤️ ${r.likes || 0} &nbsp;•&nbsp; 💬 ${r.comments || 0}</div>
-    </div>`;
-  }).join('');
+    return `${cap.replace(/</g, '&lt;')}: ${(r.reach || 0).toLocaleString('en-US')} reach, ${r.likes || 0} likes, ${r.comments || 0} comments`;
+  });
+  const rowLinesTxt = rows.map(r => {
+    const cap = String(r.caption || '').split('\n')[0].slice(0, 70) || (r.media_type === 'story' ? 'Story' : 'Post');
+    return `${cap}: ${(r.reach || 0).toLocaleString('en-US')} reach, ${r.likes || 0} likes, ${r.comments || 0} comments`;
+  });
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    "Here's how your week did on Instagram:",
+    `Reach: ${tot.reach.toLocaleString('en-US')} people`,
+    `Likes: ${tot.likes.toLocaleString('en-US')}`,
+    `Comments: ${tot.comments.toLocaleString('en-US')}`,
+    bestCap ? `Your best post: "${bestCap}"` : '',
+    ...rowLinesTxt,
+    'All of this, while you ran your business. Next week, even more.',
+    `See my week: ${baseUrl}/`,
+  ];
   const html = emailShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋</p>
-    <p style="font-size:17px;line-height:1.6;margin:0 0 12px;color:#0A1E33"><b>Here's how your week did on Instagram 📊</b></p>
-    <div style="display:flex;gap:8px;margin:0 0 16px">
-      <div style="flex:1;background:#0A1E33;color:#fff;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800">${tot.reach.toLocaleString('en-US')}</div><div style="font-size:12px;opacity:.8">reach</div></div>
-      <div style="flex:1;background:#0A1E33;color:#fff;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800">${tot.likes.toLocaleString('en-US')}</div><div style="font-size:12px;opacity:.8">likes</div></div>
-      <div style="flex:1;background:#0A1E33;color:#fff;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800">${tot.comments.toLocaleString('en-US')}</div><div style="font-size:12px;opacity:.8">comments</div></div>
-    </div>
-    ${bestCap ? `<p style="font-size:15px;margin:0 0 12px;color:#0A1E33">🏆 Your best post: <b>"${bestCap.replace(/</g, '&lt;')}"</b></p>` : ''}
-    ${cards}
-    <p style="font-size:15px;line-height:1.6;margin:16px 0 20px;color:#47617A">
-      All of this, while you ran your business. Next week, even more. 🚀<br>
-      <span style="font-size:13px">${founderSignLine('en')}</span>
-    </p>
-    <p style="text-align:center;margin:0">
-      <a href="${baseUrl}/" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">See my week →</a>
-    </p>`, 'en');
-  return sendEmail({ to: user.email, subject, html });
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Here's how your week did on Instagram:</p>
+    <p style="${LETTER_P}">Reach: <b>${tot.reach.toLocaleString('en-US')} people</b><br>Likes: <b>${tot.likes.toLocaleString('en-US')}</b><br>Comments: <b>${tot.comments.toLocaleString('en-US')}</b></p>
+    ${bestCap ? `<p style="${LETTER_P}">Your best post: <b>"${bestCap.replace(/</g, '&lt;')}"</b></p>` : ''}
+    ${rowLines.map(l => `<p style="${LETTER_P}">${l}</p>`).join('')}
+    <p style="${LETTER_P}">All of this, while you ran your business. Next week, even more.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(`${baseUrl}/`, 'See my week')}</p>`, 'en', { foot: why });
+  const text = letterText(paras, 'en', { foot: why });
+  return sendEmail({ to: user.email, subject, html, text });
 }
 
 function weeklyReportEmail(user, baseUrl, rows) {
@@ -956,96 +917,91 @@ function weeklyReportEmail(user, baseUrl, rows) {
   }), { reach: 0, likes: 0, comments: 0 });
   const best = rows.slice().sort((a, b) => (b.reach || 0) - (a.reach || 0))[0];
   const bestCap = best ? String(best.caption || '').split('\n')[0].slice(0, 60) : '';
-  const subject = `📊 Tu semana en números: ${tot.reach.toLocaleString('es-AR')} personas alcanzadas`;
-  const cards = rows.map(r => {
+  const subject = `Tu semana en Instagram: ${tot.reach.toLocaleString('es-AR')} personas alcanzadas`;
+  const why = 'Este es el resumen semanal de tu cuenta en Posty.';
+  const rowLines = rows.map(r => {
     const cap = String(r.caption || '').split('\n')[0].slice(0, 70) || (r.media_type === 'story' ? 'Historia' : 'Posteo');
-    const kind = r.media_type === 'video' ? '🎬' : r.media_type === 'story' ? '📱' : '🖼️';
-    return `<div style="background:#F4F8FB;border-radius:12px;padding:12px 14px;margin:0 0 8px">
-      <div style="font-size:14px;font-weight:700;color:#0A1E33;margin-bottom:4px">${kind} ${cap.replace(/</g, '&lt;')}</div>
-      <div style="font-size:13px;color:#47617A">👁️ ${(r.reach || 0).toLocaleString('es-AR')} alcance &nbsp;•&nbsp; ❤️ ${r.likes || 0} &nbsp;•&nbsp; 💬 ${r.comments || 0}</div>
-    </div>`;
-  }).join('');
+    return `${cap.replace(/</g, '&lt;')}: ${(r.reach || 0).toLocaleString('es-AR')} de alcance, ${r.likes || 0} me gusta, ${r.comments || 0} comentarios`;
+  });
+  const rowLinesTxt = rows.map(r => {
+    const cap = String(r.caption || '').split('\n')[0].slice(0, 70) || (r.media_type === 'story' ? 'Historia' : 'Posteo');
+    return `${cap}: ${(r.reach || 0).toLocaleString('es-AR')} de alcance, ${r.likes || 0} me gusta, ${r.comments || 0} comentarios`;
+  });
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    'Así rindió tu semana en Instagram:',
+    `Alcance: ${tot.reach.toLocaleString('es-AR')} personas`,
+    `Me gusta: ${tot.likes.toLocaleString('es-AR')}`,
+    `Comentarios: ${tot.comments.toLocaleString('es-AR')}`,
+    bestCap ? `Tu mejor posteo: "${bestCap}"` : '',
+    ...rowLinesTxt,
+    'Todo esto, mientras vos atendías tu negocio. La semana que viene, más.',
+    `Ver mi semana: ${baseUrl}/`,
+  ];
   const html = emailShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋</p>
-    <p style="font-size:17px;line-height:1.6;margin:0 0 12px;color:#0A1E33"><b>Así rindió tu semana en Instagram 📊</b></p>
-    <div style="display:flex;gap:8px;margin:0 0 16px">
-      <div style="flex:1;background:#0A1E33;color:#fff;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800">${tot.reach.toLocaleString('es-AR')}</div><div style="font-size:12px;opacity:.8">alcance</div></div>
-      <div style="flex:1;background:#0A1E33;color:#fff;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800">${tot.likes.toLocaleString('es-AR')}</div><div style="font-size:12px;opacity:.8">likes</div></div>
-      <div style="flex:1;background:#0A1E33;color:#fff;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800">${tot.comments.toLocaleString('es-AR')}</div><div style="font-size:12px;opacity:.8">comentarios</div></div>
-    </div>
-    ${bestCap ? `<p style="font-size:15px;margin:0 0 12px;color:#0A1E33">🏆 Tu mejor posteo: <b>"${bestCap.replace(/</g, '&lt;')}"</b></p>` : ''}
-    ${cards}
-    <p style="font-size:15px;line-height:1.6;margin:16px 0 20px;color:#47617A">
-      Todo esto, mientras vos atendías tu negocio. La semana que viene, más. 🚀<br>
-      <span style="font-size:13px">${founderSignLine('es')}</span>
-    </p>
-    <p style="text-align:center;margin:0">
-      <a href="${baseUrl}/" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Ver mi semana →</a>
-    </p>`);
-  return sendEmail({ to: user.email, subject, html });
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Así rindió tu semana en Instagram:</p>
+    <p style="${LETTER_P}">Alcance: <b>${tot.reach.toLocaleString('es-AR')} personas</b><br>Me gusta: <b>${tot.likes.toLocaleString('es-AR')}</b><br>Comentarios: <b>${tot.comments.toLocaleString('es-AR')}</b></p>
+    ${bestCap ? `<p style="${LETTER_P}">Tu mejor posteo: <b>"${bestCap.replace(/</g, '&lt;')}"</b></p>` : ''}
+    ${rowLines.map(l => `<p style="${LETTER_P}">${l}</p>`).join('')}
+    <p style="${LETTER_P}">Todo esto, mientras vos atendías tu negocio. La semana que viene, más.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(`${baseUrl}/`, 'Ver mi semana')}</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: user.email, subject, html, text });
 }
 
-// Aviso "mañana se termina tu prueba" (paywall, 2026-09-30).
-// Solo a usuarios en trial cuyo fin efectivo cae en 20-28h. Un solo email por
-// cuenta (users.trial_expiry_email_sent se setea ANTES de enviar).
-// (v373 · paridad total) Variante EN del aviso de fin de prueba.
 function trialExpiryEmailEn(user, baseUrl) {
   const cta = `${baseUrl}/#/app/ajustes`;
-  const subject = 'Your trial ends tomorrow 🥹';
+  const subject = 'Your trial ends tomorrow';
+  const paras = [
+    "Hi, I'm Valentino, founder of Posty.",
+    'Your free trial ends tomorrow, and we don\'t want your posts to stop. Pick your plan and your week keeps going out as always: every post goes out on its own, every day, and you just watch how it looks.',
+    `See plans: ${cta}`,
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Hi, I'm Valentino, founder of Posty. Your free trial ends tomorrow, and we don't want your posts to stop.
-      Pick your plan and on Monday your week is ready as always: you approve, we publish. 💛
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">See plans →</a>
-    </p>`, 'en');
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Your free trial ends tomorrow, and we don't want your posts to stop. Pick your plan and your week keeps going out as always: every post goes out on its own, every day, and you just watch how it looks.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'See plans')}</p>`, 'en');
+  const text = letterText(paras, 'en');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function trialExpiryEmail(user, baseUrl) {
   if (user && user.lang === 'en') return trialExpiryEmailEn(user, baseUrl);
   const cta = `${baseUrl}/#/app/ajustes`;
-  const subject = 'Mañana se termina tu prueba 🥹';
+  const subject = 'Mañana se termina tu prueba';
+  const paras = [
+    'Hola, soy Valentino, fundador de Posty.',
+    'Mañana se termina tu prueba gratis, y no queremos que tus posteos frenen. Elegí tu plan y tu semana sigue saliendo como siempre: cada posteo sale solo, todos los días, y vos solo mirás cómo queda.',
+    `Ver planes: ${cta}`,
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Hola, soy Valentino, el fundador de Posty. Mañana se termina tu prueba gratis, y no queremos que tus posteos frenen.
-      Elegí tu plan y el lunes tu semana está lista como siempre: vos aprobás, nosotros publicamos. 💛
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Ver planes →</a>
-    </p>`);
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Mañana se termina tu prueba gratis, y no queremos que tus posteos frenen. Elegí tu plan y tu semana sigue saliendo como siempre: cada posteo sale solo, todos los días, y vos solo mirás cómo queda.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Ver planes')}</p>`);
+  const text = letterText(paras, 'es');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
-// Email día 2 "publicá tu primero" (2026-09-30, mejora "garantizar el primer posteo").
-// Solo a usuarios con 0 posteos publicados (el scheduler lo garantiza).
-// CTA directo a publicar el primer borrador en la app (Schedule muestra el
-// botón "🚀 Publicar mi primero"; si no hay borradores, el botón lo genera).
-// El copy es honesto: cambia según haya borradores listos o no.
-// (v373 · paridad total) Variante EN del email día 2 "publicá tu primero"
-// (las dos ramas de copy honesto: con y sin borradores listos).
 function firstPublishNudgeEmailEn(user, baseUrl) {
   const name = String(user.name || '').trim();
   const n = Number(user.drafts) || 0;
   const cta = `${baseUrl}/#/app/schedule`;
-  const subject = 'Your first post is ready to go live 🚀';
+  const subject = 'Your first post is ready to go live';
   const body = n > 0
-    ? `We already built your posts with your brand and your style. The best part is
-      still missing: seeing the first one <b>live on your Instagram</b> 🚀<br>
-      Publish it in 1 tap, and we take care of the rest.`
-    : `Your trial is still running and your first post hasn't gone out yet. Let's
-      change that right now 🚀<br>
-      Tap the button: we build your first post on the spot and publish it together, in 1 tap.`;
+    ? 'We already built your posts with your brand and your style. The best part is still missing: seeing the first one live on your Instagram. Publish it in one tap, and we take care of the rest.'
+    : "Your trial is still running and your first post hasn't gone out yet. Let's change that right now: tap the link, we build your first post on the spot and publish it together.";
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    body,
+    `Publish my first one: ${cta}`,
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋 I'm Valentino, founder of Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      ${body}
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">🚀 Publish my first one</a>
-    </p>`, 'en');
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">${body}</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Publish my first one')}</p>`, 'en');
+  const text = letterText(paras, 'en');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function firstPublishNudgeEmail(user, baseUrl) {
@@ -1053,232 +1009,223 @@ function firstPublishNudgeEmail(user, baseUrl) {
   const name = String(user.name || '').trim();
   const n = Number(user.drafts) || 0;
   const cta = `${baseUrl}/#/app/schedule`;
-  const subject = 'Tu primer posteo está listo para salir 🚀';
+  const subject = 'Tu primer posteo está listo para salir';
   const body = n > 0
-    ? `Ya dejamos tus posteos armados con tu marca y tu estilo. Falta lo mejor:
-      ver el primero <b>vivo en tu Instagram</b> 🚀<br>
-      Publicalo con 1 tap, que nosotros nos ocupamos del resto.`
-    : `Tu prueba sigue corriendo y todavía no salió tu primer posteo. Vamos a
-      cambiar eso ya 🚀<br>
-      Tocá el botón: armamos tu primer posteo al toque y lo publicamos juntos, en 1 tap.`;
+    ? 'Ya dejamos tus posteos armados con tu marca y tu estilo. Falta lo mejor: ver el primero vivo en tu Instagram. Publicalo con un toque y nosotros nos ocupamos del resto.'
+    : 'Tu prueba sigue corriendo y todavía no salió tu primer posteo. Vamos a cambiar eso ahora: tocá el enlace, armamos tu primer posteo al toque y lo publicamos juntos.';
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    body,
+    `Publicar mi primero: ${cta}`,
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋 Soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      ${body}
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">🚀 Publicar mi primero</a>
-    </p>`);
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">${body}</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Publicar mi primero')}</p>`);
+  const text = letterText(paras, 'es');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
-// Magic link: entrar sin contraseña (vale 15 minutos, un solo uso).
-// (v369 · paridad de idioma) lang='en' → el email sale en inglés: la cuenta
-// creada desde el funnel EN guarda users.lang='en' y el acceso no puede
-// llegarle en español. Default histórico: 'es'.
-// VENTY-WEB (slice 1-web): email con el link de entrada a la app web de
-// Venty. El link lleva el código de un solo uso (?code=, vale 5 minutos).
-// Voz de Venty: minúsculas, sin ¿/¡.
 function ventyCodeEmail(email, link, lang) {
+  // Venty es otro producto y conserva su voz (minúsculas, directa); el
+  // estándar v1430 le aplica la cáscara: carta sin banner, sin firma del
+  // fundador, sin pie de Posty, asunto sin emoji y enlace en texto plano.
   if (lang === 'en') {
-    const subject = 'Sign in to Venty — no password needed ✨';
+    const subject = 'Sign in to Venty, no password needed';
     const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tap it and you're in — no password needed 👇 (valid for 5 minutes)<br>
-      <span style="font-size:13px">Sent to you by <b>Venty</b> ♟️</span>
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${link}" style="display:inline-block;background:#4CAF50;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Open my Venty ✨</a>
-    </p>`, 'en');
-    return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">tap it and you're in, no password needed (valid for 5 minutes)</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'open my venty')}</p>
+    <p style="${LETTER_P}">sent to you by <b>venty</b></p>`, 'en', { sign: false, foot: null });
+    const text = `tap it and you're in, no password needed (valid for 5 minutes)\n\nopen my venty: ${link}\n\nsent to you by venty`;
+    return sendEmail({ to: email, subject, html, text });
   }
-  const subject = 'Entrá a tu Venty ✨';
+  const subject = 'Entrá a tu Venty, sin contraseña';
   const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tocalo y entrás a tu Venty, sin contraseña 👇 (vale 5 minutos)<br>
-      <span style="font-size:13px">Te lo manda <b>Venty</b> ♟️</span>
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${link}" style="display:inline-block;background:#4CAF50;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Entrar a mi Venty ✨</a>
-    </p>`);
-  return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">tocalo y entrás a tu venty, sin contraseña (vale 5 minutos)</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'entrar a mi venty')}</p>
+    <p style="${LETTER_P}">te lo manda <b>venty</b></p>`, 'es', { sign: false, foot: null });
+  const text = `tocalo y entrás a tu venty, sin contraseña (vale 5 minutos)\n\nentrar a mi venty: ${link}\n\nte lo manda venty`;
+  return sendEmail({ to: email, subject, html, text });
 }
 
 function magicLinkEmail(email, link, lang) {
   if (lang === 'en') {
-    const subject = 'Sign in to Posty — no password needed ✨';
+    const subject = 'Your link to sign in to Posty';
+    const why = 'We are writing because you asked to sign in to your Posty account.';
+    const paras = [
+      "Hi, I'm Valentino, founder of Posty.",
+      "Tap the link and you're in, no password needed. It's valid for 15 minutes and it's single-use.",
+      `Sign in to Posty: ${link}`,
+    ];
     const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tap it and you're in — no password needed 👇 (valid for 15 minutes)<br>
-      <span style="font-size:13px">Sent to you by ${founderSignLine('en')}</span>
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Sign in to Posty ✨</a>
-    </p>`, 'en');
-    return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Tap the link and you're in, no password needed. It's valid for 15 minutes and it's single-use.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Sign in to Posty')}</p>`, 'en', { foot: why });
+    const text = letterText(paras, 'en', { foot: why });
+    return sendEmail({ to: email, subject, html, text });
   }
-  const subject = 'Entrá a Posty sin contraseña ✨';
+  const subject = 'Tu enlace para entrar a Posty';
+  const why = 'Te escribimos porque pediste entrar a tu cuenta de Posty.';
+  const paras = [
+    'Hola, soy Valentino, fundador de Posty.',
+    'Tocá el enlace y entrás directo, sin contraseña. Vale 15 minutos y es de un solo uso.',
+    `Entrar a Posty: ${link}`,
+  ];
   const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tocalo y entrás directo, sin contraseña 👇 (vale 15 minutos)<br>
-      <span style="font-size:13px">Te lo manda ${founderSignLine('es')}</span>
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Entrar a Posty ✨</a>
-    </p>`);
-  return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Tocá el enlace y entrás directo, sin contraseña. Vale 15 minutos y es de un solo uso.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Entrar a Posty')}</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: email, subject, html, text });
 }
 
-// (LOTE RETORNO DEL INVITADO) El link de regreso a la semana de la
-// prueba: un solo uso, 24 h. Viaja SOLO a canales que prueban que el
-// receptor es el dueño (este email es el público del negocio, cosechado
-// de su perfil/web). Espejo de magicLinkEmail con la vida del token de
-// retorno.
 function returnLinkEmail(email, link, lang) {
   if (lang === 'en') {
-    const subject = 'Your Posty week — one tap and you’re in ✨';
+    const subject = 'Your Posty week: one tap and you are in';
+    const why = 'We are writing because you asked to get back to your Posty week.';
+    const paras = [
+      "Hi, I'm Valentino, founder of Posty.",
+      "Tap the link and you're straight into your week, no password needed. It's valid for 24 hours.",
+      `Open my week: ${link}`,
+    ];
     const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tap it and you're in — no password needed 👇 (valid for 24 hours)<br>
-      <span style="font-size:13px">Sent to you by ${founderSignLine('en')}</span>
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Open my week ✨</a>
-    </p>`, 'en');
-    return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Tap the link and you're straight into your week, no password needed. It's valid for 24 hours.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Open my week')}</p>`, 'en', { foot: why });
+    const text = letterText(paras, 'en', { foot: why });
+    return sendEmail({ to: email, subject, html, text });
   }
-  const subject = 'Tu semana de Posty — un toque y entrás ✨';
+  const subject = 'Tu semana de Posty: un toque y entrás';
+  const why = 'Te escribimos porque pediste volver a tu semana de Posty.';
+  const paras = [
+    'Hola, soy Valentino, fundador de Posty.',
+    'Tocá el enlace y entrás directo a tu semana, sin contraseña. Vale 24 horas.',
+    `Abrir mi semana: ${link}`,
+  ];
   const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tocalo y entrás directo, sin contraseña 👇 (vale 24 horas)<br>
-      <span style="font-size:13px">Te lo manda ${founderSignLine('es')}</span>
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${link}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Abrir mi semana ✨</a>
-    </p>`);
-  return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Tocá el enlace y entrás directo a tu semana, sin contraseña. Vale 24 horas.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(link, 'Abrir mi semana')}</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: email, subject, html, text });
 }
 
-// (LOTE RETORNO DEL INVITADO) El aviso al email que el visitante ESCRIBIÓ
-// en la puerta: ese canal no prueba identidad, así que este email NO
-// lleva el link de acceso — avisa que el link salió por los canales
-// seguros (DM de Instagram + email público del negocio).
 function returnNoticeEmail(email, lang) {
   if (lang === 'en') {
-    const subject = 'Your Posty week link is on its way ✨';
+    const subject = 'Your Posty week link is on its way';
+    const why = 'We are writing because you asked to get back to your Posty week.';
+    const paras = [
+      "Hi, I'm Valentino, founder of Posty.",
+      "We just sent the link to your week to your Instagram DMs and to your business's public email. Tap it there and you're in, no password needed.",
+      "Not there in a few minutes? Ask for a new one from the \"Back to my week\" door.",
+    ];
     const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      We just sent the link to your week to your Instagram DMs and to your business's public email. Tap it there and you're in — no password needed.<br>
-      <span style="font-size:13px">Not there in a few minutes? Ask for a new one from the “Back to my week” door. Sent to you by ${founderSignLine('en')}</span>
-    </p>`, 'en');
-    return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">We just sent the link to your week to your Instagram DMs and to your business's public email. Tap it there and you're in, no password needed.</p>
+    <p style="${LETTER_P}">Not there in a few minutes? Ask for a new one from the "Back to my week" door.</p>`, 'en', { foot: why });
+    const text = letterText(paras, 'en', { foot: why });
+    return sendEmail({ to: email, subject, html, text });
   }
-  const subject = 'Tu link de Posty ya está en camino ✨';
+  const subject = 'Tu link de Posty ya está en camino';
+  const why = 'Te escribimos porque pediste volver a tu semana de Posty.';
+  const paras = [
+    'Hola, soy Valentino, fundador de Posty.',
+    'Acabamos de mandar el link de tu semana a tus DMs de Instagram y al email público de tu negocio. Tocalo ahí y entrás directo, sin contraseña.',
+    '¿En unos minutos no está? Pedí uno nuevo desde la puerta «Volver a mi semana».',
+  ];
   const html = emailShell(`
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Acabamos de mandar el link de tu semana a tus DMs de Instagram y al email público de tu negocio. Tocalo ahí y entrás directo, sin contraseña.<br>
-      <span style="font-size:13px">¿En unos minutos no está? Pedí uno nuevo desde la puerta «Volver a mi semana». Te lo manda ${founderSignLine('es')}</span>
-    </p>`);
-  return sendEmail({ to: email, subject, html });
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Acabamos de mandar el link de tu semana a tus DMs de Instagram y al email público de tu negocio. Tocalo ahí y entrás directo, sin contraseña.</p>
+    <p style="${LETTER_P}">¿En unos minutos no está? Pedí uno nuevo desde la puerta «Volver a mi semana».</p>`, 'es', { foot: why });
+  const text = letterText(paras, 'es', { foot: why });
+  return sendEmail({ to: email, subject, html, text });
 }
 
-// Ritual semanal de fotos (v183): el pedido de 3 a 5 fotos para los posteos
-// de la semana. Lo dispara albumRitualSweep (server.js) los lunes ~10:00 hora
-// local del cliente, junto con el push de la misión, con dedupe semanal.
-// missionText: la idea de la semana de la Misión Foto (convive como
-// sugerencia concreta de qué fotografiar). El botón aterriza DIRECTO en el
-// bloque de fotos de la semana (?fotos=semana lo enfoca en la app).
-// (v373 · paridad total) Variante EN del ritual semanal de fotos. El texto
-// de la idea (missionText) es contenido que genera el sistema de misiones
-// río arriba: viaja tal cual, como en la rama ES.
 function photoRitualEmailEn(user, baseUrl, missionText) {
   const name = (user.name || '').trim();
   const cta = `${baseUrl}/#/app/schedule?fotos=semana`;
-  const subject = 'This week, can you send us 3 to 5 photos of your business? 📸';
+  const subject = 'This week, can you send us 3 to 5 photos of your business?';
   const idea = String(missionText || '').replace(/</g, '&lt;').trim();
-  const ideaLine = idea ? `
-    <div style="background:#fff;border:1.5px dashed #FEC14D;border-radius:12px;padding:14px 16px;margin:0 0 20px">
-      <p style="font-size:14px;line-height:1.55;margin:0;color:#47617A">💡 <b style="color:#0A1E33">Idea of the week:</b> ${idea}</p>
-    </div>` : '';
+  const ideaTxt = String(missionText || '').trim();
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    "We're building this week's posts and we want them to feature your real business, not generic photos. Can you send us 3 to 5 photos? Whatever you have on your phone, just as they are: we polish them and turn them into posts. We're fans of what you do, and your own photos show it best.",
+    ideaTxt ? `Idea of the week: ${ideaTxt}` : '',
+    `Upload my photos: ${cta}`,
+    'Can you manage fewer, or none at all? No worries: we create the images ourselves, as always. But with yours, your posts sell twice as much.',
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋 I'm Valentino, founder of Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 16px;color:#47617A">
-      We're building this week's posts and we want them to feature <b>your real business</b>,
-      not generic photos. Can you send us <b>3 to 5 photos</b>? Whatever you have on your phone,
-      just as they are: we polish them and turn them into posts ✨
-      We're fans of what you do, and your own photos show it best.
-    </p>
-    ${ideaLine}
-    <p style="text-align:center;margin:0 0 16px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">📸 Upload my photos</a>
-    </p>
-    <p style="font-size:13.5px;line-height:1.6;margin:0;color:#47617A">
-      Can you manage fewer, or none at all? No worries: we create the images ourselves, as always.
-      But with yours, your posts sell twice as much 😉
-    </p>`, 'en');
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">We're building this week's posts and we want them to feature <b>your real business</b>, not generic photos. Can you send us <b>3 to 5 photos</b>? Whatever you have on your phone, just as they are: we polish them and turn them into posts. We're fans of what you do, and your own photos show it best.</p>
+    ${idea ? `<p style="${LETTER_P}"><b>Idea of the week:</b> ${idea}</p>` : ''}
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Upload my photos')}</p>
+    <p style="${LETTER_P}">Can you manage fewer, or none at all? No worries: we create the images ourselves, as always. But with yours, your posts sell twice as much.</p>`, 'en');
+  const text = letterText(paras, 'en');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
 function photoRitualEmail(user, baseUrl, missionText) {
   if (user && user.lang === 'en') return photoRitualEmailEn(user, baseUrl, missionText);
   const name = (user.name || '').trim();
   const cta = `${baseUrl}/#/app/schedule?fotos=semana`;
-  const subject = 'Esta semana, ¿nos pasás 3 a 5 fotos de tu negocio? 📸';
+  const subject = 'Esta semana, ¿nos pasás 3 a 5 fotos de tu negocio?';
   const idea = String(missionText || '').replace(/</g, '&lt;').trim();
-  const ideaLine = idea ? `
-    <div style="background:#fff;border:1.5px dashed #FEC14D;border-radius:12px;padding:14px 16px;margin:0 0 20px">
-      <p style="font-size:14px;line-height:1.55;margin:0;color:#47617A">💡 <b style="color:#0A1E33">Idea de la semana:</b> ${idea}</p>
-    </div>` : '';
+  const ideaTxt = String(missionText || '').trim();
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    'Estamos armando los posteos de esta semana y queremos que salgan con tu negocio real, no con fotos genéricas. ¿Nos pasás 3 a 5 fotos? Las que tengas en el celular, como salgan: las arreglamos y las convertimos en posteos. Somos fans de lo que hacés, y tus fotos propias son las que mejor lo muestran.',
+    ideaTxt ? `Idea de la semana: ${ideaTxt}` : '',
+    `Subir mis fotos: ${cta}`,
+    '¿Llegás a menos, o a ninguna? No pasa nada: creamos las imágenes nosotros, como siempre. Pero con las tuyas, tus posteos venden el doble.',
+  ];
   const html = emailFounderShell(`
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋 Soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 16px;color:#47617A">
-      Estamos armando los posteos de esta semana y queremos que salgan con <b>tu negocio real</b>,
-      no con fotos genéricas. ¿Nos pasás <b>3 a 5 fotos</b>? Las que tengas en el celular,
-      como salgan: las arreglamos y las convertimos en posteos ✨
-      Somos fans de lo que hacés, y tus fotos propias son las que mejor lo muestran.
-    </p>
-    ${ideaLine}
-    <p style="text-align:center;margin:0 0 16px">
-      <a href="${cta}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">📸 Subir mis fotos</a>
-    </p>
-    <p style="font-size:13.5px;line-height:1.6;margin:0;color:#47617A">
-      ¿Llegás a menos, o a ninguna? No pasa nada: creamos las imágenes nosotros, como siempre.
-      Pero con las tuyas, tus posteos venden el doble 😉
-    </p>`);
-  return sendEmail({ to: user.email, subject, html, from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Estamos armando los posteos de esta semana y queremos que salgan con <b>tu negocio real</b>, no con fotos genéricas. ¿Nos pasás <b>3 a 5 fotos</b>? Las que tengas en el celular, como salgan: las arreglamos y las convertimos en posteos. Somos fans de lo que hacés, y tus fotos propias son las que mejor lo muestran.</p>
+    ${idea ? `<p style="${LETTER_P}"><b>Idea de la semana:</b> ${idea}</p>` : ''}
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Subir mis fotos')}</p>
+    <p style="${LETTER_P}">¿Llegás a menos, o a ninguna? No pasa nada: creamos las imágenes nosotros, como siempre. Pero con las tuyas, tus posteos venden el doble.</p>`);
+  const text = letterText(paras, 'es');
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
-// Aviso de CIERRE de prueba (2026-10-25 · A5): cuando la prueba TERMINA
-// sin compra sale UN solo aviso, en el momento del cierre — personal, con
-// su negocio y su semana guardada (es verdad: su fundamento viaja a la
-// cuenta si se suma). Es el email de RESPALDO del barrido
-// sendTrialCloseNotices (scheduler.js): el canal principal es el push y
-// este email va SOLO si la persona no habilitó push — los dos jamás.
-// Sin descuento inventado, sin escasez falsa, sin secuencia posterior.
 function trialClosedEmailEn(user, baseUrl) {
   const name = (user.name || '').trim();
   const biz = String(user.biz || '').replace(/</g, '&lt;').slice(0, 80);
-  const subject = 'Your trial ended — your week is saved 💙';
+  const bizTxt = String(user.biz || '').slice(0, 80);
+  const subject = 'Your trial ended: your week is saved';
+  const cta = `${baseUrl}/#/app/ajustes?plan=1`;
+  const bodyTxt = `Your trial just ended${bizTxt ? `, and everything we built for ${bizTxt} stays right here` : ''}: your week is ready and saved, with your posts, your colors and everything we learned about your business. We're fans of what you do, and we would love to keep building it with you. If you join, it's all waiting for you exactly as you left it.`;
+  const paras = [
+    `Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.`,
+    bodyTxt,
+    `Pay for my plan: ${cta}`,
+  ];
   const inner = `
-    <p style="font-size:16px;margin:0 0 12px">Hi${name ? `, ${name}` : ''} 👋 I'm Valentino, founder of Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Your trial just ended${biz ? `, and everything we built for <strong style="color:#0A1E33">${biz}</strong> stays right here` : ''}: your week is ready and saved, with your posts, your colors and everything we learned about your business. We're fans of what you do, and we would love to keep building it with you. If you join, it's all waiting for you exactly as you left it.
-    </p>
-    <a href="${baseUrl}/#/app/ajustes?plan=1" style="display:inline-block;background:#2793C8;color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 22px;border-radius:12px">Pay for my plan</a>`;
-  return sendEmail({ to: user.email, subject, html: emailFounderShell(inner, 'en'), from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hi${name ? `, ${name}` : ''}, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">Your trial just ended${biz ? `, and everything we built for <strong>${biz}</strong> stays right here` : ''}: your week is ready and saved, with your posts, your colors and everything we learned about your business. We're fans of what you do, and we would love to keep building it with you. If you join, it's all waiting for you exactly as you left it.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Pay for my plan')}</p>`;
+  const text = letterText(paras, 'en');
+  return sendEmail({ to: user.email, subject, html: emailFounderShell(inner, 'en'), text, from: FOUNDER_FROM });
 }
 function trialClosedEmail(user, baseUrl) {
   if (user && user.lang === 'en') return trialClosedEmailEn(user, baseUrl);
   const name = (user.name || '').trim();
   const biz = String(user.biz || '').replace(/</g, '&lt;').slice(0, 80);
-  const subject = 'Tu prueba terminó — tu semana quedó guardada 💙';
+  const bizTxt = String(user.biz || '').slice(0, 80);
+  const subject = 'Tu prueba terminó: tu semana quedó guardada';
+  const cta = `${baseUrl}/#/app/ajustes?plan=1`;
+  const bodyTxt = `Tu prueba acaba de terminar${bizTxt ? `, y todo lo que armamos para ${bizTxt} queda acá` : ''}: tu semana quedó lista y guardada, con tus posteos, tus colores y todo lo que aprendimos de tu negocio. Somos fans de lo que hacés, y nos encantaría seguir armándola con vos. Si te sumás, te espera tal cual la dejaste.`;
+  const paras = [
+    `Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.`,
+    bodyTxt,
+    `Pagar mi plan: ${cta}`,
+  ];
   const inner = `
-    <p style="font-size:16px;margin:0 0 12px">Hola${name ? `, ${name}` : ''} 👋 Soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">
-      Tu prueba acaba de terminar${biz ? `, y todo lo que armamos para <strong style="color:#0A1E33">${biz}</strong> queda acá` : ''}: tu semana quedó lista y guardada, con tus posteos, tus colores y todo lo que aprendimos de tu negocio. Somos fans de lo que hacés, y nos encantaría seguir armándola con vos. Si te sumás, te espera tal cual la dejaste.
-    </p>
-    <a href="${baseUrl}/#/app/ajustes?plan=1" style="display:inline-block;background:#2793C8;color:#fff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 22px;border-radius:12px">Pagar mi plan</a>`;
-  return sendEmail({ to: user.email, subject, html: emailFounderShell(inner), from: FOUNDER_FROM });
+    <p style="${LETTER_P}">Hola${name ? `, ${name}` : ''}, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">Tu prueba acaba de terminar${biz ? `, y todo lo que armamos para <strong>${biz}</strong> queda acá` : ''}: tu semana quedó lista y guardada, con tus posteos, tus colores y todo lo que aprendimos de tu negocio. Somos fans de lo que hacés, y nos encantaría seguir armándola con vos. Si te sumás, te espera tal cual la dejaste.</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Pagar mi plan')}</p>`;
+  const text = letterText(paras, 'es');
+  return sendEmail({ to: user.email, subject, html: emailFounderShell(inner), text, from: FOUNDER_FROM });
 }
 
 module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, primerPosteoListoEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail };

@@ -69,7 +69,7 @@ const rows = [2, 3, 4, 5, 6, 7, 8, 9].map((d, i) => ({
   sent = null;
   const r2 = await sendWeekReady(makeDb([]), 81, 0);
   ok(r2 && r2.ok, 'fallback: sendWeekReady ok');
-  ok(sent && sent.subject === 'Tu semana está lista 🎉', 'fallback: subject viejo');
+  ok(sent && sent.subject === 'Tu semana está lista', 'fallback: subject carta (v1430: sin emoji)');
   ok(sent && sent.html.includes('0 posteos salen solos'), 'fallback: conteo viejo');
 
   console.log(`test-sendweekready-v4: ${pass} PASS, ${fail} FAIL`);

@@ -5161,14 +5161,17 @@ app.post('/api/auth/forgot', async (req, res) => {
       const fen = user.lang === 'en';
       const r = await sendEmail({
         to: user.email,
-        subject: fen ? 'Reset your password 🔑' : 'Recuperá tu contraseña 🔑',
-        html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-          ${emailFaceHeader(fen ? 'en' : 'es')}
-          <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-            <p style="font-size:16px;line-height:1.6">${fen ? "Hi! I'm Valentino, from Posty. You asked to reset your password. Tap the button and choose a new one:" : '¡Hola! Soy Valentino, de Posty. Me pediste cambiar tu contraseña. Tocá el botón y elegí una nueva:'}</p>
-            <p style="text-align:center;margin:26px 0"><a href="${link}" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-weight:800;font-size:16px;padding:14px 34px;border-radius:999px;text-decoration:none">${fen ? 'Reset my password' : 'Cambiar mi contraseña'}</a></p>
-            <p style="font-size:13px;line-height:1.6;color:#47617A">${fen ? "The link expires in 1 hour. If it wasn't you, just ignore this email 😊" : 'El link vence en 1 hora. Si no fuiste vos, ignorá este mail 😊'}</p>
-          </div></div>`,
+            subject: fen ? 'Reset your password' : 'Recuperá tu contraseña',
+        html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
+          <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${fen ? "Hi, I'm Valentino, founder of Posty." : 'Hola, soy Valentino, fundador de Posty.'}</p>
+          <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${fen ? 'You asked to reset your password. Open this link and choose a new one:' : 'Me pediste cambiar tu contraseña. Abrí este enlace y elegí una nueva:'}</p>
+          <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px"><a href="${link}" style="color:#2793C8;text-decoration:underline">${fen ? 'Reset my password' : 'Cambiar mi contraseña'}</a></p>
+          <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${fen ? "The link expires in 1 hour. If it wasn't you, just ignore this email." : 'El link vence en 1 hora. Si no fuiste vos, ignorá este mail.'}</p>
+          <p style="font-size:15.5px;line-height:1.6;margin:26px 0 0"><b>Valentino Caratini</b><br><span style="color:#666666">${fen ? 'Founder of Posty' : 'Fundador de Posty'}</span></p>
+        </div>`,
+        text: fen
+          ? `Hi, I'm Valentino, founder of Posty.\n\nYou asked to reset your password. Open this link and choose a new one:\n${link}\n\nThe link expires in 1 hour. If it wasn't you, just ignore this email.\n\nValentino Caratini\nFounder of Posty`
+          : `Hola, soy Valentino, fundador de Posty.\n\nMe pediste cambiar tu contraseña. Abrí este enlace y elegí una nueva:\n${link}\n\nEl link vence en 1 hora. Si no fuiste vos, ignorá este mail.\n\nValentino Caratini\nFundador de Posty`,
       });
       if (!r || !r.ok) {
         console.error('[posta] forgot: sendEmail no entregó:', r && (r.error || r.skipped ? 'omitido' : 'sin detalle'));
@@ -31433,16 +31436,19 @@ async function revalidateReferralDiscount(referrerId) {
         if (u.email) {
           await sendEmail({
             to: u.email,
-            subject: ren ? 'Your 2 referrals are in! 🎉' : '¡Tus 2 referidos ya están adentro! 🎉',
-            html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-              ${emailFaceHeader(ren ? 'en' : 'es')}
-              <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-                ${ren
-                  ? `<p style="font-size:16px;line-height:1.6">Your 2 referrals are in! 🎉 Starting this month you pay half: <b>${priceHalf}</b> instead of ${priceFull}.</p>
-                   <p style="font-size:13px;line-height:1.6;color:#47617A">As long as your 2 referrals stay subscribed, the discount stays 😊</p>`
-                  : `<p style="font-size:16px;line-height:1.6">¡Tus 2 referidos ya están adentro! 🎉 Desde este mes pagás la mitad: <b>${priceHalf}</b> en vez de ${priceFull}.</p>
-                   <p style="font-size:13px;line-height:1.6;color:#47617A">Mientras tus 2 referidos sigan suscriptos, el descuento sigue 😊</p>`}
-              </div></div>`,
+                    subject: ren ? 'Your 2 referrals are in' : 'Tus 2 referidos ya están adentro',
+            html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
+              <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${ren ? "Hi, I'm Valentino, founder of Posty." : 'Hola, soy Valentino, fundador de Posty.'}</p>
+              ${ren
+                ? `<p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Your 2 referrals are in. Starting this month you pay half: <b>${priceHalf}</b> instead of ${priceFull}.</p>
+                   <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">As long as your 2 referrals stay subscribed, the discount stays.</p>`
+                : `<p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Tus 2 referidos ya están adentro. Desde este mes pagás la mitad: <b>${priceHalf}</b> en vez de ${priceFull}.</p>
+                   <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Mientras tus 2 referidos sigan suscriptos, el descuento sigue.</p>`}
+              <p style="font-size:15.5px;line-height:1.6;margin:26px 0 0"><b>Valentino Caratini</b><br><span style="color:#666666">${ren ? 'Founder of Posty' : 'Fundador de Posty'}</span></p>
+            </div>`,
+            text: ren
+              ? `Hi, I'm Valentino, founder of Posty.\n\nYour 2 referrals are in. Starting this month you pay half: ${priceHalf} instead of ${priceFull}.\n\nAs long as your 2 referrals stay subscribed, the discount stays.\n\nValentino Caratini\nFounder of Posty`
+              : `Hola, soy Valentino, fundador de Posty.\n\nTus 2 referidos ya están adentro. Desde este mes pagás la mitad: ${priceHalf} en vez de ${priceFull}.\n\nMientras tus 2 referidos sigan suscriptos, el descuento sigue.\n\nValentino Caratini\nFundador de Posty`,
           });
         }
       } else {
@@ -50580,7 +50586,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1429';
+const BUILD_ID = '20261105-v1430';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -38,7 +38,7 @@ console.log('— estático: wiring del fix');
 const srv = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
 const eml = fs.readFileSync(path.join(__dirname, 'email.js'), 'utf8');
 const dbl = fs.readFileSync(path.join(__dirname, 'db.js'), 'utf8');
-ok('server: emailSent declarado UNA sola vez (hoisted fuera del try)', (srv.match(/let emailSent = false;/g) || []).length === 1);
+ok('server: emailSent hoisted en CADA handler que lo usa (magic-request y alta de prueba)', (srv.match(/let emailSent = false;/g) || []).length === 2);
 ok('server: registra el logger durable (setSendLogger)', srv.includes('setSendLogger'));
 ok('server: endpoint admin del registro', srv.includes("app.get('/api/admin/email-log'"));
 ok('email: exporta setSendLogger y captura el id del proveedor', eml.includes('setSendLogger') && eml.includes('providerId'));
@@ -168,13 +168,13 @@ async function magic(base, body) {
       stubMode = 'ok'; stubLast = null;
       const r = await magic(base, { email: 'p0-guard@example.com' });
       ok('C: con EMAIL_FROM inválido el envío SALE igual (200)', r.status === 200 && r.j.ok === true, `status=${r.status}`);
-      ok('C: el proveedor recibió el remitente canónico', !!stubLast && stubLast.from === 'Posty <hola@postycommunitymanager.com>', stubLast && stubLast.from);
+      ok('C: el proveedor recibió el remitente canónico', !!stubLast && stubLast.from === 'Valentino Caratini <hola@postycommunitymanager.com>', stubLast && stubLast.from);
       const logR = await fetch(emailLogUrl(base));
       const logJ = await logR.json();
       const cfg = (logJ.rows || []).find((x) => x.status === 'config_error');
       ok("C: fila durable 'config_error' por el EMAIL_FROM inválido", !!cfg && /EMAIL_FROM/.test(cfg.error || ''), cfg && JSON.stringify(cfg).slice(0, 200));
       const sent = (logJ.rows || []).find((x) => x.to_email === 'p0-guard@example.com');
-      ok("C: fila 'sent' con el remitente canónico", !!sent && sent.from_addr === 'Posty <hola@postycommunitymanager.com>', sent && sent.from_addr);
+      ok("C: fila 'sent' con el remitente canónico", !!sent && sent.from_addr === 'Valentino Caratini <hola@postycommunitymanager.com>', sent && sent.from_addr);
     } finally { child.kill('SIGKILL'); }
   }
 

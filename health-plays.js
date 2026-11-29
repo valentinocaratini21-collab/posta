@@ -421,7 +421,7 @@ async function playComercial(db, user, ctx) {
   if (!link) return { executed: false, reason: 'sin_link_de_pago' };
   // PROHIBIDO acá: cualquier descuento. El aviso es amable y temprano,
   // con el link — el precio de su plan no se toca jamás.
-  const subject = lang === 'en' ? 'A quick hand with your payment 💙' : 'Una mano con tu pago 💙';
+  const subject = lang === 'en' ? 'A quick hand with your payment' : 'Una mano con tu pago';
   const text = lang === 'en'
     ? `hi! 💙 I noticed a hiccup with your payment and I don\u2019t want your posts to stop. You can fix it in one tap here: ${link} — and if anything looks off, just reply to me.`
     : `hola! 💙 noté un problema con tu pago y no quiero que tus posteos se frenen. Lo resolvés en un toque acá: ${link} — y si ves algo raro, escribime.`;
@@ -433,7 +433,14 @@ async function playComercial(db, user, ctx) {
   } else {
     const emailMod = require('./email');
     if (emailMod.emailConfigured() && user.email) {
-      const r = await emailMod.sendEmail({ to: user.email, subject, html: `${emailMod.emailFaceHeader(lang)}<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33"><div style="background:#F2F9FD;padding:24px 28px;border-radius:0 0 14px 14px"><p style="font-size:15px;line-height:1.6;margin:0">${text.replace(link, `<a href="${link}">${link}</a>`)}</p></div></div>`, text });
+      // (v1430 · estándar carta) Por email el aviso sale como carta
+      // profesional del fundador; el `text` de arriba conserva la voz
+      // de chat porque también alimenta el canal chat y el sendNotice.
+      const emailText = lang === 'en'
+        ? `Hi, I'm Valentino, founder of Posty.\n\nI noticed a hiccup with your payment and I don't want your posts to stop. You can fix it in one tap here: ${link}\n\nIf anything looks off, just reply to this email and we'll look at it together.\n\nValentino Caratini\nFounder of Posty`
+        : `Hola, soy Valentino, fundador de Posty.\n\nNoté un problema con tu pago y no quiero que tus posteos se frenen. Lo resolvés en un toque acá: ${link}\n\nSi ves algo raro, respondé este email y lo vemos juntos.\n\nValentino Caratini\nFundador de Posty`;
+      const emailHtml = `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px"><p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${lang === 'en' ? "Hi, I'm Valentino, founder of Posty." : 'Hola, soy Valentino, fundador de Posty.'}</p><p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${lang === 'en' ? `I noticed a hiccup with your payment and I don't want your posts to stop. You can fix it in one tap here: <a href="${link}" style="color:#2793C8;text-decoration:underline">${link}</a>` : `Noté un problema con tu pago y no quiero que tus posteos se frenen. Lo resolvés en un toque acá: <a href="${link}" style="color:#2793C8;text-decoration:underline">${link}</a>`}</p><p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${lang === 'en' ? "If anything looks off, just reply to this email and we'll look at it together." : 'Si ves algo raro, respondé este email y lo vemos juntos.'}</p><p style="font-size:15.5px;line-height:1.6;margin:26px 0 0"><b>Valentino Caratini</b><br><span style="color:#666666">${lang === 'en' ? 'Founder of Posty' : 'Fundador de Posty'}</span></p></div>`;
+      const r = await emailMod.sendEmail({ to: user.email, subject, html: emailHtml, text: emailText });
       if (r && r.ok) channel = 'email';
       else if (r && r.skipped) channel = null; // sin RESEND_API_KEY: cae al chat, honestamente
       else return { executed: false, reason: 'email_fallo_transitorio' };

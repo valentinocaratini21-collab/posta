@@ -153,17 +153,19 @@ function getSubscriberByToken(db, token) {
 // Shell visual del newsletter: misma identidad que el resto de los
 // emails de Posty (cabecera celeste, tarjeta clara) con el pie propio
 // del sistema de ideas (por qué lo recibe + baja en un clic).
+// (LOTE EMAIL-PRINCIPAL-PROFESIONAL · v1430) El newsletter pasa al
+// estándar carta: sin cabecera de marca, ideas como secciones planas,
+// un enlace de texto y la baja en un clic intacta en el pie.
+const IP = 'font-size:15.5px;line-height:1.65;margin:0 0 14px;color:#222222';
 function ideasShell(inner, unsubUrl) {
   return `
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-  ${emailFounderHeader()}
-  <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
+<div style="font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
     ${inner}
-    <p style="font-size:12px;line-height:1.6;color:#47617A;margin:20px 0 0">
-      Te llega los lunes porque te suscribiste en postycommunitymanager.com. Te lo manda Valentino Caratini, Founder de Posty.<br>
-      ¿No lo querés más? <a href="${unsubUrl}" style="color:#2793C8;font-weight:700">Date de baja en un clic</a>, sin vueltas.
+    <p style="font-size:15.5px;line-height:1.6;margin:26px 0 0;color:#222222"><b>Valentino Caratini</b><br><span style="color:#666666">Fundador de Posty</span></p>
+    <p style="font-size:12.5px;line-height:1.6;color:#777777;margin:30px 0 0;border-top:1px solid #E3E3E3;padding-top:14px">
+      Te llega los lunes porque te suscribiste en postycommunitymanager.com.<br>
+      ¿No lo querés más? <a href="${unsubUrl}" style="color:#2793C8;text-decoration:underline">Date de baja en un clic</a>, sin vueltas.
     </p>
-  </div>
 </div>`;
 }
 
@@ -172,33 +174,39 @@ function weeklyIdeasEmail(sub, edition) {
   const base = baseUrl();
   const unsub = `${base}/api/ideas/unsubscribe?token=${encodeURIComponent(sub.token)}`;
   const ideasHtml = edition.ideas.map((it, i) => `
-    <div style="background:#fff;border:1.5px solid #D7E6F2;border-radius:12px;padding:16px 18px;margin:0 0 14px">
-      <p style="font-size:13px;font-weight:800;letter-spacing:.4px;color:#2793C8;margin:0 0 4px">IDEA ${i + 1}</p>
-      <p style="font-size:17px;font-weight:800;margin:0 0 8px;color:#0A1E33">${esc(it.titular)}</p>
-      <p style="font-size:14.5px;line-height:1.6;margin:0 0 12px;color:#47617A">${esc(it.idea)}</p>
-      <div style="background:#F4F8FB;border-radius:10px;padding:12px 14px;margin:0 0 10px">
-        <p style="font-size:12px;font-weight:800;color:#2793C8;margin:0 0 4px">EL POSTEO, LISTO PARA COPIAR</p>
-        <p style="font-size:14px;margin:0 0 6px;color:#0A1E33">Titular de imagen: <b>${esc(it.imagen)}</b></p>
-        <p style="font-size:14px;line-height:1.6;margin:0;color:#0A1E33">${esc(it.caption)}</p>
-      </div>
-      <p style="font-size:13.5px;margin:0 0 4px;color:#47617A">🗓️ <b>Cuándo lo publicás:</b> ${esc(it.cuando)}</p>
-      <p style="font-size:13.5px;line-height:1.55;margin:0;color:#47617A">💡 <b>Por qué funciona:</b> ${esc(it.porque)}</p>
-    </div>`).join('');
+    <p style="font-size:13px;font-weight:800;letter-spacing:.4px;color:#2793C8;margin:22px 0 4px">IDEA ${i + 1}</p>
+    <p style="font-size:16.5px;font-weight:800;margin:0 0 8px;color:#222222">${esc(it.titular)}</p>
+    <p style="${IP}">${esc(it.idea)}</p>
+    <p style="${IP}"><b>El posteo, listo para copiar</b><br>Titular de imagen: <b>${esc(it.imagen)}</b><br>${esc(it.caption)}</p>
+    <p style="${IP}"><b>Cuándo lo publicás:</b> ${esc(it.cuando)}</p>
+    <p style="${IP}"><b>Por qué funciona:</b> ${esc(it.porque)}</p>`).join('');
+  const ideasTxt = edition.ideas.map((it, i) => [
+    `IDEA ${i + 1}`,
+    it.titular,
+    it.idea,
+    `El posteo, listo para copiar\nTitular de imagen: ${it.imagen}\n${it.caption}`,
+    `Cuándo lo publicás: ${it.cuando}`,
+    `Por qué funciona: ${it.porque}`,
+  ].join('\n')).join('\n\n');
+  const closing = 'Estas 3 ideas son gratis y son tuyas. Somos fans de lo que hacés y, si querés, las hacemos por vos: armamos tu semana completa con tus productos, tus fotos y tus colores, la publicamos y atendemos tus mensajes.';
   const html = `
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(edition.preheader)}</div>
 ${ideasShell(`
-    <p style="font-size:16px;margin:0 0 6px">Hola, soy Valentino, el fundador de Posty.</p>
-    <p style="font-size:15px;line-height:1.6;margin:0 0 20px;color:#47617A">${esc(edition.intro)}</p>
+    <p style="${IP}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${IP}">${esc(edition.intro)}</p>
     ${ideasHtml}
-    <p style="font-size:15px;line-height:1.6;margin:6px 0 20px;color:#47617A">
-      Estas 3 ideas son gratis y son tuyas. Somos fans de lo que hacés y, si querés, las hacemos
-      por vos: armamos tu semana completa con tus productos, tus fotos y tus colores, la
-      publicamos y atendemos tus mensajes.
-    </p>
-    <p style="text-align:center;margin:0 0 8px">
-      <a href="${base}/prueba" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;font-size:16px;padding:14px 32px;border-radius:999px;text-decoration:none">Probá Posty gratis 3 días →</a>
-    </p>`, unsub)}`;
-  return sendEmail({ to: sub.email, subject: edition.subject, html, from: ideasFrom(), replyTo: IDEAS_REPLY_TO });
+    <p style="${IP}">${closing}</p>
+    <p style="${IP}"><a href="${base}/prueba" style="color:#2793C8;text-decoration:underline">Probá Posty gratis 3 días</a></p>`, unsub)}`;
+  const text = [
+    'Hola, soy Valentino, fundador de Posty.',
+    edition.intro,
+    ideasTxt,
+    closing,
+    `Probá Posty gratis 3 días: ${base}/prueba`,
+    'Valentino Caratini\nFundador de Posty',
+    `Te llega los lunes porque te suscribiste en postycommunitymanager.com.\n¿No lo querés más? Date de baja en un clic: ${unsub}`,
+  ].join('\n\n');
+  return sendEmail({ to: sub.email, subject: edition.subject, html, text, from: ideasFrom(), replyTo: IDEAS_REPLY_TO });
 }
 
 /* ------------------------- suscripción ------------------------- */

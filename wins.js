@@ -77,7 +77,7 @@ function referralWinLine(db, userId, referralCode, baseUrl, lang) {
 async function celebrateWins(db) {
   const { getCreds, fetchMediaInsights } = require('./insights');
   const { sendPush } = require('./push');
-  const { sendEmail, emailFaceHeader } = require('./email');
+  const { sendEmail } = require('./email');
   const { absoluteMediaUrl } = require('./approval');
   const base = appBaseUrl();
   const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC; el tope es diario, no horario)
@@ -145,7 +145,7 @@ async function celebrateWins(db) {
         const likes = fmtInt(m.likes), comments = fmtInt(m.comments);
         body = `${likes} me gusta y ${comments} comentarios` + (dec.ratio >= WIN_FACTOR ? ` — ${vecesTxt(dec.ratio)}.` : '.');
       }
-      const title = pLang === 'en' ? '🔥 Your post is crushing it' : '🔥 Tu posteo la está rompiendo';
+      const title = pLang === 'en' ? 'Your post is crushing it' : 'Tu posteo la está rompiendo';
       // El festejo vive en el chat: Posty se lo dice ahí con su voz.
       // Pico de dopamina: una línea discreta de referido si le falta (<2 activos).
       const refLine = referralWinLine(db, p.user_id, p.referral_code, base, pLang);
@@ -175,14 +175,14 @@ async function celebrateWins(db) {
           const r = await sendEmail({
             to: p.uemail,
             subject: title,
-            html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;color:#0A1E33">
-              ${emailFaceHeader(pLang)}
-              <div style="background:#F2F9FD;padding:28px;border-radius:0 0 14px 14px">
-                ${image ? `<img src="${image}" style="width:100%;border-radius:10px;margin-bottom:16px" alt="">` : ''}
-                <p style="font-size:17px;font-weight:700;margin:0 0 8px">${title} 🎉</p>
-                <p style="font-size:15px;line-height:1.6;margin:0 0 16px">${body}</p>
-                <a href="${deepUrl}" style="display:inline-block;background:#FEC14D;color:#0A1E33;font-weight:800;padding:12px 22px;border-radius:10px;text-decoration:none">${pLang === 'en' ? 'See my post →' : 'Ver mi posteo →'}</a>
-              </div></div>`,
+            html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
+              <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${pLang === 'en' ? "Hi, I'm Valentino, founder of Posty." : 'Hola, soy Valentino, fundador de Posty.'}</p>
+              <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px"><b>${title}</b></p>
+              <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${body}</p>
+              <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px"><a href="${deepUrl}" style="color:#2793C8;text-decoration:underline">${pLang === 'en' ? 'See my post' : 'Ver mi posteo'}</a></p>
+              <p style="font-size:15.5px;line-height:1.6;margin:26px 0 0"><b>Valentino Caratini</b><br><span style="color:#666666">${pLang === 'en' ? 'Founder of Posty' : 'Fundador de Posty'}</span></p>
+            </div>`,
+            text: `${pLang === 'en' ? "Hi, I'm Valentino, founder of Posty." : 'Hola, soy Valentino, fundador de Posty.'}\n\n${title}\n\n${body}\n\n${pLang === 'en' ? 'See my post' : 'Ver mi posteo'}: ${deepUrl}\n\nValentino Caratini\n${pLang === 'en' ? 'Founder of Posty' : 'Fundador de Posty'}`,
           });
           emailOk = !!(r && r.ok);
         } catch (e) { console.error('[wins] email post', p.id, e.message); }
