@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1402';
+const PZ_BUILD = '20261105-v1403';
 
 // (LOTE AUTO-UPDATE · 26/11) La app se actualiza sola. La navegación
 // es por hash: una sesión abierta NUNCA recarga la página, así que
@@ -31294,7 +31294,17 @@ function pzHoyTiraDetalleHTML(d, o) {
     const cap1 = capFull.length > 90 ? ((capFull.slice(0, 90).replace(/\s+\S*$/, '') || capFull.slice(0, 89)) + '…') : capFull;
     const cuando = pzHoyCuandoCorto(p, tz, en);
     const st = String(p.status || '');
-    const pill = (st === 'published' && pzIsPubReal(p)) ? (en ? 'Published' : 'Publicado')
+    // (LOTE TARJETA-FINITA · 29/11 · orden del dueño con captura: «saquemos
+    // el "publicado" y el "salió 19:01", dejemos el "impulsar" y hagamos
+    // todo eso más finito») El PUBLICADO REAL de esta tarjeta pasa a UNA
+    // fila finita (miniatura + título + Impulsar compacto, clase
+    // .pub-finita en styles.css): salen su píldora «Publicado» y su línea
+    // «Salió hoy HH:MM» — el botón mismo es la señal de estado, porque
+    // solo se impulsa lo que ya salió. Los demás estados (programado,
+    // borrador, publicado no real, archivado en IG) conservan píldora,
+    // fecha y forma de siempre: su etiqueta SÍ lleva información.
+    const esPubReal = (st === 'published' && pzIsPubReal(p));
+    const pill = esPubReal ? ''
       : (st === 'scheduled' && (String(p.approval || 'pending') === 'pending' || String(p.approval || 'pending') === 'auto')) ? pzHoyPillSalida(p, tz, en)
       : (st === 'draft') ? (en ? 'Draft · to review' : 'Borrador · para revisar')
       : cuando;
@@ -31321,13 +31331,13 @@ function pzHoyTiraDetalleHTML(d, o) {
     // mismo copy del archivo (links-guardados).
     const archivadoIg = String(p.ig_state || '') === 'archived_ext';
     const imp = (st === 'published' && !esRecomendado && !archivadoIg)
-      ? `<button type="button" class="btn btn-primary btn-sm" data-pz-boost-post="${esc(String(p.id))}">${en ? 'Boost' : 'Impulsar'}</button>`
+      ? `<button type="button" class="btn btn-primary btn-sm pz-hoy-imp-mini" data-pz-boost-post="${esc(String(p.id))}">${en ? 'Boost' : 'Impulsar'}</button>`
       : (st === 'published' && archivadoIg)
         ? `<span class="pz-hoy-arch">${en ? 'Not available on Instagram while archived' : 'No disponible en Instagram mientras esté archivado'}</span>` : '';
     // (TARJETA-FECHA-REAL) La tarjeta abre su detalle al tocarla, igual
     // que el héroe y la compacta (data-pz-hoy-detalle → #/app/post/<id>,
     // cableado en pzHoyTiraBindDetalle). Sin id no se inventa apertura.
-    return `<div class="pz-hoy-tira-detalle"${p.id ? ` data-pz-hoy-detalle="${esc(String(p.id))}" data-post-id="${esc(String(p.id))}"` : ''}>${img}<div class="t"><b>${esc(cap1 || nombre)}</b><small>${esc(cuando || '')}</small></div><div class="side">${pill ? `<span class="pz-hoy-hoy-pill">${esc(pill)}</span>` : ''}${cuenta ? `<span class="pz-hoy-cuenta">${esc(cuenta)}</span>` : ''}${imp}</div></div>`;
+    return `<div class="pz-hoy-tira-detalle${esPubReal ? ' pub-finita' : ''}"${p.id ? ` data-pz-hoy-detalle="${esc(String(p.id))}" data-post-id="${esc(String(p.id))}"` : ''}>${img}<div class="t"><b>${esc(cap1 || nombre)}</b>${esPubReal ? '' : `<small>${esc(cuando || '')}</small>`}</div><div class="side">${pill ? `<span class="pz-hoy-hoy-pill">${esc(pill)}</span>` : ''}${cuenta ? `<span class="pz-hoy-cuenta">${esc(cuenta)}</span>` : ''}${imp}</div></div>`;
   } catch (e) { return ''; }
 }
 
