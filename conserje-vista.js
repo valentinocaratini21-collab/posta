@@ -2674,7 +2674,19 @@ function pase(db, opts, nowMs) {
   const o = opts || {};
   const now = Number(nowMs) || Date.now();
   const users = usuariosAtendidos(db, now);
-  const filas = users.map((u) => filaRoster(db, u, o, now));
+  // (LOTE CONSERJE-SOLO-ARRANCADAS · v1425) La regla literal del
+  // dueño (29/11 04:10): al conserje aparece automáticamente la
+  // prueba ARRANCADA o el pago. La prueba pendiente (el reloj sin
+  // arrancar, trial_started_at = 0) deja de listarse en el PASE
+  // hasta que su reloj arranca — y aparece sola en ese instante,
+  // porque el roster se computa en vivo en cada apertura. El filtro
+  // va en ESTA capa (el pase), no en la fuente compartida
+  // usuariosAtendidos: la consola clásica (vista) conserva su fila
+  // «Semana armada · esperando la conexión» y su conteo de cuentas
+  // esperando como herramienta operativa, y el detalle por cuenta
+  // (paseCliente) sigue alcanzable desde la clásica.
+  const filas = users.map((u) => filaRoster(db, u, o, now))
+    .filter((f) => f.clase !== 'prueba_pendiente');
   for (const f of filas) f.urgencia = safe(() => urgenciaDe(db, f.user_id, f.clase, o, now), 0);
   const man = produccionManana(db, filas, o, now);
   const manPor = {};
