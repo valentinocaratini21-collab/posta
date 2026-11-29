@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1426';
+const PZ_BUILD = '20261105-v1427';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -34220,7 +34220,7 @@ async function inicioView() {
     return `<div id="pzHoyAprobar"${PZ_HOY_VIEW === 'aprobar' ? '' : ' hidden'}>`
       + pzHoySpeechHTML({ hoyPost: hoyPostR1, pendientes: needOKR1, haySemana: haySemanaR1, en: enHome, tz, manual: modoR1.manual, needOK: needOKR1, schedSolo: schedSoloR1, insight: insightHoy })
       + '' /* (LOTE DETALLE-E-INICIO-SIMPLES · dueño 25/11) Sin segundo encabezado: «Para aprobar · N» duplicaba el del posteo de hoy (que queda, con su pastilla de hora); el conteo de pendientes vive en el saludo, como el resto de los conteos. */
-      + '' /* (LOTE INICIO-FEED-PRIMERO · dueño 29/11, sobre v1414 vivo: «me sigue apareciendo el posteo arriba, y el feed abajo») El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio: el Inicio ES el perfil con su grilla (su diseño opción 5 + su regla EL FEED MANDA — como el perfil de Instagram, sin ningún posteo clavado arriba). El posteo de hoy queda en la grilla como su casilla (borde dorado y pill/chip de siempre) y en su pantalla propia (#/app/post/<id>, v1414), que conserva todo lo que el héroe hacía: marco IG, editor en el lugar, tira de chat y fila Editar/Frenar/Eliminar/Rehacer. pzHoyHoyHTML y pzHoyCardHTML quedan definidos (el detalle usa pzHoyCardHTML en modo hero); solo se retira la instancia del héroe en el Inicio. */
+      + '' /* (LOTE INICIO-FEED-PRIMERO · dueño 29/11, sobre v1414 vivo: «me sigue apareciendo el posteo arriba, y el feed abajo») El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio: el Inicio ES el perfil con su grilla (su diseño opción 5 + su regla EL FEED MANDA — como el perfil de Instagram, sin ningún posteo clavado arriba). El posteo de hoy queda en la grilla como su casilla (borde dorado y pill/chip de siempre) y en su pantalla propia (#/app/post/<id>, v1414), que conserva todo lo que el héroe hacía: marco IG, editor en el lugar, tira de chat y fila Editar/Frenar/Eliminar/Rehacer. pzHoyHoyHTML y pzHoyCardHTML quedan definidos (el detalle usa pzHoyCardHTML en modo hero); solo se retira la instancia del héroe en el Inicio. (NOTA INICIO-COMPLETO-OTRA-VEZ · dueño 29/11 16:45: el héroe NO vuelve a esta columna — vuelve como bloque DEBAJO del feed, compuesto en inicioView como hoyBloqueHTML tras las columnas; esta columna de Hoy sigue sin héroe.) */
       + pzWowConnectHTML({ post: wowPostR1, posts: allPosts, tz, en: enHome, justConnected: wowJustConnectedR1 })
       + pzTrialAvisoHTML({ hoyPost: hoyPostR1, posts: allPosts, hoyKey: hoyKeyR1, tz, en: enHome })
       + pzPostWowEmailHTML({ hoyPost: hoyPostR1, en: enHome })
@@ -34283,6 +34283,25 @@ async function inicioView() {
   const nivelStripHTML = (!HF_VISITOR && nivelPosty) ? pzNivelStripHTML(nivelPosty, enHome) : '';
   // (LOTE PROXIMO-RITUAL · 5/11) Sin banner del ritual: la carta velada
   // del próximo es la entrada (ver el fetch retirado arriba).
+  // (LOTE INICIO-COMPLETO-OTRA-VEZ · dueño 29/11 16:45 · chat Posty CM,
+  // textual: «ahora me aparece el feed arriba, pero no me aparece el
+  // post del dia abajo + el chat como estaba antes») El feed arriba
+  // QUEDA (INICIO-FEED-PRIMERO no se toca: tira, perfil y grilla en su
+  // orden); lo que vuelve, DEBAJO del feed, es (a) el bloque del posteo
+  // del día — pzHoyHoyHTML, el héroe de siempre con su marco IG y su
+  // puerta de cambio escrito pzVozStripHTML, compuesto con los mismos
+  // datos con los que vivía en la columna de Hoy — y (b) la tarjeta
+  // general de chat SIEMPRE: muere la supresión CHAT-NO-REPETIDO
+  // (v1353), que sin héroe en el Inicio dejaba la pantalla sin ninguna
+  // puerta de chat. Las dos puertas conviven como pide el dueño: la
+  // tira del bloque es para el posteo del día; la tarjeta general,
+  // debajo del bloque, es para todo lo demás. Sin posteo del día, el
+  // bloque no se rinde (sin hueco) y la tarjeta queda igual.
+  // Composición final del Inicio: feed → posteo del día → chat.
+  const hoyBloqueHTML = (!HF_VISITOR && hoyPostR1)
+    ? pzHoyHoyHTML(hoyPostR1, { en: enHome, tz, prop: HF_PROPS[hoyPostR1.id] || proposedLabelFor(hoyPostR1, pl.proposals, tz) })
+    : '';
+  const chatGeneralHTML = HF_VISITOR ? '' : iwpChatCardHTML(enHome);
   return `<div id="inicioView" class="hf-wrap${HF_VISITOR ? ' hf-visitor' : ''}">
   ${HF_VISITOR ? '' : hfProfileActionsHTML(enHome, '')}
   ${pzPagarAhoraHTML(enHome)}
@@ -34293,7 +34312,7 @@ async function inicioView() {
   <div class="iwp-cols">
     <div class="iwp-rail">
   ${hoyAprobarHTML}
-  ${HF_VISITOR || hoyPostR1 ? '' : iwpChatCardHTML(enHome)}<!-- (LOTE CHAT-NO-REPETIDO · dueño 26/11) Con el posteo del día en pantalla, la tarjeta general de chat del rail NO se monta: la tarjeta del posteo ya trae su propia puerta de cambio escrito (pzVozStripHTML, con la misma respuesta estimada de 30 minutos) y las dos tarjetas seguidas repetían la misma promesa — el cliente no sabía dónde escribir. La tarjeta general queda para cuando NO hay posteo del día: ahí sí es la única puerta. -->
+  <!-- (LOTE INICIO-COMPLETO-OTRA-VEZ · dueño 29/11) La tarjeta general de chat SALIÓ del rail: vive debajo del bloque del posteo del día (hoyBloqueHTML/chatGeneralHTML, tras las columnas) y se monta SIEMPRE — la supresión CHAT-NO-REPETIDO (v1353) murió con esta orden del dueño. -->
     </div>
     <div class="iwp-main">
   <!-- (LOTE PERFIL-JUNTO-AL-FEED · 8/11 · decisión Valentino: el perfil baja a encabezar la grilla del feed — nombre, números y «¿Cómo publica Posty?» son el encabezado del feed, no de Hoy; arriba Inicio arranca con el saludo de Posty. Solo se mueve la llamada a homeHeadHTML.) -->
@@ -34303,6 +34322,9 @@ async function inicioView() {
   ${gridHTML}
     </div>
   </div>
+  <!-- (LOTE INICIO-COMPLETO-OTRA-VEZ · dueño 29/11) Debajo del feed, en este orden: el bloque del posteo del día y la tarjeta general de chat (siempre). En móvil van después de .iwp-main; en web cierran la composición de columnas a todo el ancho. -->
+  ${hoyBloqueHTML}
+  ${chatGeneralHTML}
   ${visitorPillHTML}
   <!-- (LOTE SACAR-CHATBAR-INICIO · decisión Valentino 5/11) La caja de chat sale de Inicio: sin campo, sin mic, sin +. La entrada de subida es el tab Agregar del dock (hoja «Subir foto / Subir video» → chat con la foto). La hoja del chat (mzSheet) queda: es la superficie del cambio del posteo (hfOpenChatForPost). -->
   <div class="mz-sheet" id="mzSheet" hidden>

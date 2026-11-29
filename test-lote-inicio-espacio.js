@@ -202,12 +202,15 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
     t(ini.padTop === '0px', 'A1 [FIX] .bb-app en Inicio ya no compensa la cabecera fija (padding-top 0)', ini.padTop);
     t(ini.headPos === 'relative' && ini.headTop === 0, 'A2 [FIX] el encabezado arranca en el borde superior (top 0, en línea)', JSON.stringify(ini));
     t(ini.tiraTop !== null && ini.tiraTop <= 70, 'A3 [FIX] la tira de la semana sube al alto del encabezado (~64)', 'tiraTop=' + ini.tiraTop);
-    // (RE-PIN INICIO-FEED-PRIMERO v1423) A4 medía el alto del héroe
-    // «EL POSTEO DE HOY»: el héroe salió del Inicio (el Inicio es el
-    // perfil con su grilla). La nueva verdad: no hay héroe en el
-    // Inicio y la primera tarjeta — el detalle del día de la tira —
-    // arranca pegada a la tira, sin banda muerta nueva.
-    t(ini.heroTop === null, 'A4a [INICIO-FEED-PRIMERO] el héroe ya NO está en el Inicio', 'heroTop=' + ini.heroTop);
+    // (RE-PIN INICIO-FEED-PRIMERO v1423 → ACTUALIZACIÓN DE VERDAD
+    // INICIO-COMPLETO-OTRA-VEZ v1427) A4 medía el alto del héroe
+    // «EL POSTEO DE HOY». v1423 lo había sacado del Inicio; la orden
+    // del dueño del 29/11 16:45 lo trae de vuelta como bloque DEBAJO
+    // del feed. La verdad vigente: el héroe ESTÁ en el Inicio, pero
+    // abajo (su top queda por debajo de la primera tarjeta, la del
+    // día en la tira, que sigue arrancando pegada a la tira, sin
+    // banda muerta nueva).
+    t(ini.heroTop !== null && ini.detalleTop !== null && ini.heroTop > ini.detalleTop, 'A4a [INICIO-COMPLETO-OTRA-VEZ] el héroe volvió al Inicio, DEBAJO del feed (nunca arriba)', 'heroTop=' + ini.heroTop + ' detalleTop=' + ini.detalleTop);
     t(ini.detalleTop !== null && ini.detalleTop <= 210, 'A4b [FIX] la primera tarjeta del Inicio (el día, en la tira) arranca arriba, sin banda muerta', 'detalleTop=' + ini.detalleTop);
 
     console.log('== Navegador: Subir (la cabecera fija NO se toca) ==');
