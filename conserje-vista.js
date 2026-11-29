@@ -2616,7 +2616,7 @@ function frasePaseDe(db, f, manItem, extra, hoyKey) {
       nivel: 'ok', estado_label: 'Prueba completa',
       frase: 'Prueba completa — ya salieron sus ' + (f.prueba_completa.total || 3) + ' posteos',
       sub: Number.isFinite(dias) && dias > 0
-        ? 'Le quedan ' + dias + (dias === 1 ? ' día' : ' días') + ' de reloj — esperando su decisión.'
+        ? (dias === 1 ? 'Le queda 1 día' : 'Le quedan ' + dias + ' días') + ' de reloj — esperando su decisión.'
         : 'Esperando su decisión: la prueba ya dio todo lo que tenía que dar.',
     };
   }

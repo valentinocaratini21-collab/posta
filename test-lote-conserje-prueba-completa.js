@@ -39,9 +39,9 @@ ok((VISTA.match(/LOTE CONSERJE-PRUEBA-COMPLETA/g) || []).length >= 5, 'A3 · la 
 ok(CONS_HTML.includes('conserje.js?v=33'), 'A4 · sello conserje.js?v=33');
 ok(CONS_JS.includes("man.estado === 'completa'"), 'A5 · conserje.js conoce el estado «completa» de mañana en el control del pase');
 ok(CONS_JS.includes('det.prueba_completa'), 'A6 · y el teléfono del detalle pinta la prueba completa (sin «A cubrir»)');
-ok(SRV.includes("const BUILD_ID = '20261105-v1415';"), 'A7 · BUILD_ID v1415');
-ok(APP.includes("const PZ_BUILD = '20261105-v1415';"), 'A8 · PZ_BUILD v1415 (paridad)');
-ok(IDX.includes('/app.js?v=998'), 'A9 · el index ES pide app.js?v=998');
+ok(SRV.includes("const BUILD_ID = '20261105-v1416';"), 'A7 · BUILD_ID v1416');
+ok(APP.includes("const PZ_BUILD = '20261105-v1416';"), 'A8 · PZ_BUILD v1416 (paridad)');
+ok(IDX.includes('/app.js?v=999'), 'A9 · el index ES pide app.js?v=999');
 
 console.log('\n— B. Boot real: las cuatro cuentas —');
 const PORT = 35791;
@@ -162,6 +162,16 @@ function isoAt(key, hh) {
     const uD = await nuevoUsuario('pagofalta@test.local', 'Tienda Pago', 'tiendapago', 'active');
     post(uD, 'El corte de la casa', 'published', ayerK);
 
+    // (e) PRUEBA COMPLETA QUE TERMINA HOY: el sub de su frase dice
+    // el día de reloj en singular — «Le queda 1 día de reloj».
+    const uE = await nuevoUsuario('completahoy@test.local', 'Bar Termina Hoy', 'barterminahoy', 'trial', (db, uid) => {
+      db.prepare('UPDATE users SET trial_started_at = ?, trial_ends_at = ? WHERE id = ?').run(now - 2 * 86400000, now + 6 * 3600000, uid);
+    });
+    const e1 = post(uE, 'La primera del bar', 'published', hace3K);
+    const e2 = post(uE, 'La segunda del bar', 'published', antierK);
+    const e3 = post(uE, 'La tercera del bar', 'published', ayerK);
+    planPrueba('barterminahoy', [e1, e2, e3]);
+
     // --- la vista clásica ---
     const vista = await req('GET', adm('/api/admin/conserje/vista'));
     ok(vista.json && vista.json.ok, 'B1 · la vista responde');
@@ -191,6 +201,8 @@ function isoAt(key, hh) {
     ok(cA && /esperando su decisión/i.test(cA.sub || ''), 'B17 · (a) y el sub espera su decisión (con los días de reloj)', cA ? cA.sub : 'sin cuenta');
     ok(cB && cB.nivel === 'bad' && cB.frase === 'Falta el posteo de mañana', 'B18 · (b) la incompleta sigue en rojo con su frase de falta', cB ? cB.frase : 'sin cuenta');
     ok(cC && cC.nivel === 'warn' && /Pidió un cambio/.test(cC.frase), 'B19 · (c) en la completa con pedido, el problema que manda es el pedido', cC ? cC.frase : 'sin cuenta');
+    const cE = cs[ix(uE)];
+    ok(cE && cE.nivel === 'ok' && cE.sub === 'Le queda 1 día de reloj — esperando su decisión.', 'B19b · (e) la completa que termina hoy dice el día en singular', cE ? cE.sub : 'sin cuenta');
     ok(ix(uB) < ix(uC) && ix(uC) < ix(uA) && ix(uA) < ix(12), 'B20 · orden: problema → pedido → sanas (la completa) → la casa última');
 
     // --- el detalle del pase de la completa ---
