@@ -9126,19 +9126,39 @@ function pzChatCambioSiFalta({ uid, clean, out, anchorId, anyWork, savedReplyId,
     if (!post) { try { post = chatQuotedPostMatch(db, uid, lastText) || null; } catch (e) { post = null; } }
     if (!post) return null;
     const en = langOfUser(uid) === 'en';
-    const r = pzChatCambioCrearTrabajo({ uid, post, pedido: lastText, hilo: '' });
-    if (r && r.job) {
-      // La promesa sale del hilo: se borra SOLO la fila que el turno
-      // guardó al inicio (id + texto exactos, verificados).
+    // (LOTE CAMBIO-A-MANO · v1419) El ejecutor automático de cambios
+    // quedó DESVIADO por la regla del dueño: los cambios del chat los
+    // resuelve bamboo A MANO, siempre. La red ya no crea el trabajo
+    // que ejecutaba solo: la prosa del cerebro (que podía prometer el
+    // cambio hecho) se reemplaza por el acuse de siempre — el mismo
+    // de los hilos post/semana (v1398) — y el pedido queda PENDIENTE
+    // en el conserje (el mensaje del cliente ya nace como pedido en
+    // la maquinaria de pedidos-voz) hasta la resolución manual. Las
+    // dos verdades duras conservan su recibo honesto de siempre,
+    // porque ni a mano se pueden cambiar: el medio no soportado y el
+    // posteo que ya salió. El resto de «imposibilidades» eran límites
+    // del ejecutor (receta, rehaces), no de la resolución manual: a
+    // mano se resuelven igual, así que no se declaran imposibles.
+    const mediaPost = String(post.media_type || 'image');
+    const impDuro = (mediaPost !== 'image' && mediaPost !== 'video') ? 'medio_no_soportado'
+      : (post.status !== 'draft' && post.status !== 'scheduled') ? 'ya_salio' : null;
+    if (!impDuro) {
+      const acuse = en ? "Got it ✓ — I'm already working on it." : 'Recibido ✓ — ya estoy trabajando en eso.';
+      let midA = 0;
       try {
         if (savedReplyId) {
           const row = db.prepare('SELECT id, text FROM chat_messages WHERE id = ?').get(Number(savedReplyId));
-          if (row && String(row.text) === String(proseSnap || '')) db.prepare('DELETE FROM chat_messages WHERE id = ?').run(Number(savedReplyId));
+          if (row && String(row.text) === String(proseSnap || '')) {
+            db.prepare('UPDATE chat_messages SET text = ? WHERE id = ?').run(acuse, Number(savedReplyId));
+            midA = Number(savedReplyId);
+          }
         }
-      } catch (e) { console.error('[chat-cambio] borrar prosa:', e.message); }
-      if (out) out.reply = '';
-      return { trabajo: r.job, postId: Number(post.id) };
+      } catch (e) { console.error('[chat-cambio] acuse a mano:', e.message); }
+      if (!midA) { try { pzChatMsgInsert(uid, acuse, '', Number(post.id)); } catch (e) {} }
+      if (out) out.reply = acuse;
+      return { trabajo: null, postId: Number(post.id), aMano: true };
     }
+    const r = { impossible: impDuro };
     if (r && r.impossible) {
       const honesto = pzTrabajoCambioFalloAmable(r.impossible, en);
       const ins = db.prepare(`INSERT INTO trabajos (user_id, tipo, estado, post_id, titulo, caption, estimado_seg, hilo, error) VALUES (?,?,?,?,?,?,0,'',?)`)
@@ -10680,10 +10700,10 @@ app.post('/api/ideas/chat', async (req, res) => {
         // queda la línea honesta redo_media de siempre. El resto de los
         // medios no-image sigue cayendo ahí.
         if (media !== 'image' && !textChange) {
-          if (media === 'video') {
-            const ct = pzChatCambioCrearTrabajo({ uid, post, pedido: redoPedidoTxt, hilo: '' });
-            if (ct && ct.job) { trabajoCambio = ct.job; cambioPostIds.push(post.id); continue; }
-          }
+          // (LOTE CAMBIO-A-MANO · v1419) El rehacer de un video ya no
+          // nace como trabajo automático: queda la línea honesta
+          // redo_media de siempre y el pedido del cliente queda
+          // pendiente en el conserje para la resolución manual.
           editIssues.push({ kind: 'redo_media', title: chatTitle(post) }); continue;
         }
         // En su lugar: guardar versión anterior si cambia el texto o si se
@@ -10746,9 +10766,11 @@ app.post('/api/ideas/chat', async (req, res) => {
         // video (subtítulos/textos quemados), ese medio no se tocó:
         // nace el trabajo durable que lo re-renderiza.
         if (media === 'video' && pzChatPedidoSobreVideo(redoPedidoTxt)) {
-          const ct = pzChatCambioCrearTrabajo({ uid, post, pedido: redoPedidoTxt, hilo: '' });
-          if (ct && ct.job) { trabajoCambio = ct.job; cambioPostIds.push(post.id); }
-          else editIssues.push({ kind: 'redo_media', title: chatTitle(post) });
+          // (LOTE CAMBIO-A-MANO · v1419) La parte del video ya no nace
+          // como trabajo automático (el texto aplicado en el lugar
+          // queda): la línea honesta lo dice y el pedido entero queda
+          // pendiente en el conserje para la resolución manual.
+          editIssues.push({ kind: 'redo_media', title: chatTitle(post) });
         }
         redone.push({ title: chatTitle(post), copy: false, image: media === 'image' ? imageDone : false });
         cambioPostIds.push(post.id); // (v849) rehacer en su lugar → avisa al dueño
@@ -13666,31 +13688,13 @@ app.post('/api/admin/support/conserje/pedidos-voz/decidir', requireAdminToken, (
     const b = req.body || {};
     const r = supportCases.decideVoiceRequest(db, { messageId: b.message_id, decision: b.decision });
     if (!r.ok) return res.status(400).json(r);
-    // (LOTE PEDIDO-CHAT-SE-EJECUTA · pieza 5) Consumidor del conserje
-    // para hilo='post': APROBAR un pedido de cambio sobre un posteo
-    // DISPARA el ejecutor correspondiente (el mismo camino que la red
-    // del chat: trabajo durable «chat_cambio» con estado y resultado en
-    // el hilo del posteo, visible también acá vía el bloque posteo).
-    // Si el cambio es imposible, el motivo honesto queda en el hilo.
-    // Antes aprobar solo persistía la decisión y nada pasaba.
-    if (b.decision === 'aprobado') {
-      try {
-        const msg = db.prepare('SELECT * FROM chat_messages WHERE id = ?').get(Number(b.message_id) || 0);
-        if (msg && msg.hilo === 'post' && Number(msg.post_id) > 0) {
-          const uidC = Number(msg.user_id);
-          const post = db.prepare('SELECT * FROM posts WHERE id = ? AND user_id = ?').get(Number(msg.post_id), uidC);
-          if (post) {
-            const ct = pzChatCambioCrearTrabajo({ uid: uidC, post, pedido: String(msg.text || ''), hilo: 'post' });
-            if (ct && ct.job) r.cambio = { trabajo: ct.job };
-            else if (ct && ct.impossible) {
-              const honesto = pzTrabajoCambioFalloAmable(ct.impossible, langOfUser(uidC) === 'en');
-              pzChatMsgInsert(uidC, honesto, 'post', Number(post.id));
-              r.cambio = { imposible: ct.impossible };
-            } else r.cambio = { imposible: 'fallo' };
-          } else r.cambio = { imposible: 'sin_fuente' };
-        }
-      } catch (e) { console.error('[conserje] disparar cambio:', e.message); }
-    }
+    // (LOTE CAMBIO-A-MANO · v1419) Aprobar un pedido de cambio ya NO
+    // dispara ningún ejecutor: la decisión persiste (el pedido queda
+    // decidido) y la resolución es la manual de siempre, por la ruta
+    // del resolvedor del conserje — el cambio lo hace bamboo a mano y
+    // entra como respuesta de Posty, con su push al cliente. (Hasta
+    // v1418 aprobar creaba el trabajo «chat_cambio» que ejecutaba
+    // solo; esa pieza quedó desviada por la regla del dueño.)
     res.json(r);
   } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
 });
@@ -50576,7 +50580,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1418';
+const BUILD_ID = '20261105-v1419';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
