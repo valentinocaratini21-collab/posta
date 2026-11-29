@@ -3563,7 +3563,108 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1407';
+const PZ_BUILD = '20261105-v1408';
+
+// (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
+// puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
+// salía a otra app y al volver sin cerrar Posty, la pantalla se veía
+// normal pero no respondía a nada — ni deslizar ni tocar — y no se
+// recuperaba sola: había que cerrarla y reabrirla. El mapa completo
+// del regreso (cada listener de pageshow/pagehide/visibilitychange/
+// focus de este archivo y de los scripts del index) dejó DOS
+// mecanismos capaces de producir exactamente esa firma permanente:
+//  (1) EL VELO INVISIBLE DEL BOOT: #posty-boot con la magia puesta
+//      lleva pointer-events:auto (index.html, #posty-boot.pz-magic) y
+//      su salida (.pz-magic-out) solo baja la opacidad a 0 — los
+//      toques quedan atrapados igual. El nodo se retira con un
+//      setTimeout de 300 ms tras el fundido (sp.finish en el index y
+//      la rama de espera de bootSplashOff acá): si el dueño pasa a
+//      otra app justo en esa ventana y iOS descarta el timer en la
+//      suspensión, el nodo queda en el DOM invisible y comiéndose
+//      cada toque para siempre — ninguna vía del código vuelve a
+//      mirar ese nodo después del arranque.
+//  (2) LA RECARGA AL VOLVER: el auto-update legado (pzAutoUpdate, acá
+//      abajo) hacía location.reload() EN el evento de vuelta si el
+//      servidor iba un build adelante — el instante más frágil del
+//      webview, con la conexión todavía despertando. Esa navegación
+//      pasa por el fetch de navegación del service worker, que no
+//      tiene timeout: si la respuesta se cuelga, la navegación nunca
+//      confirma ni falla y iOS sigue mostrando la última foto de la
+//      app, muerta al tacto, sin salida. La guarda de versión
+//      (pzVersionGuard) ya vivía con la doctrina contraria (una app
+//      pintada jamás recarga en caliente: difiere a la próxima
+//      apertura en frío); el legado quedó desalineado — la noche del
+//      reporte salieron cuatro builds seguidos (v1403–v1406) y la
+//      rama del reload disparó en casi cada vuelta.
+// Este lote, sin tocar el propósito de ningún chequeo:
+//  · registra PRIMERO sus listeners de vuelta (antes que los del
+//     auto-update y los de identidad/versión del final del archivo,
+//     que se registran después): marca si el documento volvió del
+//     bfcache (__pzBfRestored) y corre la auto-cura del regreso.
+//  · la auto-cura suelta SOLO lo trabado: un boot ya fundido o con su
+//     ciclo cumplido que sobrevivió en el DOM, y un bloqueo de scroll
+//     (overflow hidden o clase de hoja) sin ninguna hoja/modal/visor
+//     abierto de verdad. Si algo está abierto de verdad, no toca
+//     nada: su bloqueo es legítimo y sobrevive (probado en suite).
+//  · el auto-update legado deja de navegar (ver su bloque) y la
+//     guarda de versión gana timeout y la prohibición de navegar en
+//     un documento restaurado del bfcache (pzVGuardReload).
+function pzResumeOverlayOpen() {
+  try {
+    const vis = (el) => !!el && !el.hidden && el.getClientRects().length > 0;
+    const sh = document.getElementById('mzSheet'); if (vis(sh)) return true;
+    const dov = document.getElementById('drawerOv'); if (vis(dov)) return true;
+    const rs = document.getElementById('rsShareSheet'); if (vis(rs)) return true;
+    const lp = document.getElementById('lpView'); if (lp && lp.classList.contains('open')) return true;
+    const sv = document.getElementById('svLb'); if (sv && sv.classList.contains('open')) return true;
+    const lb = document.getElementById('lightbox'); if (lb && lb.style.display !== 'none' && lb.getClientRects().length) return true;
+    if (document.getElementById('hfSv')) return true;
+    try { if (typeof HF_DETAIL !== 'undefined' && HF_DETAIL && HF_DETAIL.ov && document.contains(HF_DETAIL.ov)) return true; } catch (e) {}
+    if (document.querySelector('.modal-ov')) return true;
+    if (document.querySelector('.pz-exp-overlay')) return true;
+    const ps = document.querySelectorAll('.pubsheet-ov');
+    for (let i = 0; i < ps.length; i++) { if (ps[i].style.display !== 'none' && ps[i].getClientRects().length) return true; }
+    return false;
+  } catch (e) { return true; } // ante la duda, no curar: una hoja abierta nunca pierde su bloqueo
+}
+function pzResumeHeal() {
+  try {
+    // El boot: si ya se fundió (.pz-magic-out) su ciclo terminó y el
+    // nodo es un velo invisible que atrapa toques — se retira en el
+    // acto, sin importar nada más. Si la app ya pintó y la magia ya
+    // cumplió (done), bootSplashOff ya lo retiró o su timer murió en
+    // la suspensión: se retira acá. Si la magia sigue sonando o la
+    // cubierta de espera sostiene una apertura en curso (la app
+    // todavía no pintó), no se toca: es el arranque sano de siempre.
+    const b = document.getElementById('posty-boot');
+    if (b) {
+      const sp = window.__pzSplash;
+      if (b.classList.contains('pz-magic-out') || (window.__pzAppPainted === true && (!sp || sp.done))) {
+        try { b.remove(); } catch (e) {}
+      }
+    }
+    if (pzResumeOverlayOpen()) return; // una hoja/modal/visor abierto manda: su bloqueo es legítimo
+    const body = document.body;
+    if (body) {
+      if (body.style.overflow === 'hidden') body.style.overflow = '';
+      if (body.classList.contains('hf-d-open')) {
+        let dOpen = false;
+        try { dOpen = !!(typeof HF_DETAIL !== 'undefined' && HF_DETAIL && HF_DETAIL.ov && document.contains(HF_DETAIL.ov)); } catch (e) {}
+        if (!dOpen) body.classList.remove('hf-d-open');
+      }
+      if (body.classList.contains('hf-sv-open') && !document.getElementById('hfSv')) body.classList.remove('hf-sv-open');
+      if (body.classList.contains('mz-sheet-open')) {
+        const sh2 = document.getElementById('mzSheet');
+        if (!sh2 || sh2.hidden) body.classList.remove('mz-sheet-open');
+      }
+    }
+    const de = document.documentElement;
+    if (de && de.style.overflow === 'hidden') de.style.overflow = '';
+  } catch (e) {}
+}
+try { window.addEventListener('pageshow', (ev) => { try { if (ev && ev.persisted) window.__pzBfRestored = true; } catch (e) {} pzResumeHeal(); }); } catch (e) {}
+try { document.addEventListener('visibilitychange', () => { try { if (!document.hidden) pzResumeHeal(); } catch (e) {} }); } catch (e) {}
+try { window.addEventListener('focus', () => { pzResumeHeal(); }); } catch (e) {}
 
 // (LOTE AUTO-UPDATE · 26/11) La app se actualiza sola. La navegación
 // es por hash: una sesión abierta NUNCA recarga la página, así que
@@ -3573,6 +3674,12 @@ const PZ_BUILD = '20261105-v1407';
 // app compara su build con el vivo al volver a primer plano y cada
 // 5 minutos; si hay uno nuevo, recarga UNA sola vez por build — y
 // nunca si el usuario está escribiendo un mensaje.
+// (LOTE VOLVER-SIN-TRABAR · 29/11) La «recarga» de este legado ya no
+// navega: difería mal — disparaba en el evento de vuelta y dejaba la
+// app dura en iOS. Desde este lote registra la cura diferida por los
+// canales de la guarda de versión (ver chequear) y la aplicación
+// efectiva ocurre antes del primer paint de la próxima apertura en
+// frío, como manda la doctrina de UNA-SOLA-PRESENTACION.
 (function pzAutoUpdate() {
   try {
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
@@ -3593,7 +3700,10 @@ const PZ_BUILD = '20261105-v1407';
     function chequear() {
       if (chequeando || document.hidden) return;
       chequeando = true;
-      fetch('/api/version', { cache: 'no-store', credentials: 'same-origin' })
+      // (LOTE VOLVER-SIN-TRABAR) Timeout duro: sin él, un fetch
+      // colgado en la vuelta de segundo plano dejaba «chequeando»
+      // trabado para siempre y el chequeo moría en silencio.
+      fetch('/api/version', { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000) })
         .then(function (r) { return r.json(); })
         .then(function (j) {
           chequeando = false;
@@ -3603,7 +3713,25 @@ const PZ_BUILD = '20261105-v1407';
             if (hayTextoEnCurso()) return;
             if (sessionStorage.getItem('pzAutoReload') === vivo) return;
             sessionStorage.setItem('pzAutoReload', vivo);
-            location.reload();
+            // (LOTE VOLVER-SIN-TRABAR) NUNCA MÁS location.reload()
+            // acá: esta rama disparaba justo en el evento de vuelta
+            // a primer plano y dejaba la app dura en el iPhone del
+            // dueño (la navegación de la recarga pasa por el fetch
+            // sin timeout del service worker y puede no confirmar
+            // nunca sobre la conexión recién despertada — iOS sigue
+            // mostrando la foto de la app, muerta al tacto). La
+            // actualización NO se pierde: queda diferida por los
+            // mismos dos canales que usa pzVersionGuard — la marca
+            // 'posty_cure_next' que la auto-cura del <head> aplica
+            // antes del primer paint de la próxima apertura en frío,
+            // y el pendiente que pzVersionGuardApplyPending consume
+            // al aterrizar en Inicio — y la guarda de versión sigue
+            // chequeando por su lado en cada vuelta. El propósito
+            // del 26/11 queda intacto (ninguna copia vieja se queda
+            // atrapada: la cura llega sola en la próxima apertura);
+            // lo que muere es solo la navegación en caliente.
+            try { localStorage.setItem('posty_cure_next', vivo); } catch (e) {}
+            try { sessionStorage.setItem('pz_vguard_pending', vivo); } catch (e) {}
           } catch (e) {}
         })
         .catch(function () { chequeando = false; });
@@ -3678,6 +3806,16 @@ function pzVGuardTab() {
 function pzVGuardReload(build) {
   const u = new URL(location.href);
   if (u.searchParams.get('fresh') === String(build)) return false; // ya llego con este sello
+  // (LOTE VOLVER-SIN-TRABAR) En un documento restaurado del bfcache
+  // (pageshow con persisted: la vuelta de segundo plano SIN cerrar
+  // la app) no se navega JAMÁS: una navegación disparada sobre la
+  // restauración es la que puede dejar el webview colgado mostrando
+  // la foto de la app, muerta al tacto. La cura queda diferida por
+  // la marca de siempre y se aplica en la próxima apertura en frío.
+  if (window.__pzBfRestored === true) {
+    try { localStorage.setItem('posty_cure_next', String(build)); } catch (e) {}
+    return false;
+  }
   // (LOTE UNA-SOLA-PRESENTACION) Con la app YA pintada en este
   // documento, la guarda no recarga en caliente: esa recarga tras el
   // primer render era el segundo disparador de la doble
@@ -3739,7 +3877,12 @@ async function pzVersionGuard() {
     // documento nuevo la repita, y esta espera impide el corte.
     if (pzSplashEnCurso()) { setTimeout(() => { try { pzVersionGuard(); } catch (e) {} }, 250); return; }
     PZ_VGUARD_LAST = now;
-    const r = await fetch('/api/version?vg=' + now, { cache: 'no-store', credentials: 'same-origin' });
+    // (LOTE VOLVER-SIN-TRABAR) Timeout duro de 10 s: el chequeo corre
+    // en segundo plano y jamás debe quedar colgado sobre la conexión
+    // recién despertada de una vuelta de segundo plano — si la red
+    // no responde, el chequeo muere en silencio y la pantalla no se
+    // entera (nunca gateó ni gatea la interacción).
+    const r = await fetch('/api/version?vg=' + now, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000) });
     if (!r || !r.ok) return;
     const d = await r.json().catch(() => null);
     if (!d || !d.build) return;
@@ -26909,6 +27052,12 @@ function bootSplashOff() {
     // con el mismo fundido de la magia, nunca un corte seco.
     if (window.__pzAppCtx === true && b.classList.contains('pz-boot-wait')) {
       b.classList.add('pz-magic-out');
+      // (LOTE VOLVER-SIN-TRABAR) El fundido suelta los toques EN EL
+      // ACTO: .pz-magic-out solo baja la opacidad y el nodo conserva
+      // pointer-events:auto hasta que el setTimeout lo retira — si
+      // ese timer muere en una suspensión, el velo invisible se come
+      // cada toque para siempre.
+      b.style.pointerEvents = 'none';
       setTimeout(() => { if (b.parentNode) b.remove(); }, 300);
       return;
     }

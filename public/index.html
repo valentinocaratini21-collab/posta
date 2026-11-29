@@ -739,6 +739,15 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
       if (sp.done) return; sp.done = true;
       clearTimeout(kill);
       boot.classList.add('pz-magic-out');
+      /* (LOTE VOLVER-SIN-TRABAR · 29/11) El fundido suelta los toques
+         EN EL ACTO: .pz-magic-out solo baja la opacidad y #posty-boot
+         con la magia conserva pointer-events:auto — si el setTimeout
+         de abajo muere en una suspensión de iOS (el dueño pasa a
+         otra app justo en el fundido), el nodo invisible se queda
+         comiéndose cada toque para siempre, con la app viéndose
+         normal debajo. La auto-cura del regreso (pzResumeHeal en
+         app.js) retira además cualquier resto que sobreviva. */
+      boot.style.pointerEvents = 'none';
       setTimeout(function () { if (boot.parentNode) boot.remove(); }, fadeMs || 300);
     };
     /* Tocar la magia la salta SOLO si la app ya pintó detrás; si
@@ -767,7 +776,7 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
 })();
 </script>
 <script src="/dislike.js"></script>
-<script src="/app.js?v=991"></script>
+<script src="/app.js?v=992"></script>
 <script src="/destacado.js?v=1"></script>
 <script>
 /* Marco de campaña (growth ola 2): banda superior solo si hay ventana comercial abierta. */
