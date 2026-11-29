@@ -922,6 +922,7 @@ try { db.exec(`ALTER TABLE trial_cache ADD COLUMN gift_state TEXT DEFAULT ''`); 
 // posteo de prueba revelado. La marca vive acá (ig, post_id), no en
 // trial_cache: el dedup es por posteo, no por lead.
 try { db.exec(`CREATE TABLE IF NOT EXISTS trial_post_ready_sent (ig TEXT NOT NULL, post_id INTEGER NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (ig, post_id))`); } catch (e) { /* ya existe */ }
+try { db.exec(`CREATE TABLE IF NOT EXISTS primer_posteo_email_sent (user_id INTEGER NOT NULL, post_id INTEGER NOT NULL, sent_at INTEGER NOT NULL, PRIMARY KEY (user_id))`); } catch (e) { /* ya existe */ }
 
 // Candado de prueba (pieza 8, 2026-10-22 · módulo trial-lock.js): un mismo
 // negocio (@ o dominio normalizados) no regenera una prueba por 90 días.

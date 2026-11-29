@@ -778,6 +778,20 @@ function startScheduler(db) {
     });
     console.log('[posta] Email posteo-listo de prueba: barrido cada 15 min');
   } catch (e) { console.error('[post-ready] no se pudo programar:', e.message); }
+  // (LOTE EMAIL-LIVIANO-PRIMER-POSTEO · v1420) La carta liviana del
+  // fundador «tu primer posteo está listo» para las CUENTAS: barrido
+  // cada 15 min, ventana 9:00 en la zona de la cuenta, una sola vez
+  // por cuenta (dedup durable en el módulo). Require perezoso dentro
+  // del callback, como sus hermanos.
+  try {
+    cron.schedule('*/15 * * * *', () => {
+      try {
+        const ppl = require('./primer-posteo-listo');
+        if (ppl && typeof ppl.sendPrimerPosteoListoEmails === 'function') ppl.sendPrimerPosteoListoEmails(db).catch((e) => console.error('[primer-posteo]', e.message));
+      } catch (e) { console.error('[primer-posteo]', e.message); }
+    });
+    console.log('[posta] Email primer posteo listo (cuentas): barrido cada 15 min');
+  } catch (e) { console.error('[primer-posteo] no se pudo programar:', e.message); }
   // (LOTE PRUEBA-RECUERDA) Serie de recordatorios por email de la
   // prueba PENDIENTE de conexión: por cada posteo del plan, el día de
   // su revelación (9:00 en la zona de la cuenta), un email con la pieza

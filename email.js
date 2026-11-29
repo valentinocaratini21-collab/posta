@@ -591,6 +591,62 @@ function trialPostReadyEmail(lead, baseUrl, bizName, link, lang) {
 // mock no sobrevive en los clientes de correo) y la foto del encabezado
 // servida por URL pública (/foto-valentino-posty.jpg, la foto dúo
 // aprobada por el dueño) en vez del file:// del mock.
+// (LOTE EMAIL-LIVIANO-PRIMER-POSTEO · v1420) La carta liviana del
+// fundador para el aviso «tu primer posteo está listo» de las CUENTAS
+// registradas (los invitados tienen su post-wow y las pruebas
+// pendientes su serie recuerda: esta es otra audiencia). Texto
+// primero, sin tarjeta pesada ni imagen: pocas líneas, la hora real
+// de salida del posteo y el botón a su pantalla. La manda el barrido
+// de primer-posteo-listo.js, una sola vez por cuenta. ES/EN por el
+// idioma de la cuenta. From: el fundador, como las cartas planas.
+function primerPosteoListoEmail(user, baseUrl, link, horaTxt) {
+  const en = !!(user && user.lang === 'en');
+  const base = (baseUrl || EMAIL_FACE_BASE()).replace(/\/$/, '');
+  const cta = link || `${base}/#/app/inicio`;
+  const hora = horaTxt || '19:00';
+  const subject = en ? 'your first post is ready' : 'tu primer posteo está listo';
+  const lineas = en ? [
+    "hi! i'm valentino caratini, founder of posty.",
+    `today at 9 your first post became ready — the first of all the ones coming. it goes out today at ${hora}, and you can see it now:`,
+    "i'm here for your business to do well, truly. if you want to tell me anything, just reply to this email: it comes straight to me and i'll answer you.",
+  ] : [
+    'hola! soy valentino caratini, founder de posty.',
+    `hoy a las 9 quedó listo tu primer posteo — el primero de todos los que vienen. sale hoy a las ${hora} y ya lo podés ver:`,
+    'yo estoy para que a tu negocio le vaya bien, de verdad. si querés decirme algo, respondé este mail: me llega a mí y te contesto.',
+  ];
+  const ctaTxt = en ? 'see my post →' : 'ver mi posteo →';
+  const sign = en ? 'hugs,' : 'abrazo,';
+  const foot = en
+    ? "i'm writing to you because you created your posty account and your first post is ready · postycommunitymanager.com"
+    : 'te escribo porque creaste tu cuenta en posty y tu primer posteo quedó listo · postycommunitymanager.com';
+  const text = `${lineas[0]}
+
+${lineas[1]}
+${cta}
+
+${lineas[2]}
+
+${sign}
+valentino
+
+— ${foot}`;
+  const P = (t, first) => `<p style="margin:${first ? '2px' : '16px'} 0 0;font-size:16.5px;line-height:1.62;color:#22384C">${t}</p>`;
+  const html = `<!DOCTYPE html><html lang="${en ? 'en' : 'es'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#FAFBFC;font-family:-apple-system,'Segoe UI',Roboto,'Liberation Sans',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFBFC"><tr><td align="center" style="padding:34px 12px 44px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid #E7EEF3;border-radius:14px"><tr><td style="padding:26px 34px 22px">
+  ${P(draftsNudgeEsc(lineas[0]), true)}
+  ${P(draftsNudgeEsc(lineas[1]))}
+  <div style="margin:22px 0 2px"><a href="${cta}" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-size:16px;font-weight:700;padding:13px 28px;border-radius:99px;text-decoration:none">${ctaTxt}</a></div>
+  ${P(draftsNudgeEsc(lineas[2]))}
+  <div style="margin-top:20px;font-size:16.5px;line-height:1.5;color:#22384C">${sign}<br><b style="color:#0A1E33">valentino</b></div>
+  <div style="margin-top:14px;font-size:12px;line-height:1.5;color:#8CA1B1">${draftsNudgeEsc(foot)}</div>
+</td></tr></table>
+</td></tr></table>
+</body></html>`;
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
+}
+
 function trialRecuerdaEmail(data) {
   const en = data.lang === 'en';
   const base = (data.baseUrl || EMAIL_FACE_BASE()).replace(/\/$/, '');
@@ -1225,4 +1281,4 @@ function trialClosedEmail(user, baseUrl) {
   return sendEmail({ to: user.email, subject, html: emailFounderShell(inner), from: FOUNDER_FROM });
 }
 
-module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail };
+module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, primerPosteoListoEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail };
