@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1409';
+const PZ_BUILD = '20261105-v1410';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4549,7 +4549,23 @@ const PZ_PAIS_META = {
   GB: { flag: '\u{1F1EC}\u{1F1E7}', nombre: 'Reino Unido', nota: 'Pagás con tarjeta.' },
   ES: { flag: '\u{1F1EA}\u{1F1F8}', nombre: 'España', nota: 'Pagás con tarjeta.' },
 };
+// (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) El país DEL NEGOCIO (business_country
+// que expone /api/auth/me): cuando la cuenta lo tiene persistido, MANDA
+// sobre el aparato para el precio mostrado y el riel del plan único —
+// un negocio argentino cobra en pesos por Mercado Pago aunque el
+// teléfono esté en otra zona o el selector haya quedado cambiado.
+// '' = la cuenta no tiene país conocido: manda el respaldo de siempre.
+function pzPaisNegocio() {
+  try {
+    let c = (typeof ME !== 'undefined' && ME && ME.business_country) ? String(ME.business_country).toUpperCase() : '';
+    if (c === 'EU') c = 'ES';
+    if (c && PZ_PAISES.includes(c)) return c;
+  } catch (e) {}
+  return '';
+}
 function pzPaisGuardado() {
+  const nb = pzPaisNegocio();
+  if (nb) return nb;
   try {
     let g = localStorage.getItem('posta-pais');
     if (g === 'EU') g = 'ES'; // (LOTE PRECIO-ARS) «Eurozona» guardado = España
@@ -33307,6 +33323,11 @@ function pzPaisPorZona() {
   } catch (e) { return ''; }
 }
 function pzPagarPais() {
+  // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) Primero manda el país DEL NEGOCIO
+  // (ME.business_country): es el que el servidor va a cobrar. Recién
+  // sin país conocido corre el criterio de siempre.
+  const nb = pzPaisNegocio();
+  if (nb) return nb;
   // El mismo criterio del paywall de Mi plan (chunk-ajustes): país
   // guardado ('posta-pais'; 'EU' guardado = España) → país por la zona
   // horaria → idioma en → US → AR. El riel lo decide el país, igual

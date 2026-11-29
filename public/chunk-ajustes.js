@@ -1257,6 +1257,15 @@ function bindSettings() {
     }
     // (LOTE PRECIO-ARS 2026-11-18) «EU» guardado o linkeado = España.
     if (pzPayCountry === 'EU') pzPayCountry = 'ES';
+    // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) Con país DEL NEGOCIO conocido, el
+    // plan único se MUESTRA y se COBRA por ese país: ni el país guardado
+    // del aparato ni un deep link pueden desviar su precio ni su riel
+    // (muestra = cobra, y el servidor aplica la misma regla). Los otros
+    // poderes (deep link con agente) siguen su lógica de siempre.
+    if (!pzDl.agente && typeof pzPaisNegocio === 'function') {
+      const nb = pzPaisNegocio();
+      if (nb) pzPayCountry = nb;
+    }
     // Carga de planes con reintento: es la pantalla de pago, no puede fallar en silencio.
     // (LOTE PLAN-ÚNICO-PAYWALL) Modo plan único: sin deep link de agente,
     // Mi plan pide el plan único (?unico=1) como la vidriera. Con agente

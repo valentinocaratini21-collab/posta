@@ -2278,6 +2278,10 @@ function seedFromTrialDigest(userId, igRaw, opts) {
     if (!hit) return false;
     let out;
     try { out = JSON.parse(hit.payload); } catch (e) { return false; }
+    // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) El país declarado en la prueba
+    // viaja en el payload: al sembrar la cuenta queda persistido como
+    // país DEL NEGOCIO (solo sobre el vacío, como toda señal firme).
+    try { if (out && out.country) persistBusinessCountry(userId, out.country); } catch (e) {}
     let digest = (out && out.digest && typeof out.digest === 'object') ? out.digest : null;
     if (!digest) {
       // Payloads cacheados sin digest (motor anterior): se compila desde
@@ -4803,6 +4807,10 @@ app.post('/api/showcase/revoke', requireAuth, (req, res) => {
 function applyTrialProfile(userId, tp) {
   if (!tp || typeof tp !== 'object') return;
   try {
+    // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) El país que el dueño eligió en
+    // el formulario de la prueba (prueba.html lo guarda en el
+    // trial_profile) queda persistido como país DEL NEGOCIO.
+    try { if (tp.country) persistBusinessCountry(userId, tp.country); } catch (e) {}
     const catMap = TRIAL_CAT_MAP; // (v235) copia única, junto a buildTrialDigest
     const businessName = String(tp.business_name || '').slice(0, 80);
     if (businessName) {
@@ -5689,6 +5697,7 @@ app.get('/api/auth/me', (req, res) => {
       trial_pending_connect: trialPendingConnect,
       notify_email: notifyEmail,
       billing_provider: user.stripe_subscription_id ? 'stripe' : (user.mp_preapproval_id ? 'mp' : null), // (v285) qué riel cobra esta cuenta
+      business_country: businessCountryDe(user.id), // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) país DEL NEGOCIO persistido ('' = sin país conocido: el cliente cae al respaldo del aparato)
       founder_number: user.founder_number || 0, // (growth ola 2) Los Primeros 50: 0 = todavía no
       founder_public: !!user.founder_public, // permiso registrado para la página pública de fundadores
       founder_price: user.founder_price || 0, // (v317) precio de alta congelado para siempre (0 = sin precio fundador)
@@ -31539,6 +31548,90 @@ async function ensureCompletoPriceId(client, plan, amount) {
 // de los sitios y el baseUrl de los checkouts (en v468 no existe una
 // constante server.url: baseUrl se arma del host de cada request; el
 // redirect 301 ya manda www.postyhacetodo.com → postyhacetodo.com).
+
+// ---------- (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) El país DEL NEGOCIO ----------
+// Decisión del dueño (29/11): el precio mostrado y el riel de cobro del
+// plan único salen del país DEL NEGOCIO, no del aparato. El país vive
+// persistido en users.business_country y nace de lo que el dueño ya
+// declaró (el país del formulario de la prueba, que viaja en el payload
+// y en el trial_profile) o de una inferencia conservadora única desde
+// su fundamento. Sin país persistido, todo sigue como siempre (manda
+// el aparato). Con país persistido, el servidor lo impone en los dos
+// checkout del único y /api/auth/me lo expone al cliente.
+const PZ_PAISES_RIEL = ['US', 'AR', 'BR', 'MX', 'CL', 'CO', 'PE', 'UY', 'GB', 'ES'];
+function pzPaisRielValido(c) {
+  let x = String(c || '').trim().toUpperCase();
+  if (x === 'EU') x = 'ES'; // «Eurozona» del selector viejo = España
+  return PZ_PAISES_RIEL.includes(x) ? x : '';
+}
+function businessCountryDe(uid) {
+  try {
+    const u = db.prepare('SELECT business_country FROM users WHERE id = ?').get(uid);
+    return pzPaisRielValido(u && u.business_country);
+  } catch (e) { return ''; }
+}
+// Solo escribe sobre el vacío: la primera señal firme gana y ninguna
+// señal posterior (más débil) mueve un país ya conocido.
+function persistBusinessCountry(uid, code) {
+  const c = pzPaisRielValido(code);
+  if (!uid || !c) return '';
+  try {
+    db.prepare("UPDATE users SET business_country = ? WHERE id = ? AND (business_country IS NULL OR business_country = '')").run(c, uid);
+  } catch (e) {}
+  return c;
+}
+// Inferencia conservadora para cuentas que ya existían: SOLO señales
+// de alta confianza en los textos de ubicación del fundamento
+// (ubicación del ADN; ciudad, ubicación y «donde» del digest) y el
+// prefijo del WhatsApp del perfil (+54 AR / +598 UY). Si las señales
+// apuntan a MÁS de un país, no se persiste nada: ante la duda, la
+// cuenta queda con el respaldo del aparato. Los nombres compartidos
+// entre países (Salto, Córdoba, Santa Fe, Paraná, Florida, Mercedes,
+// San José, Río Negro, Concordia) quedan FUERA a propósito.
+const PZ_INFER_AR = ['argentina', 'buenos aires', 'caba', 'capital federal', 'mendoza', 'tucuman', 'neuquen', 'misiones', 'corrientes', 'formosa', 'chaco', 'jujuy', 'catamarca', 'la rioja', 'san juan', 'san luis', 'santa cruz', 'chubut', 'la pampa', 'entre rios', 'santiago del estero', 'tierra del fuego', 'mar del plata', 'bahia blanca', 'la plata', 'rosario', 'bariloche', 'ushuaia', 'salta', 'posadas', 'resistencia', 'rio cuarto', 'tandil', 'san rafael', 'puerto madryn', 'comodoro rivadavia', 'trelew', 'rio gallegos', 'rio grande', 'san salvador de jujuy', 'san miguel de tucuman', 'santa rosa'];
+const PZ_INFER_UY = ['uruguay', 'montevideo', 'punta del este', 'maldonado', 'colonia del sacramento', 'canelones', 'paysandu', 'rivera', 'tacuarembo', 'melo', 'artigas', 'fray bentos', 'durazno', 'rocha', 'treinta y tres', 'lavalleja', 'cerro largo'];
+const PZ_INFER_US = ['united states', 'estados unidos', 'ee.uu.', 'usa', 'new york', 'brooklyn', 'queens', 'manhattan', 'staten island', 'long island', 'miami', 'orlando', 'tampa', 'jacksonville', 'los angeles', 'san diego', 'san francisco', 'sacramento', 'seattle', 'portland', 'chicago', 'houston', 'dallas', 'austin', 'san antonio', 'fort worth', 'atlanta', 'boston', 'denver', 'phoenix', 'las vegas', 'nashville', 'charlotte', 'detroit', 'minneapolis', 'kansas city', 'salt lake city', 'honolulu', 'california', 'texas', 'new jersey', 'north carolina', 'south carolina', 'virginia', 'maryland', 'delaware', 'connecticut', 'rhode island', 'massachusetts', 'pennsylvania', 'ohio', 'illinois', 'michigan', 'wisconsin', 'minnesota', 'colorado', 'arizona', 'nevada', 'utah', 'oregon', 'georgia'];
+function pzInferirPaisTextos(textos) {
+  const t = ' ' + (textos || []).join(' · ').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
+  const hits = new Set();
+  const scan = (arr, code) => { for (const w of arr) { if (t.includes(w)) { hits.add(code); return; } } };
+  scan(PZ_INFER_AR, 'AR'); scan(PZ_INFER_UY, 'UY'); scan(PZ_INFER_US, 'US');
+  return hits.size === 1 ? [...hits][0] : '';
+}
+function pzInferirPaisNegocio(uid) {
+  try {
+    if (businessCountryDe(uid)) return '';
+    const textos = [];
+    try { const dna = readDna(uid); if (dna && dna.ubicacion) textos.push(String(dna.ubicacion)); } catch (e) {}
+    try {
+      const dg = clientDigest.getStoredDigest(db, uid);
+      if (dg) {
+        if (dg.ciudad) textos.push(String(dg.ciudad));
+        if (dg.ubicacion) textos.push(String(dg.ubicacion));
+        if (dg.onboarding && dg.onboarding.donde) textos.push(String(dg.onboarding.donde));
+      }
+    } catch (e) {}
+    let tel = '';
+    try { const p = db.prepare('SELECT whatsapp FROM profiles WHERE user_id = ?').get(uid); tel = String((p && p.whatsapp) || '').replace(/\D/g, ''); } catch (e) {}
+    let pais = pzInferirPaisTextos(textos);
+    if (!pais && tel) {
+      if (tel.startsWith('54')) pais = 'AR';
+      else if (tel.startsWith('598')) pais = 'UY';
+    }
+    if (pais) { persistBusinessCountry(uid, pais); return pais; }
+  } catch (e) {}
+  return '';
+}
+// Barrido al boot (idempotente: solo rellena vacíos): las cuentas que
+// ya existían quedan con su país si el fundamento lo dice sin
+// ambigüedad; el resto sigue con el respaldo del aparato.
+try {
+  const filasPais = db.prepare("SELECT id FROM users WHERE business_country IS NULL OR business_country = '' ORDER BY id ASC LIMIT 2000").all();
+  let nPais = 0;
+  for (const f of filasPais) { if (pzInferirPaisNegocio(f.id)) nPais++; }
+  if (nPais) console.log(`[riel-pais] país del negocio inferido al boot en ${nPais} cuenta(s)`);
+} catch (e) {}
+
 app.get('/api/billing/plans', (req, res) => {
   // (Tablero 2026-10-25) 10 países del selector + CA solo-API (no se toca).
   // Default intacto: sin código válido, AR. EC/VE no existen acá: no se publican.
@@ -31775,13 +31868,19 @@ app.post('/api/billing/subscribe', requireAuth, async (req, res) => {
   // error de siempre.
   const esUnico = String(planIdRaw || '').trim().toLowerCase() === PLAN_UNICO.id;
   const agente = ['posty', 'venty', 'gesty', 'atenty', 'completo'].includes(String(agenteRaw || '').toLowerCase()) ? String(agenteRaw).toLowerCase() : 'posty';
-  if (esUnico && !(String(country || '').toUpperCase() === 'AR' && agente === 'posty')) {
+  // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) Si la cuenta tiene país DEL NEGOCIO
+  // persistido, ESE manda para el plan único de Posty: el country que
+  // manda el cliente (el aparato) ya no puede desviar el riel — un
+  // negocio argentino cae en pesos aunque su teléfono diga US.
+  const bizCountrySub = (esUnico && agente === 'posty') ? businessCountryDe(req.session.userId) : '';
+  const countryRail = bizCountrySub || country;
+  if (esUnico && !(String(countryRail || '').toUpperCase() === 'AR' && agente === 'posty')) {
     return res.status(400).json({ error: 'El plan Posty se paga con tarjeta en USD 199: volvé a Mi plan y tocá Suscribirse.' });
   }
   // (Pagos lado app, 2026-10-25) Riel MP: SOLO AR + UY. BR/MX/CL/CO/PE
   // pasaron a Stripe (tarjeta en USD); si llegan acá, caen a AR como
   // antes, pero el cliente ya no los manda a MP.
-  const mpCountry = String(country || '').toUpperCase();
+  const mpCountry = String(countryRail || '').toUpperCase();
   const plans = getPlans(['AR', 'UY'].includes(mpCountry) ? mpCountry : 'AR');
   const planId = contratoTier(planIdRaw);
   // (LOTE PRECIO-ARS) Único AR: el plan sale de getPlanUnico('AR') —
@@ -32050,7 +32149,7 @@ app.post('/api/billing/stripe/checkout', requireAuth, async (req, res) => {
   // (solo API): un country CA cae a US como antes.
   // (LOTE PRECIO-ARS 2026-11-18) 'ES' entra al riel Stripe: es el código
   // que el selector emite desde este lote (España = catálogo EUR).
-  const stripeCountry = ['US', 'GB', 'EU', 'ES', 'BR', 'MX', 'CL', 'CO', 'PE'].includes(String((req.body && req.body.country) || '').toUpperCase()) ? String(req.body.country).toUpperCase() : 'US';
+  let stripeCountry = ['US', 'GB', 'EU', 'ES', 'BR', 'MX', 'CL', 'CO', 'PE'].includes(String((req.body && req.body.country) || '').toUpperCase()) ? String(req.body.country).toUpperCase() : 'US';
   // (LOTE PLAN-ÚNICO-PAYWALL) El plan único (id 'posty') es global: USD 199
   // para TODOS los países, incluida Argentina (que por este endpoint antes
   // caía a US solo para los tiers). No pasa por contratoTier ni por el
@@ -32060,6 +32159,16 @@ app.post('/api/billing/stripe/checkout', requireAuth, async (req, res) => {
   const unicoStripe = String(planIdRaw || '').trim().toLowerCase() === PLAN_UNICO.id;
   const planId = unicoStripe ? PLAN_UNICO.id : contratoTier(planIdRaw);
   const agenteStripe = ['posty', 'venty', 'gesty', 'atenty', 'completo'].includes(String((req.body && req.body.agente) || '').toLowerCase()) ? String(req.body.agente).toLowerCase() : 'posty';
+  // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) El país DEL NEGOCIO manda también
+  // en este riel para el plan único de Posty: una cuenta argentina NO
+  // puede abrir el checkout en dólares (su riel es Mercado Pago en
+  // pesos) y una cuenta con otro país conocido registra su país real,
+  // no el que el aparato mande.
+  const bizCountryStripe = (unicoStripe && agenteStripe === 'posty') ? businessCountryDe(req.session.userId) : '';
+  if (bizCountryStripe === 'AR') {
+    return res.status(400).json({ error: 'Tu negocio está en Argentina: tu plan se paga en pesos con Mercado Pago. Volvé a Mi plan y tocá Suscribirse.', rail: 'mp', country: 'AR' });
+  }
+  if (bizCountryStripe) stripeCountry = bizCountryStripe;
   const plan = unicoStripe ? { ...PLAN_UNICO } : getPlans(stripeCountry)[planId];
   if (!plan) return res.status(400).json({ error: 'Invalid plan' });
   if (!stripeBilling.stripeConfigured()) {
@@ -44467,6 +44576,7 @@ async function puertaSinGastoSemana(o) {
       business: bizName,
       ig,
       category,
+      country: (lang === 'en' ? 'US' : String((fields && fields.country) || '').trim().toUpperCase()), // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) la cáscara también siembra el país declarado
       subcat: String(fields.subcat || '').slice(0, 60),
       rubro_check: null,
       accent: null,
@@ -45671,6 +45781,7 @@ async function trialGenerateHandler(req, res) {
         lang,
         content_lang: contentLang,
         business, ig, category: effCategory,
+        country: effCountry, // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) ídem payload principal
         subcat: rubroRes.subcat || '',
         rubro_check: rubroRes.rubroCheck,
         accent, btn, color_source: colorSource,
@@ -45924,6 +46035,7 @@ async function trialGenerateHandler(req, res) {
       lang, // (v274) el idioma de la semana viaja en el payload (caché, chat, registro)
       content_lang: contentLang, // (LOTE IDIOMA-POSTEO-MARCA · v922) idioma del CONTENIDO (marca), distinto del idioma de la prueba cuando la marca postea en otro idioma
       business, ig, category: effCategory,
+      country: effCountry, // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) el país declarado en el formulario viaja al caché: al registrarse siembra el país DEL NEGOCIO
       subcat: rubroRes.subcat || '', // (v235) subrubro confirmado/detectado (viaja al registro)
       rubro_check: rubroRes.rubroCheck, // (v235) la duda queda registrada en el payload
       accent, btn, color_source: colorSource,
@@ -47439,6 +47551,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
         lang,
         content_lang: contentLangS,
         business, ig, category: effCategory,
+        country: effCountry, // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) ídem payload principal
         subcat: rubroRes.subcat || '',
         rubro_check: rubroRes.rubroCheck,
         accent, btn, color_source: colorSource,
@@ -48486,6 +48599,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
       lang, // (v274) idioma de la semana (caché, chat, registro)
       content_lang: contentLangS, // (LOTE IDIOMA-POSTEO-MARCA · v922) idioma del CONTENIDO (marca)
       business, ig, category: effCategory,
+      country: effCountry, // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) el país declarado en el formulario viaja al caché: al registrarse siembra el país DEL NEGOCIO
       subcat: rubroRes.subcat || '', // (v235) subrubro confirmado/detectado
       rubro_check: rubroRes.rubroCheck, // (v235) la duda queda registrada
       accent, btn, color_source: colorSource,
@@ -50414,7 +50528,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1409';
+const BUILD_ID = '20261105-v1410';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
