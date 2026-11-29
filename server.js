@@ -24509,6 +24509,12 @@ app.get('/api/posts/:id', requireAuth, (req, res) => {
   ).get(req.params.id, req.session.userId);
   if (!post) return res.status(404).json({ error: 'Post no encontrado' });
   try { if (post.image_path && String(post.image_path).startsWith('/media/') && post.media_type !== 'video') post.caption_on = photoCliente.captionState(MEDIA_DIR, post.image_path) === 'on' ? 1 : 0; } catch (e) {}
+  // (LOTE DETALLE-PANTALLA-PROPIA) El marco IG del detalle lee los números
+  // reales del publicado desde post_metrics, con la misma proyección que
+  // la lista (GET /api/posts: pm.likes AS likes, pm.comments AS
+  // comments_count). Sin fila en post_metrics, quedan ausentes y el
+  // marco no muestra números: nunca se inventan.
+  try { const pmRow = db.prepare('SELECT likes, comments FROM post_metrics WHERE post_id = ?').get(post.id); if (pmRow) { post.likes = pmRow.likes; post.comments_count = pmRow.comments; } } catch (e) {}
   res.json({ ok: true, post });
 });
 
@@ -50559,7 +50565,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1413';
+const BUILD_ID = '20261105-v1414';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1413';
+const PZ_BUILD = '20261105-v1414';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -27184,7 +27184,39 @@ function pzPrefetchKick() {
      const cur = (location.hash || '#/').split('?')[0];
      if (!prev.startsWith('#/app/post') && !prev.startsWith('#/app/dogfood')) return;
      const y = PZ_SCROLL_POS[cur];
-     if (typeof y === 'number' && y > 0) window.scrollTo(0, y);
+     if (typeof y === 'number' && y > 0) {
+       window.scrollTo(0, y);
+       // (LOTE DETALLE-PANTALLA-PROPIA) La vista de origen (Inicio) pinta
+       // en dos tiempos — primero la columna del perfil/grilla y después
+       // el héroe —: si al restaurar la página todavía es más corta que
+       // el punto guardado, el navegador recorta el scroll y la vuelta
+       // no cae «donde estaba». Se re-aplica el punto mientras la página
+       // termina de crecer (hasta ~2,2 s), solo si seguimos en la misma
+       // vista, el punto guardado no cambió y el dueño no scrolleó por
+       // su cuenta (su primer gesto cancela la re-aplicación). La ventana
+       // llega a ~4 s porque el repintado completo de Inicio (su fetch)
+       // puede tardar ~2 s: el punto se re-aplica también después de él.
+       let pzRsCancel = false;
+       const pzRsStop = () => { pzRsCancel = true; };
+       try {
+         window.addEventListener('wheel', pzRsStop, { passive: true });
+         window.addEventListener('touchmove', pzRsStop, { passive: true });
+       } catch (e) {}
+       [400, 1000, 1800, 2800, 4000].forEach((ms, ix, arr) => {
+         setTimeout(() => {
+           try {
+             if (ix === arr.length - 1) {
+               window.removeEventListener('wheel', pzRsStop);
+               window.removeEventListener('touchmove', pzRsStop);
+             }
+             if (pzRsCancel) return;
+             if ((location.hash || '#/').split('?')[0] !== cur) return;
+             if (PZ_SCROLL_POS[cur] !== y) return;
+             if ((window.scrollY || 0) < y - 40) window.scrollTo(0, y);
+           } catch (e) {}
+         }, ms);
+       });
+     }
    } catch (e) {}
  }
   async function render() {
@@ -32862,6 +32894,11 @@ async function pzHoyEditarGuardar(btn) {
   box.hidden = true;
   if (err) { err.hidden = true; err.textContent = ''; }
   toast('✅ ' + (en ? 'Text saved' : 'Texto guardado'));
+  // (LOTE DETALLE-PANTALLA-PROPIA) En la pantalla propia del posteo el
+  // caption vive dentro del marco IG (no en .pz-hoy-hero-caption): se
+  // re-pinta la vista para que el texto nuevo se vea al instante. En
+  // Inicio manda el retoque en el lugar de arriba, sin re-pintar.
+  try { if (String((typeof location !== 'undefined' && location.hash) || '').indexOf('#/app/post/') === 0 && typeof render === 'function') render(); } catch (e) {}
 }
 // «Rehacer» de primer nivel en la fila del héroe: un toque llama al
 // flujo vigente (hfRedoPost → photo-restyle, contador incluido) y la
@@ -39870,13 +39907,20 @@ function hfDetailBind(root) {
       if (pend.tile && document.contains(pend.tile) && location.hash === pend.hash) {
         // (LOTE DETALLE-SIMPLE-DIRECTO A) Borrador/programado -> aprobación DIRECTA, sin
         // overlay .hf-dcard intermedio y sin flicker (navegación por hash, no overlay).
-        // Publicado: camino vigente (hfDetailOpen; su foto abre el lightbox) — no va a
-        // aprobación. (SACAR-CORAZÓN 6/11: el doble toque ya no aprueba en su
+        // (SACAR-CORAZÓN 6/11: el doble toque ya no aprueba en su
         // lugar; solo re-arma este defer.)
+        // (LOTE DETALLE-PANTALLA-PROPIA) El publicado también va a su
+        // pantalla propia (#/app/post/<id>: el marco de Instagram de v1413
+        // + las capas de Posty), como dictó el dueño: primero el feed,
+        // después el detalle, en pantallas distintas. El overlay
+        // hfDetailOpen queda sin este caller (su único caller era este).
+        // La capa de ampliación que el propio toque pudo abrir (el hover
+        // de bindScfMinis dispara a los 130 ms) se cierra al navegar,
+        // igual que hacía hfDetailOpen al abrir: la capa vive en el body
+        // y sobreviviría al cambio de pantalla.
         try {
-          const stD = (pend.post && String(pend.post.status || '')) || (pend.tile && pend.tile.dataset && String(pend.tile.dataset.status || ''));
-          if (stD === 'draft' || stD === 'scheduled') location.hash = '#/app/post/' + encodeURIComponent(pend.post.id);
-          else hfDetailOpen(pend.post, pend.tile);
+          try { scfClosePop(true); } catch (e3) {}
+          location.hash = '#/app/post/' + encodeURIComponent(pend.post.id);
         } catch (e2) {}
       }
     }, 300);
@@ -42047,7 +42091,29 @@ async function approvalPostView(id) {
   // donde trae un dato que la píldora no tiene: el borrador (su
   // hora propuesta, «Saldría… · si lo aceptás») y el publicado
   // real (su hora real de salida, «Salió…», en whenPub).
-  return `<div class="apv-wrap">
+  // (LOTE DETALLE-PANTALLA-PROPIA · dueño 29/11: «me sigue apareciendo el
+  // posteo arriba, y abajo el feed») El detalle es UNA pantalla propia: el
+  // cuerpo es el héroe del posteo (pzHoyCardHTML hero — el marco de
+  // Instagram de v1413 + editor en el lugar + tira de chat + fila compacta
+  // Editar/Frenar/Eliminar/Rehacer), el mismo que Inicio muestra en su
+  // tarjeta de hoy, pero acá SIN nada de Inicio alrededor: el router pinta
+  // solo esta vista (ni perfil, ni grilla, ni tira de la semana). Del
+  // detalle anterior se conserva lo que el héroe no trae: la píldora de
+  // estado con «Ver en Instagram» (apvPill), la línea de hora real del
+  // borrador/publicado, el aviso de revisión, el bloque Aceptar del
+  // borrador y la zona del publicado (Pedir un cambio / Compartir en el
+  // chat). La zona de venta del programado NO se repite: sus acciones
+  // (Frenar/Eliminar) ya viven en la fila compacta del héroe. Si el héroe
+  // no se puede armar (sin foto o error), cae a la composición anterior
+  // completa: el detalle nunca queda vacío.
+  let apvHeroHTML = '';
+  try {
+    if (p.image_path && typeof pzHoyCardHTML === 'function') {
+      apvHeroHTML = pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null });
+    }
+  } catch (e) { apvHeroHTML = ''; }
+  if (!apvHeroHTML) {
+    return `<div class="apv-wrap">
     ${apvBack}
     ${media}
     ${apvCleanTog}
@@ -42060,6 +42126,20 @@ async function approvalPostView(id) {
     ${apvZonaHTML}
     ${hfAskChangeBtnHTML(p)}
     ${(typeof pzVozStripHTML === 'function') ? pzVozStripHTML(p) : ''}
+  </div>`;
+  }
+  return `<div class="apv-wrap">
+    ${apvBack}
+    ${apvReviewNotice}
+    <div class="apv-pillrow">${apvPill(p, d, dOk)}</div>
+    ${apvStoryLine}
+    ${apvHeroHTML}
+    ${apvCleanTog}
+    ${(dOk && (isDraft || whenPub)) ? `<div class="apv-when">⏰ ${esc(whenTxt)}</div>` : ''}
+    ${String(p.overlay_text || '').trim() ? `<div class="apv-overlay">${en ? 'Text on the photo' : 'Texto en la foto'}: "${esc(String(p.overlay_text).trim())}"</div>` : ''}
+    ${draftActions}
+    ${(st === 'published') ? apvZonaHTML : ''}
+    ${hfAskChangeBtnHTML(p)}
   </div>`;
 }
 // LOTE 1 · ítem 3: menú completo en el detalle. Reusa handlers vigentes:
@@ -42267,9 +42347,13 @@ function bindApprovalPost() {
     }, { passive: true });
   }
   // (LOTE DETALLE-3) Foto limpia en apv (misma regla que el detalle).
+  // (LOTE DETALLE-PANTALLA-PROPIA) El héroe de esta pantalla (marco IG +
+  // editor en el lugar + tira de chat + fila compacta) se cablea con el
+  // mismo bind del héroe de Inicio, acotado a esta vista.
+  try { const apvRootEl = document.querySelector('.apv-wrap'); if (apvRootEl && typeof pzHoyBind === 'function') pzHoyBind(apvRootEl); } catch (e) {}
   const apvCleanBtn = document.querySelector('[data-apv-clean]');
   if (apvCleanBtn) {
-    try { hfCleanWire(apvCleanBtn, (typeof ME !== 'undefined' && ME && ME.lang === 'en'), document.querySelector('.apv-media'), document.querySelector('.apv-media .hf-d-track')); } catch (e) {}
+    try { hfCleanWire(apvCleanBtn, (typeof ME !== 'undefined' && ME && ME.lang === 'en'), document.querySelector('.pz-ig-media') || document.querySelector('.apv-media'), document.querySelector('.pz-ig-media .hf-d-track') || document.querySelector('.apv-media .hf-d-track')); } catch (e) {}
   }
   // (LOTE 17) El mini-chat de esta vista también rota su placeholder.
   try { pzAskPhStart(); } catch (e) {}
