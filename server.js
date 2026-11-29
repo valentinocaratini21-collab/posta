@@ -5644,9 +5644,19 @@ app.post('/api/auth/device-issue', requireAuth, (req, res) => {
   res.json({ ok: true, device_token: issued.token, expires_at: issued.expiresAt });
 });
 
+// (LOTE BIENVENIDA-PRIMERA-ENTRADA · v1418) Sello de la presentación
+// de primera entrada: la cuenta la ve UNA sola vez en su vida. El
+// cliente lo llama al mostrarla (y al cerrarla); sellar es idempotente
+// y nunca pisa un sello anterior.
+app.post('/api/welcome/seen', requireAuth, (req, res) => {
+  try {
+    db.prepare('UPDATE users SET welcome_seen_at = ? WHERE id = ? AND COALESCE(welcome_seen_at, 0) = 0').run(Date.now(), req.session.userId);
+    res.json({ ok: true, welcome_seen: true });
+  } catch (e) { res.status(500).json({ ok: false, error: 'welcome_seen' }); }
+});
 app.get('/api/auth/me', (req, res) => {
   if (!req.session.userId) return res.json({ user: null });
-  const user = db.prepare('SELECT id, email, created_at, plan, plan_status, mp_preapproval_id, mp_payer_email, stripe_customer_id, stripe_subscription_id, trial_ends_at, trial_extended_until, trial_started_at, email_verified, lang, founder_number, founder_public, founder_price, founder_currency, founder_plan, founder_price_at, bambooty_shell, is_guest, guest_ig FROM users WHERE id = ?').get(req.session.userId);
+  const user = db.prepare('SELECT id, email, created_at, plan, plan_status, mp_preapproval_id, mp_payer_email, stripe_customer_id, stripe_subscription_id, trial_ends_at, trial_extended_until, trial_started_at, email_verified, lang, founder_number, founder_public, founder_price, founder_currency, founder_plan, founder_price_at, bambooty_shell, is_guest, guest_ig, welcome_seen_at FROM users WHERE id = ?').get(req.session.userId);
   if (!user) return res.json({ user: null });
   // Sello de fundador (red de seguridad): cualquier alta paga real —MP, Stripe
   // o manual— recibe su número al primer /me, en orden, hasta 200.
@@ -5681,6 +5691,7 @@ app.get('/api/auth/me', (req, res) => {
   res.json({
     user: {
       id: user.id,
+      welcome_seen: !!user.welcome_seen_at, // (LOTE BIENVENIDA-PRIMERA-ENTRADA · v1418) la presentación de primera entrada ya se mostró
       bambooty_shell: !!user.bambooty_shell,
       email: user.email,
       email_verified: !!user.email_verified,
@@ -50565,7 +50576,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1417';
+const BUILD_ID = '20261105-v1418';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -2019,6 +2019,7 @@ try { db.exec(`ALTER TABLE users ADD COLUMN week_share_on INTEGER DEFAULT 0`); }
 // el riel de cobro cae al respaldo de siempre (país del aparato). Cuando
 // existe, MANDA sobre el aparato para el precio y el riel del plan único.
 try { db.exec(`ALTER TABLE users ADD COLUMN business_country TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE users ADD COLUMN welcome_seen_at INTEGER DEFAULT 0`); } catch (e) { /* ya existe */ }
 // Backfill idempotente (corre en cada boot, solo sube de nivel): nadie regresa
 // de nivel por la migración — conserva lo ganado con los mecanismos viejos.
 try { db.exec(`UPDATE users SET trust_level = 2 WHERE COALESCE(autopilot_enabled, 0) = 1 AND COALESCE(trust_level, 0) < 2`); } catch (e) {}

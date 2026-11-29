@@ -30,10 +30,10 @@ const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'utf8');
 
 console.log('\n— A. Estáticos: sellos, enganches y forma de la hoja —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1417'"), 'A1 · BUILD de server.js en v1417');
-ok(APP.includes("const PZ_BUILD = '20261105-v1417'"), 'A2 · PZ_BUILD de app.js en v1417 (paridad)');
-ok(IDX.includes('app.js?v=1000'), 'A3 · index ES sirve app.js?v=1000');
-ok(IDX.includes('styles.css?v=20261408') && IDXEN.includes('styles.css?v=20261408'), 'A4 · styles?v=20261408 intacto en AMBOS index (este lote no toca CSS)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1418'"), 'A1 · BUILD de server.js en v1418 (re-sello v1418)');
+ok(APP.includes("const PZ_BUILD = '20261105-v1418'"), 'A2 · PZ_BUILD de app.js en v1418 (paridad, re-sello v1418)');
+ok(IDX.includes('app.js?v=1001'), 'A3 · index ES sirve app.js?v=1001 (re-sello v1418)');
+ok(IDX.includes('styles.css?v=20261409') && IDXEN.includes('styles.css?v=20261409'), 'A4 · styles?v=20261409 en AMBOS index (re-sello v1418: la bienvenida sumó su CSS)');
 ok(APP.includes('function maybeShowOnbPaySheet(tab)'), 'A5 · la hoja existe (maybeShowOnbPaySheet)');
 ok(APP.includes('if (isReg) { try { PZ_ONB_PAY_PENDING = true; } catch (e) {} }'), 'A6 · postAuthLanding(isReg) arma la hoja en el registro fresco');
 ok(APP.includes('try { maybeShowOnbPaySheet(tab); } catch (e) {}'), 'A7 · el router la ofrece al renderizar (junto al popup de IG)');
@@ -88,7 +88,7 @@ console.log('\n— B. VM: el precio sale del riel (país del negocio) —');
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1417', 'C1 · /api/version sirve v1417', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1418', 'C1 · /api/version sirve v1418 (re-sello v1418)', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -99,8 +99,8 @@ console.log('\n— B. VM: el precio sale del riel (país del negocio) —');
     ok(cab.includes('='), 'C2 · el registro fresco nace con sesión');
     const me = await req('GET', '/api/auth/me', null, cab);
     ok(me.json && me.json.user && me.json.user.plan_status === 'trial', 'C3 · la cuenta fresca está en prueba (la hoja es para ella)', JSON.stringify(me.json && me.json.user && me.json.user.plan_status));
-    const bundle = await (await fetch(`${BASE}/app.js?v=1000`)).text();
-    ok(bundle.includes('pzOnbPaySheet') && bundle.includes('20261105-v1417'), 'C4 · el bundle servido trae la hoja y el sello v1417');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1001`)).text();
+    ok(bundle.includes('pzOnbPaySheet') && bundle.includes('20261105-v1418'), 'C4 · el bundle servido trae la hoja y el sello vigente (re-sello v1418)');
     // (El index anónimo sirve la página de lista hasta el 1/2 — patrón
     // documentado de la casa: el ?v= del index de la app se verifica en
     // el archivo (A3) y en el blob pusheado, no en el servido anónimo.)
@@ -130,6 +130,10 @@ console.log('\n— B. VM: el precio sale del riel (país del negocio) —');
       const page = await ctx.newPage();
       await page.goto(BASE + '/#/app/inicio', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(2500);
+      // (Re-sello v1418) La bienvenida de primera entrada va primera:
+      // se salta (queda sellada) y la hoja de cierre tiene su turno.
+      await page.evaluate(() => { const sk = document.getElementById('pzWelcomeSkip'); if (sk) sk.click(); });
+      await page.waitForTimeout(700);
       return { ctx, page };
     }
     { // ES · zona AR → precio MP

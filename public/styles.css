@@ -7654,3 +7654,19 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
 .pz-chat-anterior{display:block;margin:2px auto 10px;background:none;border:none;color:var(--mut);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;padding:6px 10px;text-decoration:underline;text-underline-offset:3px}
 .pz-idea-anterior-btn{margin-top:10px}
 .pz-idea-anterior{margin-top:8px;padding-top:10px;border-top:1.5px dashed var(--line)}
+
+/* (LOTE BIENVENIDA-PRIMERA-ENTRADA · v1418) La presentación de primera
+   entrada: degradé splash de la casa, wordmark, el video de Posty
+   trabajando (o su cara si el video falla), la burbuja que rota y los
+   puntos; «Saltar» siempre arriba y «Empezar» amarillo al final. */
+.pz-welcome-ov{position:fixed;inset:0;z-index:10006;background:linear-gradient(168deg,#3EA6DB 0%,#2793C8 34%,#1B6FA0 68%,#0A1E33 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 22px calc(28px + env(safe-area-inset-bottom));box-sizing:border-box;color:#fff}
+.pz-welcome-word{font-weight:800;font-size:34px;letter-spacing:-.5px;color:#fff;margin:0 0 18px}
+.pz-welcome-vid{width:min(300px,72vw);aspect-ratio:4/5;object-fit:cover;border-radius:22px;box-shadow:0 18px 44px rgba(4,24,43,.45);background:rgba(255,255,255,.08);display:block}
+.pz-welcome-face{width:min(300px,72vw);aspect-ratio:4/5;object-fit:contain;display:block}
+.pz-welcome-bub{margin:22px 0 0;min-height:56px;max-width:340px;text-align:center;font-size:18.5px;line-height:1.45;font-weight:600;color:#fff;display:flex;align-items:center;justify-content:center}
+.pz-welcome-dots{display:flex;gap:7px;margin:14px 0 0}
+.pz-welcome-dot{width:8px;height:8px;border-radius:50%;border:none;padding:0;background:rgba(255,255,255,.35);cursor:pointer}
+.pz-welcome-dot.on{background:#FEC14D;transform:scale(1.25)}
+.pz-welcome-skip{position:absolute;top:calc(14px + env(safe-area-inset-top));right:16px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 16px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.pz-welcome-go{margin:20px 0 0;background:#FEC14D;color:#0A1E33;border:none;border-radius:999px;padding:14px 42px;font-family:inherit;font-size:16.5px;font-weight:800;cursor:pointer;box-shadow:0 10px 26px rgba(4,24,43,.35);opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease}
+.pz-welcome-go.on{opacity:1;pointer-events:auto;transform:none}

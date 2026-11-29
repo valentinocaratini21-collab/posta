@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1417';
+const PZ_BUILD = '20261105-v1418';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -26879,6 +26879,98 @@ try {
     }, true);
   }
 } catch (e) {}
+// ===== LOTE BIENVENIDA-PRIMERA-ENTRADA (v1418 · paquete ARMA TODO,
+// lote 2) =====
+// La presentación de PRIMERA entrada: una sola vez por cuenta en su
+// vida (users.welcome_seen_at; /api/auth/me lo expone como
+// welcome_seen y POST /api/welcome/seen lo sella). Sobre el degradé
+// splash de la casa: el wordmark, el video de Posty trabajando (la
+// cara REAL actual, /posty-working.mp4 — nunca los archivos de la
+// cara vieja) y la burbuja con las 6 líneas. «Saltar» siempre;
+// «Empezar» amarillo al llegar la última línea. Se sella AL MOSTRAR
+// (con respaldo local por uid): ni un cierre a mitad la repite. Si el
+// video falla, la cara queda de imagen y la entrada sigue: la
+// bienvenida nunca bloquea. La línea 5 dice la verdad de
+// SIN-VERIFICACIÓN (v1379): los posteos salen solos, sin aprobación.
+const PZ_WELCOME_LINEAS = {
+  es: ['Hola, soy Posty.', 'Posteo todos los días en el Instagram de tu negocio.', 'Trabajo con tus productos reales — ni fotos tenés que mandar.', 'También respondo los comentarios y los mensajes.', 'Cada posteo te llega listo y sale solo, todos los días.', 'Y si querés cambiar algo, me lo pedís por el chat.'],
+  en: ["Hi, I'm Posty.", "I post every day on your business's Instagram.", "I work with your real products — you don't even have to send photos.", 'I also reply to comments and messages.', 'Every post reaches you ready and goes out on its own, every day.', 'And if you want to change anything, just ask me in the chat.'],
+};
+let PZ_WELCOME_OPEN = false;
+let PZ_WELCOME_TIMER = null;
+function pzWelcomeKey() { return 'posta_welcome_seen_' + ((typeof ME !== 'undefined' && ME && ME.id) || 'anon'); }
+function pzWelcomeSellar() {
+  try { localStorage.setItem(pzWelcomeKey(), '1'); } catch (e) {}
+  try { if (typeof ME !== 'undefined' && ME) ME.welcome_seen = true; } catch (e) {}
+  try { api.post('/api/welcome/seen', {}).catch(() => {}); } catch (e) {}
+}
+function pzWelcomeCerrar() {
+  if (PZ_WELCOME_TIMER) { clearInterval(PZ_WELCOME_TIMER); PZ_WELCOME_TIMER = null; }
+  PZ_WELCOME_OPEN = false;
+  const ov = document.querySelector('.pz-welcome-ov');
+  if (ov) ov.remove();
+  // Cerrada la bienvenida, la hoja de cierre del onboarding (v1417),
+  // si está armada, tiene su turno.
+  try { setTimeout(() => { try { maybeShowOnbPaySheet(); } catch (e) {} }, 350); } catch (e) {}
+}
+function maybeShowWelcome(tab) {
+  try {
+    if (PZ_WELCOME_OPEN) return;
+    if (tab && tab !== 'inicio') return;
+    if (typeof ME === 'undefined' || !ME || !ME.id) return;
+    if (ME.welcome_seen) return;
+    try {
+      if (localStorage.getItem(pzWelcomeKey())) {
+        // Este aparato ya la vio y el servidor todavía no lo refleja
+        // en la sesión: se lo sellamos y no se muestra.
+        ME.welcome_seen = true;
+        try { api.post('/api/welcome/seen', {}).catch(() => {}); } catch (e) {}
+        return;
+      }
+    } catch (e) {}
+    PZ_WELCOME_OPEN = true;
+    pzWelcomeSellar(); // se sella AL MOSTRAR: ni un cierre a mitad la repite
+    const en = ME.lang === 'en';
+    const lineas = en ? PZ_WELCOME_LINEAS.en : PZ_WELCOME_LINEAS.es;
+    const ov = document.createElement('div');
+    ov.className = 'pz-welcome-ov'; ov.id = 'pzWelcomeOv';
+    ov.innerHTML = `<button type="button" class="pz-welcome-skip" id="pzWelcomeSkip">${en ? 'Skip' : 'Saltar'}</button>
+    <p class="pz-welcome-word">Posty.</p>
+    <video class="pz-welcome-vid" id="pzWelcomeVid" src="/posty-working.mp4" poster="/posty-splash-cara.webp" autoplay muted loop playsinline></video>
+    <img class="pz-welcome-face" id="pzWelcomeFace" src="/posty-splash-cara.webp" alt="" style="display:none">
+    <p class="pz-welcome-bub" id="pzWelcomeBub"></p>
+    <div class="pz-welcome-dots" id="pzWelcomeDots">${lineas.map((_, i) => `<button type="button" class="pz-welcome-dot${i === 0 ? ' on' : ''}" data-pzwd="${i}" aria-label="${en ? 'Line' : 'Línea'} ${i + 1}"></button>`).join('')}</div>
+    <button type="button" class="pz-welcome-go" id="pzWelcomeGo">${en ? 'Start' : 'Empezar'}</button>`;
+    document.body.appendChild(ov);
+    const vid = document.getElementById('pzWelcomeVid');
+    const face = document.getElementById('pzWelcomeFace');
+    const bub = document.getElementById('pzWelcomeBub');
+    const go = document.getElementById('pzWelcomeGo');
+    const dots = Array.from(ov.querySelectorAll('.pz-welcome-dot'));
+    let idx = 0;
+    const pintar = () => {
+      if (bub) bub.textContent = lineas[idx];
+      dots.forEach((d, i) => d.classList.toggle('on', i === idx));
+      if (go && idx === lineas.length - 1) go.classList.add('on');
+    };
+    pintar();
+    if (vid) {
+      const cae = () => { try { vid.style.display = 'none'; } catch (e) {} if (face) face.style.display = 'block'; };
+      vid.addEventListener('error', cae);
+      if (vid.networkState === 3) cae();
+      try { const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {}
+    }
+    dots.forEach((d) => { d.onclick = () => { idx = Number(d.getAttribute('data-pzwd')) || 0; pintar(); }; });
+    PZ_WELCOME_TIMER = setInterval(() => {
+      if (!document.getElementById('pzWelcomeOv')) { pzWelcomeCerrar(); return; }
+      if (idx < lineas.length - 1) { idx++; pintar(); }
+      else if (PZ_WELCOME_TIMER) { clearInterval(PZ_WELCOME_TIMER); PZ_WELCOME_TIMER = null; }
+    }, 3600);
+    const skip = document.getElementById('pzWelcomeSkip');
+    if (skip) skip.onclick = pzWelcomeCerrar;
+    if (go) go.onclick = pzWelcomeCerrar;
+  } catch (e) { PZ_WELCOME_OPEN = false; }
+}
 function maybeShowIgPopup(tab) {
   try {
     if (!ME || !PROFILE) { igPopupSkipLog('sin_sesion', tab); return; }
@@ -27667,6 +27759,7 @@ function pzPrefetchKick() {
   handleIgResult();    // toast del OAuth (?ig=) en cualquier pantalla
   handleIgAdsResult(); // (LOTE CAMINO-CLIENTE-ADS) toast de la conexión publicitaria (?igads=)
   renderIgResume(); // banner "terminar de conectar" si el OAuth quedó a medias
+  try { maybeShowWelcome(tab); } catch (e) {} // (LOTE BIENVENIDA-PRIMERA-ENTRADA · v1418) la presentación de primera entrada va primera
   maybeShowIgPopup(tab); // popup de conectar Instagram (primer ingreso; el gate ig_pending vive adentro: el wow lo atraviesa)
   try { maybeShowOnbPaySheet(tab); } catch (e) {} // (LOTE PAGO-AL-FINAL-DEL-ONBOARDING · v1417) hoja de cierre del registro fresco, una vez por cuenta
   try { pzIgMomAutoChecks(tab); } catch (e) {} // (MOMENTOS-CLAVE) hora19 / semana3 según el estado ya cargado
