@@ -225,6 +225,7 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
         count: tiles.length, tiles: info,
         reel: bySrc('film-push-dia-v3-cover-a'), carrusel: bySrc('carrusel-8-es-1'), equipo: bySrc('equipo-es'),
         hoyChip: [...document.querySelectorAll('#inicioView .hf-chip')].map(e => e.textContent.trim()),
+        hoyBadge: !!document.querySelector('#inicioView .hf-tile .hf-hoy-badge'),
         glyphs: document.querySelectorAll('#inicioView .hf-grid .hf-glyph').length,
       };
     });
@@ -240,7 +241,14 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
     t(!!m.reel && m.reel.isCover && m.reel.objPos === '50% 50%',
       '2g cover del reel 9:00: sigue su posición guardada (50% 50%), no se pisó', m.reel && m.reel.objPos);
     t(m.tiles.every(x => !x.objPos || x.objPos === '50% 50%'), '2h [FIX] ningún media de la grilla queda en 50% 30%');
-    t(m.hoyChip.some(x => /Hoy · 19:00/.test(x)), '2i capa del dueño: chapita «Hoy · 19:00» presente', JSON.stringify(m.hoyChip));
+    // (RE-PIN INICIO-FEED-PRIMERO · v1423 · 29/11) 2i buscaba la
+    // chapita «Hoy · 19:00» (.hf-chip) EN el Inicio: vivía en el
+    // héroe, y el héroe salió del Inicio. La capa del dueño para el
+    // posteo de hoy en el Inicio es ahora el badge HOY de su casilla
+    // en la grilla; la chapita «Hoy · 19:00» sigue viva en la
+    // pantalla propia del posteo (la cubre detalle-pantalla §B/D).
+    t(m.hoyBadge, '2i capa del dueño en la grilla: la casilla de hoy lleva su badge HOY', 'hoyBadge=' + m.hoyBadge);
+    t(m.hoyChip.length === 0, '2i-bis la chapita del héroe ya NO está en el Inicio (se mudó a la pantalla del posteo)', JSON.stringify(m.hoyChip));
     t(m.glyphs >= 2, '2j glyphs de tipo (reel + carrusel) presentes', 'glyphs=' + m.glyphs);
     await browser.close();
   } catch (e) {

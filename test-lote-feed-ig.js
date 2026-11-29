@@ -201,6 +201,18 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
         await page.waitForTimeout(800);
       }
       await page.waitForTimeout(1200);
+      // (RE-PIN INICIO-FEED-PRIMERO · v1423) La tarjeta del día en la
+      // tira corre un render más y la medición caía dentro de la
+      // animación de entrada de la carta magia (hf-carta-crece: la
+      // tile medida con scale ~1.09 en vuelo, ancho de layout sano).
+      // Se espera a que la transform de la primera tile se asiente:
+      // A8/A9/A10 miden la geometría QUIETA de la grilla.
+      await page.waitForFunction(() => {
+        const t = document.querySelector('#inicioView .hf-grid .hf-tile');
+        if (!t) return false;
+        const tf = getComputedStyle(t).transform;
+        return tf === 'none' || tf === 'matrix(1, 0, 0, 1, 0, 0)';
+      }, { timeout: 9000 }).catch(() => {});
       const m = await page.evaluate(() => {
         const R = (el) => el ? el.getBoundingClientRect() : null;
         const head = document.querySelector('#inicioView .hf-head');

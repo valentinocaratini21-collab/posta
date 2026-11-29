@@ -160,9 +160,12 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
       await page.goto(BASE + '/#' + hash, { waitUntil: 'load' });
       await page.waitForSelector('.pz-shell-head', { timeout: 20000 }).catch(() => {});
       if (hash.includes('inicio')) {
-        // la tarjeta de hoy llega tras profile/live-grid: esperar de verdad
+        // la tarjeta del día llega tras profile/live-grid: esperar de
+        // verdad. (RE-PIN INICIO-FEED-PRIMERO v1423: el héroe
+        // .pz-hoy-hoy ya no vive en el Inicio; la primera tarjeta del
+        // Inicio es el detalle del día de la tira.)
         for (let i = 0; i < 40; i++) {
-          const hay = await page.evaluate(() => !!document.querySelector('.pz-hoy-hoy'));
+          const hay = await page.evaluate(() => !!document.querySelector('.pz-hoy-tira-detalle'));
           if (hay) break;
           await page.waitForTimeout(500);
         }
@@ -177,6 +180,7 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
         const head = document.querySelector('.pz-shell-head');
         const tira = document.querySelector('#inicioView .pz-semana-mini');
         const hero = document.querySelector('.pz-hoy-hoy');
+        const detalle = document.querySelector('#inicioView .pz-hoy-tira-detalle');
         return {
           clase: app ? app.className : '',
           padTop: app ? getComputedStyle(app).paddingTop : null,
@@ -184,6 +188,7 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
           headTop: head ? Math.round(head.getBoundingClientRect().top) : null,
           tiraTop: tira ? Math.round(tira.getBoundingClientRect().top) : null,
           heroTop: hero ? Math.round(hero.getBoundingClientRect().top) : null,
+          detalleTop: detalle ? Math.round(detalle.getBoundingClientRect().top) : null,
           scrollH: document.documentElement.scrollHeight,
         };
       });
@@ -197,7 +202,13 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
     t(ini.padTop === '0px', 'A1 [FIX] .bb-app en Inicio ya no compensa la cabecera fija (padding-top 0)', ini.padTop);
     t(ini.headPos === 'relative' && ini.headTop === 0, 'A2 [FIX] el encabezado arranca en el borde superior (top 0, en línea)', JSON.stringify(ini));
     t(ini.tiraTop !== null && ini.tiraTop <= 70, 'A3 [FIX] la tira de la semana sube al alto del encabezado (~64)', 'tiraTop=' + ini.tiraTop);
-    t(ini.heroTop !== null && ini.heroTop <= 150, 'A4 [FIX] la tarjeta de hoy arranca ~64px más arriba que en la base (198)', 'heroTop=' + ini.heroTop);
+    // (RE-PIN INICIO-FEED-PRIMERO v1423) A4 medía el alto del héroe
+    // «EL POSTEO DE HOY»: el héroe salió del Inicio (el Inicio es el
+    // perfil con su grilla). La nueva verdad: no hay héroe en el
+    // Inicio y la primera tarjeta — el detalle del día de la tira —
+    // arranca pegada a la tira, sin banda muerta nueva.
+    t(ini.heroTop === null, 'A4a [INICIO-FEED-PRIMERO] el héroe ya NO está en el Inicio', 'heroTop=' + ini.heroTop);
+    t(ini.detalleTop !== null && ini.detalleTop <= 210, 'A4b [FIX] la primera tarjeta del Inicio (el día, en la tira) arranca arriba, sin banda muerta', 'detalleTop=' + ini.detalleTop);
 
     console.log('== Navegador: Subir (la cabecera fija NO se toca) ==');
     const sub = await medir('/app/subir');

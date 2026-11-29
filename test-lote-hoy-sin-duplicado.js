@@ -186,8 +186,8 @@ t(!APP.includes('Es el posteo de arriba'), '§0: la nota «Es el posteo de arrib
 t(!APP.includes('note-line') && !CSS.includes('note-line'), '§0: la clase .note-line muere en app.js y styles.css (×0)');
 t(extractFunc('pzHoyHoyHTML').includes('data-pz-cuenta-sale') && extractFunc('pzHoyHoyHTML').includes('sinCuando'),
   '§0: pzHoyHoyHTML rinde la cuenta (data-pz-cuenta-sale) y pasa sinCuando');
-t(extractFunc('pzHoyTiraDetalleHTML').includes('PZ_HOY_POST_ID'),
-  '§0: pzHoyTiraDetalleHTML compara contra PZ_HOY_POST_ID');
+t(!extractFunc('pzHoyTiraDetalleHTML').includes('PZ_HOY_POST_ID'),
+  '§0: pzHoyTiraDetalleHTML YA NO compara contra PZ_HOY_POST_ID (RE-PIN INICIO-FEED-PRIMERO v1423: la supresión murió con el héroe)');
 t(CSS.includes('.pz-hoy-hoy-head .pz-hoy-hoy-right') && CSS.includes('.pz-hoy-hoy-head .pz-hoy-cuenta'),
   '§0: styles.css trae el grupo derecho de la cabecera + la cuenta en cabecera');
 t(!APP.includes('Sin tu OK, no sale nada'), '§0: 0 referencias al saludo viejo en app.js');
@@ -230,6 +230,16 @@ t(!tiraPend[1].revelado && tiraPend[1].post && tiraPend[1].post.id === 582,
   '§1: mañana BLOQUEADO mientras el de hoy no sale');
 
 // ---------- §2: la duplicada muere ----------
+// (RE-PIN INICIO-FEED-PRIMERO · v1423 · 29/11 · dueño: «me sigue
+// apareciendo el posteo arriba, y el feed abajo») El héroe salió del
+// Inicio, así que la premisa de este §2 — el detalle de hoy se
+// suprime porque la tarjeta principal de arriba ya lo muestra —
+// quedó SUPERADA: sin héroe, el detalle de hoy SÍ se rinde (es la
+// tarjeta del día; el posteo abierto vive solo en su pantalla,
+// v1414). Las aserciones de supresión de este §2 describen la verdad
+// pre-v1423 y quedan para re-base junto con la extracción rota de
+// §0 (pzIsPubReal), igual que el pin de §4 de abajo. El pin §0 de la
+// comparación contra PZ_HOY_POST_ID ya va actualizado arriba.
 console.log('— §2: la duplicada muere');
 const tiraOpts = (sel) => ({ en: false, tz: TZ, hoyKey: '2026-11-09', sel });
 // Con la tarjeta principal arriba (inicioView pone PZ_HOY_POST_ID=583):

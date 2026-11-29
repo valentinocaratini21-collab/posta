@@ -28,7 +28,13 @@
    - Guardar el caption desde el detalle re-pinta la vista (el texto
      vive dentro del marco); en Inicio sigue el retoque en el lugar.
    §A estáticos · §B VM (approvalPostView real por estado) · §C boot
-   real + API · §D Chromium táctil (los 5 casos del encargo + QA). */
+   real + API · §D Chromium táctil (los 5 casos del encargo + QA).
+   (RE-PIN LOTE INICIO-FEED-PRIMERO · v1423 · 29/11: el héroe salió
+   del Inicio — el Inicio es el perfil con su grilla y el posteo vive
+   solo en esta pantalla. D1 ahora afirma la NUEVA verdad (Inicio SIN
+   marco) y el caso (1) abre el posteo de hoy tocando su casilla de
+   la grilla, no la media del héroe; los pins de sello van a v1423.
+   El resto de la suite — la pantalla propia misma — no cambia.) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -52,10 +58,10 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Argentina/Buenos_Aires';
 
 console.log('\n— A. Estáticos: sellos y forma de la pantalla propia —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1414'"), 'A1 · BUILD de server.js en v1414');
-ok(APP.includes("const PZ_BUILD = '20261105-v1414'"), 'A2 · PZ_BUILD de app.js en v1414 (paridad)');
-ok(IDX.includes('app.js?v=997'), 'A3 · index ES sirve app.js?v=997');
-ok(IDX.includes('styles.css?v=20261408') && IDXEN.includes('styles.css?v=20261408'), 'A4 · styles?v=20261408 intacto en AMBOS index (este lote no toca CSS)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1423'"), 'A1 · BUILD de server.js en v1423');
+ok(APP.includes("const PZ_BUILD = '20261105-v1423'"), 'A2 · PZ_BUILD de app.js en v1423 (paridad)');
+ok(IDX.includes('app.js?v=1006'), 'A3 · index ES sirve app.js?v=1006');
+ok(IDX.includes('styles.css?v=20261409') && IDXEN.includes('styles.css?v=20261409'), 'A4 · styles?v=20261409 intacto en AMBOS index (este lote no toca CSS)');
 ok(APP.includes('let apvHeroHTML') && APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A5 · approvalPostView compone su pantalla con el héroe (marco IG + capas)');
 ok(APP.includes('if (!apvHeroHTML)') && APP.includes('${apvZonaHTML}'), 'A6 · sin héroe cae a la composición anterior completa (nunca vacío)');
 ok(APP.includes("pzHoyBind(apvRootEl)") && APP.includes("document.querySelector('.apv-wrap')"), 'A7 · bindApprovalPost cablea el héroe con pzHoyBind acotado a la vista');
@@ -178,7 +184,7 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1414', 'C1 · /api/version sirve v1414', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1423', 'C1 · /api/version sirve v1423', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -224,10 +230,10 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     ok(detPub.json && detPub.json.post && detPub.json.post.likes === 128 && detPub.json.post.comments_count === 6, 'C3 · el detalle por API trae likes=128 y comments_count=6 de post_metrics', JSON.stringify(detPub.json && detPub.json.post && { l: detPub.json.post.likes, c: detPub.json.post.comments_count }));
     const detHoy = await req('GET', `/api/posts/${hoyId}`, null, cookie);
     ok(detHoy.json && detHoy.json.post && (detHoy.json.post.likes == null), 'C4 · el programado no trae números (nada inventado)');
-    const bundle = await (await fetch(`${BASE}/app.js?v=997`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1414'") && bundle.includes('apvHeroHTML'), 'C5 · el bundle servido es el del lote');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1006`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1423'") && bundle.includes('apvHeroHTML'), 'C5 · el bundle servido es el del lote');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=997'), 'C6 · el index servido (con sesión) apunta a app.js?v=997');
+    ok(idxHtml.includes('app.js?v=1006'), 'C6 · el index servido (con sesión) apunta a app.js?v=1006');
 
     console.log('\n— D. Chromium táctil: las dos pantallas, separadas —');
     let pw = null;
@@ -263,6 +269,8 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
         if (await sinOverlays()) { await page.waitForTimeout(700); if (await sinOverlays()) break; }
         await page.evaluate(() => {
           const hit = (el) => { try { el.click(); } catch (e) {} };
+          const wsk = document.querySelector('#pzWelcomeSkip'); // (v1418) la bienvenida de primera entrada se salta
+          if (wsk) hit(wsk);
           const ov = document.querySelector('#igFirstOverlay, .pz-exp-overlay');
           if (ov) { const b = [...ov.querySelectorAll('button, a')].find((x) => /después|ahora no|omitir|saltar/i.test(x.textContent)); if (b) hit(b); else ov.remove(); }
           const sheets = [...document.querySelectorAll('body *')].filter((el) => { const cs = getComputedStyle(el); const r = el.getBoundingClientRect(); return cs.position === 'fixed' && Number(cs.zIndex || 0) >= 90 && r.width > 200 && r.height > 200; });
@@ -308,14 +316,24 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     await page.goto(`${BASE}/#/app/inicio`, { waitUntil: 'load' });
     await page.waitForSelector('#inicioView', { timeout: 25000 }).catch(() => {});
     await limpiarOverlays();
-    await esperarEval(page, () => !!document.querySelector('#inicioView .pz-ig'), null, 25000);
+    await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
     await page.waitForTimeout(600);
     const eIni = await estructura();
-    ok(eIni.inicioView && eIni.marcoEnInicio && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.perfilHead, 'D1 · Inicio intacto: héroe con marco + perfil + grilla en su pantalla', JSON.stringify(eIni));
+    // (RE-PIN INICIO-FEED-PRIMERO v1423) D1 afirma la nueva verdad:
+    // el Inicio es el perfil + la grilla, SIN el marco del posteo.
+    ok(eIni.inicioView && !eIni.marcoEnInicio && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.perfilHead, 'D1 · Inicio = perfil + grilla, SIN héroe (INICIO-FEED-PRIMERO: el posteo vive solo en su pantalla)', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-intacto.png'), fullPage: true });
 
     // (1) Abrir el posteo de hoy desde el Inicio → pantalla propia.
-    await page.click('.pz-hoy-hero .pz-ig-media');
+    // (RE-PIN INICIO-FEED-PRIMERO v1423) Se abre tocando su casilla
+    // de la grilla (toque fiel, como el caso del publicado de abajo).
+    const centroTileHoy = await page.evaluate((id) => {
+      const t = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
+      if (!t) return null;
+      const r = t.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }, hoyId);
+    await page.touchscreen.tap(centroTileHoy.x, centroTileHoy.y);
     await esperarEval(page, (id) => location.hash === '#/app/post/' + id, hoyId, 15000);
     await esperarEval(page, () => !!document.querySelector('.apv-wrap .pz-ig'), null, 15000);
     await page.waitForTimeout(500);
