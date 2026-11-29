@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1423';
+const PZ_BUILD = '20261105-v1424';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -31598,14 +31598,15 @@ function pzHoyVaciaPromesaHTML(d, o) {
 function pzHoyTiraDetalleHTML(d, o) {
   try {
     if (!d) return '';
-    // (LOTE HOY-SIN-DUPLICADO · 9/11 · orden Valentino: un posteo, un
-    // lugar, una hora) Si el día seleccionado es hoy Y el posteo es el
-    // que ya muestra la tarjeta principal de arriba (PZ_HOY_POST_ID,
-    // lo pone inicioView al rendirla), el detalle NO se rinde: sería
-    // el mismo posteo dos veces. Hoy sin posteo (invitación al chat)
-    // y los demás días siguen. Sin PZ_HOY_POST_ID (llamada directa,
-    // sin inicioView) el detalle se rinde como antes.
-    if (d.esHoy && d.post && typeof PZ_HOY_POST_ID !== 'undefined' && PZ_HOY_POST_ID != null && String(PZ_HOY_POST_ID) !== '' && String(d.post.id) === String(PZ_HOY_POST_ID)) return '';
+    // (LOTE INICIO-FEED-PRIMERO · dueño 29/11) La supresión de
+    // HOY-SIN-DUPLICADO (9/11) muere con el héroe: existía solo porque
+    // la tarjeta principal de arriba ya mostraba el posteo de hoy en
+    // grande. Sin héroe en el Inicio, el detalle del día seleccionado
+    // ES la tarjeta del día — también hoy: la finita con su Impulsar
+    // y su «Recomendación de Posty» cuando el posteo es el recomendado
+    // — y tocarla abre la pantalla propia del posteo
+    // (data-pz-hoy-detalle). El posteo abierto sigue viviendo en un
+    // solo lugar: su pantalla.
     const en = !!(o && o.en);
     const tz = (o && o.tz) || undefined;
     const labelsFull = en ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -34219,7 +34220,7 @@ async function inicioView() {
     return `<div id="pzHoyAprobar"${PZ_HOY_VIEW === 'aprobar' ? '' : ' hidden'}>`
       + pzHoySpeechHTML({ hoyPost: hoyPostR1, pendientes: needOKR1, haySemana: haySemanaR1, en: enHome, tz, manual: modoR1.manual, needOK: needOKR1, schedSolo: schedSoloR1, insight: insightHoy })
       + '' /* (LOTE DETALLE-E-INICIO-SIMPLES · dueño 25/11) Sin segundo encabezado: «Para aprobar · N» duplicaba el del posteo de hoy (que queda, con su pastilla de hora); el conteo de pendientes vive en el saludo, como el resto de los conteos. */
-      + (hoyPostR1 ? pzHoyHoyHTML(hoyPostR1, { en: enHome, tz, prop: HF_PROPS[hoyPostR1.id] || proposedLabelFor(hoyPostR1, pl.proposals, tz) }) : '')
+      + '' /* (LOTE INICIO-FEED-PRIMERO · dueño 29/11, sobre v1414 vivo: «me sigue apareciendo el posteo arriba, y el feed abajo») El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio: el Inicio ES el perfil con su grilla (su diseño opción 5 + su regla EL FEED MANDA — como el perfil de Instagram, sin ningún posteo clavado arriba). El posteo de hoy queda en la grilla como su casilla (borde dorado y pill/chip de siempre) y en su pantalla propia (#/app/post/<id>, v1414), que conserva todo lo que el héroe hacía: marco IG, editor en el lugar, tira de chat y fila Editar/Frenar/Eliminar/Rehacer. pzHoyHoyHTML y pzHoyCardHTML quedan definidos (el detalle usa pzHoyCardHTML en modo hero); solo se retira la instancia del héroe en el Inicio. */
       + pzWowConnectHTML({ post: wowPostR1, posts: allPosts, tz, en: enHome, justConnected: wowJustConnectedR1 })
       + pzTrialAvisoHTML({ hoyPost: hoyPostR1, posts: allPosts, hoyKey: hoyKeyR1, tz, en: enHome })
       + pzPostWowEmailHTML({ hoyPost: hoyPostR1, en: enHome })

@@ -30,14 +30,16 @@ const EN_NUEVA = 'posting — and every post goes out on its own, every day; you
 const EN_VIEJA = 'with your one-tap approval when human judgment is needed';
 
 console.log('\n— A. Estáticos: sellos y las cuatro copias —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1423'"), 'A1 · BUILD de server.js en v1423');
-ok(APP.includes("const PZ_BUILD = '20261105-v1423'"), 'A2 · PZ_BUILD de app.js en v1423 (paridad)');
-ok(IDX.includes('app.js?v=1006'), 'A3 · index ES sirve app.js?v=1006');
+ok(SRV.includes("const BUILD_ID = '20261105-v1424'"), 'A1 · BUILD de server.js en v1423');
+ok(APP.includes("const PZ_BUILD = '20261105-v1424'"), 'A2 · PZ_BUILD de app.js en v1423 (paridad)');
+ok(IDX.includes('app.js?v=1007'), 'A3 · index ES sirve app.js?v=1007 (re-sello de la reparación v1424)');
 ok(APP.includes(ES_NUEVA), 'A4 · la FAQ visible ES dice la verdad nueva');
 ok(IDX.includes(ES_NUEVA), 'A5 · el JSON-LD ES dice la verdad nueva');
 ok((IDXEN.split(EN_NUEVA).length - 1) === 2, 'A6 · el espejo EN corregido en sus dos lugares (visible + JSON-LD)', String(IDXEN.split(EN_NUEVA).length - 1));
 ok(!APP.includes(ES_VIEJA) && !IDX.includes(ES_VIEJA) && !IDXEN.includes(EN_VIEJA), 'A7 · la línea vieja no queda en NINGUNA copia');
 ok(APP.includes('¿Posty reemplaza a un community manager?') && IDXEN.includes('Does Posty replace a community manager?'), 'A8 · la pregunta de la FAQ queda (solo cambió la respuesta)');
+ok(APP.includes('(LOTE INICIO-FEED-PRIMERO · dueño 29/11) La supresión de'), 'A9 · REPARACIÓN v1424: el bloque de INICIO-FEED-PRIMERO en pzHoyTiraDetalleHTML está restaurado');
+ok(APP.includes("+ '' /* (LOTE INICIO-FEED-PRIMERO · dueño 29/11, sobre v1414 vivo:"), 'A10 · REPARACIÓN v1424: el héroe «EL POSTEO DE HOY» está fuera del Inicio de nuevo');
 
 (async () => {
   console.log('\n— B. Boot real: lo servido y la FAQ en Chromium —');
@@ -58,7 +60,7 @@ ok(APP.includes('¿Posty reemplaza a un community manager?') && IDXEN.includes('
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1423', 'B1 · /api/version sirve v1423', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1424', 'B1 · /api/version sirve v1424 (la reparación)', JSON.stringify(ver));
     // La cáscara se pide CON sesión: el gate de lista de espera
     // (28–30/11, decisión del dueño) intercepta al visitante sin
     // sesión y le sirve la puerta — la landing con su FAQ vuelve el
@@ -69,8 +71,8 @@ ok(APP.includes('¿Posty reemplaza a un community manager?') && IDXEN.includes('
     ok(htmlEs.includes(ES_NUEVA) && !htmlEs.includes(ES_VIEJA), 'B2 · el index ES servido trae la línea nueva (JSON-LD) y no la vieja');
     const htmlEn = await (await fetch(`${BASE}/en/index.html`, { headers: { Cookie: cab } })).text();
     ok(htmlEn.includes(EN_NUEVA) && !htmlEn.includes(EN_VIEJA), 'B3 · el index EN servido trae el espejo nuevo y no el viejo');
-    const bundle = await (await fetch(`${BASE}/app.js?v=1006`)).text();
-    ok(bundle.includes(ES_NUEVA) && bundle.includes('20261105-v1423'), 'B4 · el bundle servido trae la FAQ nueva y el sello v1423');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1007`)).text();
+    ok(bundle.includes(ES_NUEVA) && bundle.includes('20261105-v1424'), 'B4 · el bundle servido trae la FAQ nueva y el sello v1424');
     let pw = null;
     for (const cand of [path.join(os.homedir(), 'workspace/posty-stores/tools/node_modules/playwright-core'), '/tmp/pw-boot/node_modules/playwright-core']) {
       try { pw = require(cand); break; } catch (e) {}
