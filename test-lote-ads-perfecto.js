@@ -59,9 +59,9 @@ const anaSrc = leer('public/chunk-analisis.js');
 const statsSrc = leer('ads-stats.js');
 const bilSrc = leer('ads-billetera.js');
 
-check('A1 · sellos del lote: BUILD v1436 ×1 en server.js (v1435 ×0), PZ_BUILD v1436 en app.js, app.js?v=1017 en el index ES',
-  (srvSrc.match(/20261105-v1436/g) || []).length === 1 && (srvSrc.match(/20261105-v1435/g) || []).length === 0
-  && appSrc.includes("const PZ_BUILD = '20261105-v1436';") && leer('public/index.html').includes('app.js?v=1017'));
+check('A1 · sellos del lote: BUILD v1443 ×1 en server.js (v1442 ×0), PZ_BUILD v1443 en app.js, app.js?v=1023 en el index ES',
+  (srvSrc.match(/20261105-v1443/g) || []).length === 1 && (srvSrc.match(/20261105-v1442/g) || []).length === 0
+  && appSrc.includes("const PZ_BUILD = '20261105-v1443';") && leer('public/index.html').includes('app.js?v=1023'));
 check('A2 · ads-stats: IN_PROCESS y familia = en_revision (lista exportada), ARCHIVED/DELETED = terminado, PAUSED = pausado',
   statsSrc.includes('ESTADOS_EN_REVISION') && statsSrc.includes("'IN_PROCESS'") && statsSrc.includes("motivo: 'en_revision'")
   && statsSrc.includes('ESTADOS_TERMINADOS') && statsSrc.includes("motivo: 'terminado'") && statsSrc.includes('ESTADOS_PAUSADOS'));
@@ -272,7 +272,7 @@ check('A15 · server: las tres superficies de oferta (impulsados) incluyen lo cr
   try {
     check('C0 · boot: server levanta', await waitBoot(), srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    check('C0b · /api/version = BUILD del lote (v1436)', ver.build === '20261105-v1436', String(ver.build));
+    check('C0b · /api/version = BUILD del lote (v1443)', ver.build === '20261105-v1443', String(ver.build));
 
     // ── Usuario A: riel cliente (la cuenta CONECTADA — el riel del
     // incidente: la casa crea en su propia cuenta conectada) ──

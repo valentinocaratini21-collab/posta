@@ -514,6 +514,11 @@ try { db.exec(`ALTER TABLE posts ADD COLUMN bilingual_status TEXT DEFAULT ''`); 
 // domingo). '' = sin elección guardada = los 7 días (máximo y
 // predeterminado). El mínimo de 2 días lo exige la ruta que guarda.
 try { db.exec(`ALTER TABLE users ADD COLUMN ritmo_dias TEXT NOT NULL DEFAULT ''`); } catch (e) { /* ya existe */ }
+// (LOTE HORA-DEL-NEGOCIO) La hora de salida que el dueño elige en
+// Ajustes («Horario de posteo»), como hora entera 6..23. NULL = sin
+// elección guardada: manda la mejor hora de siempre (users.best_hour
+// 9..21) y, sin ella, las 19:00. La zona sale del país del negocio.
+try { db.exec(`ALTER TABLE users ADD COLUMN hora_posteo INTEGER`); } catch (e) { /* ya existe */ }
 db.exec(`CREATE TABLE IF NOT EXISTS hook_usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,

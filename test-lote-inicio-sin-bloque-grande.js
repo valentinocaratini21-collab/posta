@@ -49,10 +49,10 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1435'"), 'A1 · BUILD de server.js en v1435');
-ok(APP.includes("const PZ_BUILD = '20261105-v1435'"), 'A2 · PZ_BUILD de app.js en v1435 (paridad)');
-ok(IDX.includes('app.js?v=1016'), 'A3 · index ES sirve app.js?v=1016');
-ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261433 en AMBOS index (este lote no toca styles.css)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1443'"), 'A1 · BUILD de server.js en v1443');
+ok(APP.includes("const PZ_BUILD = '20261105-v1443'"), 'A2 · PZ_BUILD de app.js en v1443 (paridad)');
+ok(IDX.includes('app.js?v=1023'), 'A3 · index ES sirve app.js?v=1023');
+ok(IDX.includes('styles.css?v=20261440') && IDXEN.includes('styles.css?v=20261440'), 'A4 · styles?v=20261440 en AMBOS index (este lote no toca styles.css)');
 ok(!APP.includes('const hoyBloqueHTML') && !APP.includes('${hoyBloqueHTML}') && !APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · inicioView YA NO compone ni rinde el bloque grande del posteo del día');
 {
   const iDiv = APP.indexOf('<div id="inicioView" class="hf-wrap');
@@ -68,7 +68,7 @@ ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: n
 {
   const fns = new Set();
   for (const m of APP.matchAll(/function ([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g)) fns.add(m[1]);
-  ok(fns.size === 1828, 'A10 · censo de funciones de app.js: 1828 (M78 · sin funciones nuevas ni borradas: sale una instancia, no una función)', 'conteo=' + fns.size);
+  ok(fns.size === 1829, 'A10 · censo de funciones de app.js: 1829 (1828 + pzShellSelSync de BOTONES v1439)', 'conteo=' + fns.size);
 }
 
 // ---------- §C/D: boot real + API + Chromium ----------
@@ -111,7 +111,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1435', 'C1 · /api/version sirve v1435', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1443', 'C1 · /api/version sirve v1443', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -170,10 +170,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       db.close();
     }
     const cookie = `${cname}=${cvalue}`;
-    const bundle = await (await fetch(`${BASE}/app.js?v=1016`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1435'") && !bundle.includes('const hoyBloqueHTML') && !bundle.includes('const chatGeneralHTML'), 'C5 · el bundle servido es el del lote (SIN bloque del día en el Inicio; la tarjeta de chat sigue sin componerse)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1023`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1443'") && !bundle.includes('const hoyBloqueHTML') && !bundle.includes('const chatGeneralHTML'), 'C5 · el bundle servido es el del lote (SIN bloque del día en el Inicio; la tarjeta de chat sigue sin componerse)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1016'), 'C6 · el index servido (con sesión) apunta a app.js?v=1016');
+    ok(idxHtml.includes('app.js?v=1023'), 'C6 · el index servido (con sesión) apunta a app.js?v=1023');
 
     console.log('\n— D. Chromium táctil: el Inicio abre en el feed, el día vive en su casilla —');
     let pw = null;

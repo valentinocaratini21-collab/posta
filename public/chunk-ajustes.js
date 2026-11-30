@@ -48,6 +48,7 @@ function ajustesView() {
     : (q.get('ig') || q.get('tiktok') || q.get('google') || q.get('tn') || q.get('conex')) ? 'conex'
     : q.get('auto') ? 'auto'
     : q.get('ritmo') ? 'ritmo'
+    : q.get('horario') ? 'horario'
     : (q.get('avisos') || q.get('notif')) ? 'notif'
     : q.get('pagina') ? 'pagina'
     : (q.get('estilos') || q.get('marca')) ? 'marca'
@@ -143,6 +144,7 @@ function ajustesView() {
     <div class="know">
       <div class="row" data-ajnav="auto"><span class="k">${ajEn ? 'Autopilot' : 'Automático'}</span><span class="v" id="ajStAutoMenu"></span><span class="chev">›</span></div>
       <div class="row" data-ajnav="ritmo"><span class="k">${ajEn ? 'Posting rhythm' : 'Ritmo de posteos'}</span><span class="v" id="ajStRitmoMenu"></span><span class="chev">›</span></div>
+      <div class="row" data-ajnav="horario"><span class="k">${ajEn ? 'Posting time' : 'Horario de posteo'}</span><span class="v" id="ajStHorarioMenu"></span><span class="chev">›</span></div>
       <div class="row" data-ajnav="notif"><span class="k">${ajEn ? 'Alerts' : 'Avisos'}</span><span class="v">${ajEn ? 'Before every post' : 'Antes de cada posteo'}</span><span class="st st-ok" id="rsAvisosChip">…</span><span class="chev">›</span></div>
     </div>
     <div class="sec-head"><h2>${ajEn ? 'Connections' : 'Conexiones'}</h2></div>
@@ -237,6 +239,12 @@ function ajustesView() {
     <div id="ritmoDias"><p style="color:var(--dim);font-size:12.5px">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
     <div id="ritmoAviso" style="display:none;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--navy)"></div>
     <p style="font-size:12.5px;color:var(--mut);margin-top:14px">${ajEn ? 'Posting every day is what works best.' : 'Postear todos los días es lo que mejor funciona.'}</p>
+  </div></div>
+<div class="card ajsec ajflat"${ajHid('horario')} id="ajsec-horario"><div class="ajsec-h"><h3>${pzIc('clock', 20)} ${ajEn ? 'Posting time' : 'Horario de posteo'}</h3><span class="ajsec-st" id="ajStHorario"></span></div><div class="ajsec-b">
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? "Choose the time your post goes out each day, in your business's local time. Your next posts are scheduled at that time." : 'Elegí la hora a la que sale tu posteo cada día, en la hora local de tu negocio. Tus próximos posteos se programan a esa hora.'}</p>
+    <div id="horarioBox"><p style="color:var(--dim);font-size:12.5px">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
+    <div id="horarioAviso" style="display:none;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--navy)"></div>
+    <p style="font-size:12.5px;color:var(--mut);margin-top:14px">${ajEn ? '7:00 PM is the recommended time.' : 'Las 19:00 es el horario recomendado.'}</p>
   </div></div>
 <div class="card ajsec ajflat"${ajHid('conex')} id="ajsec-conex"><div class="ajsec-h"><h3>${pzIc('plug', 20)} Conexiones</h3>${stIg}</div><div class="ajsec-b">
     <div style="font-weight:800;margin-bottom:8px">${pzIc('camera', 16)} Instagram</div>
@@ -666,7 +674,7 @@ function ajPushNativeOn(r) {
 // Las filas del menú navegan por hash
 // (#/app/ajustes?plan=1, ...) y ajustesView ya nace en la pantalla destino
 // cuando la URL trae el deep-link, sin flash.
-const AJ_SECCIONES = ['notif', 'plan', 'auto', 'ritmo', 'conex', 'marca', 'pagina', 'contacto', 'avanzado'];
+const AJ_SECCIONES = ['notif', 'plan', 'auto', 'ritmo', 'horario', 'conex', 'marca', 'pagina', 'contacto', 'avanzado'];
 function ajNav(id) {
   if (!id || AJ_SECCIONES.indexOf(id) === -1) return;
   const menu = document.getElementById('ajMenu');
@@ -708,6 +716,7 @@ function bindSettings() {
       if (pq.get('conex')) return 'conex';
       if (pq.get('auto')) return 'auto';
       if (pq.get('ritmo')) return 'ritmo';
+      if (pq.get('horario')) return 'horario';
       if (pq.get('avisos')) return 'notif';
       if (pq.get('notif')) return 'notif';
       if (pq.get('pagina')) return 'pagina';
@@ -1223,6 +1232,60 @@ function bindSettings() {
         if (r && r.ok && Array.isArray(r.dias) && r.dias.length === 7) ritmoDias = r.dias.map(Boolean);
       } catch (e) { /* sin lectura: queda el predeterminado (los 7 días) */ }
       paintRitmo();
+    })();
+  }
+  // 🕖 (LOTE HORA-DEL-NEGOCIO) Horario de posteo: la hora de salida que
+  // el dueño elige, en la zona del país de su negocio. 19:00
+  // predeterminada y la única línea honesta de la sección («Las 19:00
+  // es el horario recomendado.»), sin insistencia. Tocar y guardar:
+  // el servidor agenda los próximos posteos a esa hora y la regla de
+  // las 4 horas corre contra ella.
+  const horarioBox = document.getElementById('horarioBox');
+  if (horarioBox) {
+    const enH = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+    let horarioHora = '19:00';
+    const horarioAvisoEl = document.getElementById('horarioAviso');
+    const horarioAviso = (txt) => { if (horarioAvisoEl) { horarioAvisoEl.textContent = txt || ''; horarioAvisoEl.style.display = txt ? '' : 'none'; } };
+    const fmtHoraH = (hhmm) => {
+      const h = Number(String(hhmm || '19:00').slice(0, 2)) || 0;
+      if (!enH) return String(h).padStart(2, '0') + ':00';
+      const ap = h < 12 ? 'AM' : 'PM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return h12 + ':00 ' + ap;
+    };
+    const paintHorario = () => {
+      const opts = [];
+      for (let h = 6; h <= 23; h++) {
+        const v = String(h).padStart(2, '0') + ':00';
+        opts.push(`<option value="${v}"${v === horarioHora ? ' selected' : ''}>${fmtHoraH(v)}</option>`);
+      }
+      horarioBox.innerHTML = `<select id="horarioSel" aria-label="${enH ? 'Posting time' : 'Horario de posteo'}" style="font-size:15px;font-weight:700;border-radius:10px;padding:11px 12px;border:1px solid rgba(10,30,51,.15);background:#fff;color:#0A1E33;width:100%">${opts.join('')}</select>`;
+      const sel = document.getElementById('horarioSel');
+      if (sel) sel.onchange = () => horarioGuardar(sel.value);
+      const st = document.getElementById('ajStHorario'); if (st) st.textContent = fmtHoraH(horarioHora);
+      const stm = document.getElementById('ajStHorarioMenu'); if (stm) stm.textContent = fmtHoraH(horarioHora);
+    };
+    const horarioGuardar = async (v) => {
+      horarioAviso('');
+      try {
+        const r = await api.post('/api/settings/horario', { hora: v });
+        if (r && r.ok && r.hora) {
+          horarioHora = r.hora;
+          try { if (typeof ME !== 'undefined' && ME) { ME.hora_posteo = r.hora; ME.hora_posteo_elegida = true; } } catch (e) {}
+        } else {
+          horarioAviso(enH ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
+        }
+      } catch (e) {
+        horarioAviso(enH ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
+      }
+      paintHorario();
+    };
+    (async () => {
+      try {
+        const r = await api.get('/api/settings/horario');
+        if (r && r.ok && r.hora) horarioHora = r.hora;
+      } catch (e) { /* sin lectura: queda la predeterminada (19:00) */ }
+      paintHorario();
     })();
   }
   // ⭐ Los Primeros 50 (growth ola 2): distintivo de fundador + captura del

@@ -50,9 +50,9 @@ const TZ = 'America/Los_Angeles';
 const cnt = (s, sub) => s.split(sub).length - 1;
 
 console.log('\n— A. Estáticos: sellos, forma y censos —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1440'"), 'A1 · BUILD de server.js en v1440');
-ok(APP.includes("const PZ_BUILD = '20261105-v1440'"), 'A2 · PZ_BUILD de app.js en v1440 (paridad)');
-ok(IDX.includes('app.js?v=1021'), 'A3 · index ES sirve app.js?v=1021');
+ok(SRV.includes("const BUILD_ID = '20261105-v1443'"), 'A1 · BUILD de server.js en v1443');
+ok(APP.includes("const PZ_BUILD = '20261105-v1443'"), 'A2 · PZ_BUILD de app.js en v1443 (paridad)');
+ok(IDX.includes('app.js?v=1023'), 'A3 · index ES sirve app.js?v=1023');
 ok(IDX.includes('styles.css?v=20261440') && IDXEN.includes('styles.css?v=20261440'), 'A4 · styles?v=20261440 en AMBOS index (este lote toca styles.css)');
 ok(cnt(APP, 'hf-hoy-bar') === 1 && cnt(APP, 'hf-hoy-badge') === 0, 'A5 · app.js: la barra aparece en UN solo punto de render (homeTileHTML) y la píldora no existe más');
 {
@@ -118,7 +118,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1440', 'C1 · /api/version sirve v1440', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1443', 'C1 · /api/version sirve v1443', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -174,10 +174,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       db.close();
     }
     const cookie = `${c1.cname}=${c1.cvalue}`;
-    const bundle = await (await fetch(`${BASE}/app.js?v=1021`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1440'") && bundle.includes('hf-hoy-bar') && !bundle.includes('hf-hoy-badge'), 'C5 · el bundle servido es el del lote (barra sí, píldora no)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1023`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1443'") && bundle.includes('hf-hoy-bar') && !bundle.includes('hf-hoy-badge'), 'C5 · el bundle servido es el del lote (barra sí, píldora no)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1021') && idxHtml.includes('styles.css?v=20261440'), 'C6 · el index servido (con sesión) apunta a app.js?v=1021 y styles.css?v=20261440');
+    ok(idxHtml.includes('app.js?v=1023') && idxHtml.includes('styles.css?v=20261440'), 'C6 · el index servido (con sesión) apunta a app.js?v=1023 y styles.css?v=20261440');
 
     console.log('\n— D. Chromium: la barra en la grilla real, entera —');
     let pw = null;

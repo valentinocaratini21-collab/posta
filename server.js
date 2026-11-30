@@ -5713,6 +5713,9 @@ app.get('/api/auth/me', (req, res) => {
       billing_provider: user.stripe_subscription_id ? 'stripe' : (user.mp_preapproval_id ? 'mp' : null), // (v285) qué riel cobra esta cuenta
       business_country: businessCountryDe(user.id), // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) país DEL NEGOCIO persistido ('' = sin país conocido: el cliente cae al respaldo del aparato)
       ritmo_dias: ritmoDiasArrayDe(user.id), // (LOTE RITMO-DE-POSTEOS) días de posteo elegidos por el dueño (Lun..Dom; sin elección: los 7) — Inicio/Semana cuentan la semana contra ESTE total, nunca contra 7 fijo
+      hora_posteo: horaPosteoTextoDe(user.id), // (LOTE HORA-DEL-NEGOCIO) la hora de salida vigente de la cuenta ('HH:00')
+      hora_posteo_elegida: horaPosteoElegidaDe(user.id), // (LOTE HORA-DEL-NEGOCIO) true si el dueño la eligió en Ajustes
+      zona_posteo: userTz(user.id), // (LOTE HORA-DEL-NEGOCIO) la zona que manda: la del país del negocio (respaldo: el aparato)
       founder_number: user.founder_number || 0, // (growth ola 2) Los Primeros 50: 0 = todavía no
       founder_public: !!user.founder_public, // permiso registrado para la página pública de fundadores
       founder_price: user.founder_price || 0, // (v317) precio de alta congelado para siempre (0 = sin precio fundador)
@@ -7546,7 +7549,19 @@ function validTimezone(tz) {
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 
 // ---------- Ajustes ----------
-app.get('/api/settings', requireAuth, (req, res) => res.json(maskSettings(getSettings(req.session.userId))));
+app.get('/api/settings', requireAuth, (req, res) => {
+  const s = maskSettings(getSettings(req.session.userId));
+  // (LOTE HORA-DEL-NEGOCIO) El cliente calcula sus días (pcTz y toda
+  // superficie que lee SETTINGS.timezone) en la zona DEL NEGOCIO, la
+  // misma del servidor: la respuesta lleva esa zona como timezone y
+  // conserva la del aparato en timezone_aparato. Ningún flujo del
+  // cliente escribe timezone de vuelta, así que el respaldo no se pisa.
+  try {
+    s.timezone_aparato = s.timezone || '';
+    s.timezone = userTz(req.session.userId);
+  } catch (e) { /* sin zona legible: la respuesta va como siempre */ }
+  res.json(s);
+});
 
 // ---------- Autopiloto (4 puntos, 2026-10-02; FASE 1, 2026-10-05) ----------
 // GET estado, POST toggle. FASE 1: la fuente de verdad es trust_level
@@ -7621,6 +7636,36 @@ app.post('/api/settings/ritmo', requireAuth, express.json(), (req, res) => {
   db.prepare('UPDATE users SET ritmo_dias = ? WHERE id = ?').run(raw, uid);
   console.log(`[ritmo] usuario ${uid} eligió ${activos} día(s) de posteo por semana (${raw})`);
   res.json({ ok: true, dias, activos });
+});
+
+// 🕖 (LOTE HORA-DEL-NEGOCIO) Horario de posteo de Ajustes: la HORA de
+// salida que el dueño elige para su negocio, en la zona de su país.
+// GET devuelve la hora vigente (la elegida; sin elección, la mejor
+// hora de siempre con 19:00 de predeterminada) y la zona que manda.
+// POST guarda la elección (hora entera 6..23): de ahí en adelante los
+// motores de agenda programan a esa hora y la regla de las 4 horas
+// corre contra ella. Guardar no toca el plan ni el precio, y lo ya
+// programado no se mueve: la hora manda sobre lo que se agenda de
+// acá en adelante, como el ritmo.
+app.get('/api/settings/horario', requireAuth, (req, res) => {
+  const uid = req.session.userId;
+  res.json({ ok: true, hora: horaPosteoTextoDe(uid), elegida: horaPosteoElegidaDe(uid), zona: userTz(uid) });
+});
+app.post('/api/settings/horario', requireAuth, express.json(), (req, res) => {
+  const uid = req.session.userId;
+  const body = (req.body || {});
+  let h = NaN;
+  if (typeof body.hora === 'number') h = body.hora;
+  else if (typeof body.hora === 'string') {
+    const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(body.hora.trim());
+    if (m) { h = Number(m[1]); if (m[2] && m[2] !== '00') h = NaN; }
+  }
+  if (!Number.isInteger(h) || h < 6 || h > 23) {
+    return res.status(400).json({ ok: false, error: 'horario_invalido', message: 'Elegí una hora entre las 6:00 y las 23:00' });
+  }
+  db.prepare('UPDATE users SET hora_posteo = ? WHERE id = ?').run(h, uid);
+  console.log(`[horario] usuario ${uid} eligió salir a las ${String(h).padStart(2, '0')}:00 (${userTz(uid)})`);
+  res.json({ ok: true, hora: horaPosteoTextoDe(uid), elegida: true, zona: userTz(uid) });
 });
 
 // SEMANA-DOS-IDIOMAS:START — Toggle "semana en dos idiomas" (opt-in, default 0).
@@ -18023,8 +18068,7 @@ app.post('/api/voz-dueno/aprobar', requireAuth, (req, res) => {
   if (!id) return res.status(400).json({ error: 'sin_id' });
   const row = vozDueno.leerBorradorVoz(db, id, uid);
   if (!row) return res.status(404).json({ error: 'sin_borrador' });
-  let bestHour = 19;
-  try { const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid); if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour; } catch (e) {}
+  const bestHour = horaPosteoDe(uid); // (LOTE HORA-DEL-NEGOCIO) la hora elegida en Ajustes manda
   const taken = new Set();
   try {
     const rows = db.prepare("SELECT scheduled_at FROM posts WHERE user_id = ? AND status = 'scheduled' AND scheduled_at IS NOT NULL").all(uid);
@@ -20950,8 +20994,7 @@ function subirTakenMap(uid) {
 }
 function subirPlannerWall(uid) {
   try { const iso = armarNextFeedSlot(uid); if (iso) { const w = wallInTz(iso, userTz(uid)); if (w) return { ymd: ymdInTz(iso, userTz(uid)), hhmm: w.slice(11, 16) }; } } catch (e) {}
-  let bestHour = 19;
-  try { const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid); if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour; } catch (e) {}
+  const bestHour = horaPosteoDe(uid); // (LOTE HORA-DEL-NEGOCIO) la hora elegida en Ajustes manda
   return { ymd: null, hhmm: String(bestHour).padStart(2, '0') + ':00' };
 }
 function subirPlanDia(uid, kind, cuando, opts) {
@@ -24929,6 +24972,30 @@ function bestHourDe(uid) {
   } catch (e) { /* respaldo 19:00, igual que assignScheduleSlots */ }
   return bestHour;
 }
+// (LOTE HORA-DEL-NEGOCIO) LA hora de salida de una cuenta, única para
+// todos los motores de agenda: la que el dueño eligió en Ajustes
+// («Horario de posteo», users.hora_posteo, hora entera 6..23) manda;
+// sin elección, la mejor hora de siempre (bestHourDe: best_hour o
+// 19:00). La regla de las 4 horas corre contra ESTA hora (la pieza
+// lista al menos 4 h antes sale hoy; si no, mañana a esta hora).
+function horaPosteoDe(uid) {
+  try {
+    const u = db.prepare('SELECT hora_posteo FROM users WHERE id = ?').get(uid);
+    const h = u ? Number(u.hora_posteo) : NaN;
+    if (Number.isInteger(h) && h >= 6 && h <= 23) return h;
+  } catch (e) { /* sin elección legible: la de siempre */ }
+  return bestHourDe(uid);
+}
+function horaPosteoElegidaDe(uid) {
+  try {
+    const u = db.prepare('SELECT hora_posteo FROM users WHERE id = ?').get(uid);
+    const h = u ? Number(u.hora_posteo) : NaN;
+    return Number.isInteger(h) && h >= 6 && h <= 23;
+  } catch (e) { return false; }
+}
+function horaPosteoTextoDe(uid) {
+  return String(horaPosteoDe(uid)).padStart(2, '0') + ':00';
+}
 // Programa un borrador HOY a la best_hour de la cuenta. Solo toca
 // borradores (guard de estado: si otro camino ya lo programó, no hay
 // doble programación). Devuelve el posteo programado o null.
@@ -24937,7 +25004,7 @@ function programarHoy(uid, postId, tz, hoy) {
   // día frenado por el dueño, venga el llamador de donde venga. Es la
   // última puerta antes del UPDATE de agenda y cuesta una lectura.
   if (dayStopGet(uid, hoy)) return null;
-  const iso = zonedWallToUtc(`${hoy} ${String(bestHourDe(uid)).padStart(2, '0')}:00`, tz);
+  const iso = zonedWallToUtc(`${hoy} ${String(horaPosteoDe(uid)).padStart(2, '0')}:00`, tz);
   if (!iso) return null;
   // (LOTE CORRECTIVO-1 · PRUEBA-COMPLETA-VISIBLE) Nunca programar a una
   // hora YA PASADA: en corridas post-19:00, ensure fijaba el posteo de
@@ -26108,9 +26175,50 @@ function shiftDays(ymd, n) {
   dt.setUTCDate(dt.getUTCDate() + n);
   return dt.toISOString().slice(0, 10);
 }
+// ---------- (LOTE HORA-DEL-NEGOCIO · 2026-11-30 · orden del dueño) ----------
+// La hora de posteo es la del PAÍS DEL NEGOCIO, no la del aparato:
+// «¿Cómo podemos hacer que salgan 7pm del país donde está el usuario?»
+// — el negocio, anclado a su país (la misma fuente users.business_
+// country del riel de pago, v1410). País → su zona principal: la de su
+// capital (en países de una sola zona, esa; en los de varias, la de la
+// capital — US: la del Este, donde está Washington; BR: São Paulo,
+// la misma de Brasilia; ES: la peninsular de Madrid). El aparato
+// (settings.timezone) queda SOLO como respaldo cuando el negocio no
+// tiene país cargado. Si el dueño viaja, el posteo sigue saliendo a
+// la hora local de su negocio. userTz ES la fuente única de zona de
+// todo el servidor (agenda, asegurador del día, semana, conserje,
+// guardias): migrarla acá migra todos sus llamadores de una vez.
+const PZ_PAIS_ZONA = {
+  AR: 'America/Argentina/Buenos_Aires', UY: 'America/Montevideo',
+  US: 'America/New_York', CA: 'America/Toronto',
+  MX: 'America/Mexico_City', BR: 'America/Sao_Paulo',
+  CL: 'America/Santiago', CO: 'America/Bogota', PE: 'America/Lima',
+  PY: 'America/Asuncion', BO: 'America/La_Paz', EC: 'America/Guayaquil',
+  VE: 'America/Caracas', PA: 'America/Panama', CR: 'America/Costa_Rica',
+  DO: 'America/Santo_Domingo', GT: 'America/Guatemala',
+  SV: 'America/El_Salvador', HN: 'America/Tegucigalpa',
+  NI: 'America/Managua', CU: 'America/Havana', PR: 'America/Puerto_Rico',
+  ES: 'Europe/Madrid', GB: 'Europe/London', PT: 'Europe/Lisbon',
+  FR: 'Europe/Paris', DE: 'Europe/Berlin', IT: 'Europe/Rome',
+  NL: 'Europe/Amsterdam', BE: 'Europe/Brussels',
+};
+function zonaIanaValida(z) {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return true; }
+  catch (e) { return false; }
+}
+function zonaDelNegocio(uid) {
+  try {
+    const pais = businessCountryDe(uid);
+    if (pais && PZ_PAIS_ZONA[pais] && zonaIanaValida(PZ_PAIS_ZONA[pais])) return PZ_PAIS_ZONA[pais];
+  } catch (e) { /* sin país legible: respaldo del aparato */ }
+  try {
+    const z = getSettings(uid).timezone;
+    if (z && zonaIanaValida(z)) return z;
+  } catch (e) { /* sin settings: la de siempre */ }
+  return 'America/Argentina/Buenos_Aires';
+}
 function userTz(userId) {
-  try { return getSettings(userId).timezone || 'America/Argentina/Buenos_Aires'; }
-  catch { return 'America/Argentina/Buenos_Aires'; }
+  return zonaDelNegocio(userId);
 }
 // UTC ISO → "AAAA-MM-DD HH:MM" en la zona del cliente (para la agenda que ve el chat).
 function wallInTz(iso, tz) {
@@ -28331,11 +28439,7 @@ function ritmoSetDe(uid) {
 
 function assignScheduleSlots(uid, drafts) {
   const tz = userTz(uid);
-  let bestHour = 19;
-  try {
-    const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid);
-    if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour;
-  } catch (e) { /* respaldo 19:00 */ }
+  const bestHour = horaPosteoDe(uid); // (LOTE HORA-DEL-NEGOCIO) la hora elegida en Ajustes manda
   const { STORY_HOUR } = require('./story-reel');
   const taken = new Set();
   const takenStory = new Set();
@@ -28437,11 +28541,7 @@ function armarNextFeedSlot(uid) {
 // tomados, cae el martes que viene (y el cliente lo ve avisado).
 function nextFreeReelSlot(uid) {
   const tz = userTz(uid);
-  let bestHour = 19;
-  try {
-    const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid);
-    if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour;
-  } catch (e) { /* respaldo 19:00 */ }
+  const bestHour = horaPosteoDe(uid); // (LOTE HORA-DEL-NEGOCIO) la hora elegida en Ajustes manda
   const taken = new Set();
   try {
     const rows = db.prepare(`SELECT scheduled_at FROM posts WHERE user_id = ? AND status IN ('scheduled','draft') AND media_type = 'video' AND scheduled_at IS NOT NULL`).all(uid);
@@ -28493,8 +28593,7 @@ function diasLibresTomados(uid, kind, excludePostId) {
 // Sin día libre en 90 días, lista vacía.
 function proximosDiasLibres(uid, kind, excludePostId, n) {
   const tz = userTz(uid);
-  let bestHour = 19;
-  try { const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid); if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour; } catch (e) { /* respaldo 19:00 */ }
+  const bestHour = horaPosteoDe(uid); // (LOTE HORA-DEL-NEGOCIO) la hora elegida en Ajustes manda
   const closedSet = closedDaysOf(uid);
   const ritmoSetDL = ritmoSetDe(uid); // (LOTE RITMO-DE-POSTEOS) las píldoras de cambio de día no ofrecen días fuera del ritmo
   const taken = diasLibresTomados(uid, kind, excludePostId);
@@ -28608,11 +28707,7 @@ function captionDuplicadoProgramadoDe(uid, caption, excludeId) {
 }
 function scheduleDraftsPerWeek(uid, drafts, apply, opts) {
   const tz = userTz(uid);
-  let bestHour = 19;
-  try {
-    const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid);
-    if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour;
-  } catch (e) { /* respaldo 19:00 */ }
+  const bestHour = horaPosteoDe(uid); // (LOTE HORA-DEL-NEGOCIO) la hora elegida en Ajustes manda
   const { STORY_HOUR } = require('./story-reel');
   const curMonday = mondayKeyOf(tzToday(tz));
   const today = tzToday(tz);
@@ -50854,7 +50949,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1442';
+const BUILD_ID = '20261105-v1443';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

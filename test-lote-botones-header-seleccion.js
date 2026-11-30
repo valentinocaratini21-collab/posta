@@ -42,10 +42,10 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const cnt = (s, sub) => s.split(sub).length - 1;
 
 console.log('\n— A. Estáticos: sellos, forma y censos —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1439'"), 'A1 · BUILD de server.js en v1439');
-ok(APP.includes("const PZ_BUILD = '20261105-v1439'"), 'A2 · PZ_BUILD de app.js en v1439 (paridad)');
-ok(IDX.includes('app.js?v=1020'), 'A3 · index ES sirve app.js?v=1020');
-ok(IDX.includes('styles.css?v=20261439') && IDXEN.includes('styles.css?v=20261439'), 'A4 · styles?v=20261439 en AMBOS index (este lote toca styles.css)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1443'"), 'A1 · BUILD de server.js en v1443');
+ok(APP.includes("const PZ_BUILD = '20261105-v1443'"), 'A2 · PZ_BUILD de app.js en v1443 (paridad)');
+ok(IDX.includes('app.js?v=1023'), 'A3 · index ES sirve app.js?v=1023');
+ok(IDX.includes('styles.css?v=20261440') && IDXEN.includes('styles.css?v=20261440'), 'A4 · styles?v=20261440 en AMBOS index (el vigente; este lote no toca styles.css)');
 ok(cnt(APP, 'function pzShellSelSync(') === 1, 'A5 · pzShellSelSync definido UNA sola vez (el decider único)');
 ok(APP.includes("window.addEventListener('hashchange', pzShellSelSync)"), 'A6 · hashchange re-sincroniza el estado (un solo enganche)');
 {
@@ -99,7 +99,7 @@ const TZ = 'America/Argentina/Buenos_Aires';
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1439', 'C1 · /api/version sirve v1439', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1443', 'C1 · /api/version sirve v1443', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -134,9 +134,9 @@ const TZ = 'America/Argentina/Buenos_Aires';
       seedUser('buttons@test.local', 'en');
       db.close();
     }
-    const bundle = await (await fetch(`${BASE}/app.js?v=1020`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1439'") && bundle.includes('function pzShellSelSync('), 'C4 · el bundle servido es el del lote (PZ_BUILD v1439 + el decider)');
-    const cssTxt = await (await fetch(`${BASE}/styles.css?v=20261439`)).text();
+    const bundle = await (await fetch(`${BASE}/app.js?v=1023`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1443'") && bundle.includes('function pzShellSelSync('), 'C4 · el bundle servido es el del lote (PZ_BUILD v1443 + el decider)');
+    const cssTxt = await (await fetch(`${BASE}/styles.css?v=20261440`)).text();
     ok(cssTxt.includes('.pz-shell-ic.pz-ic-sel{background:#2793C8'), 'C5 · el styles servido trae la regla del seleccionado');
 
     console.log('\n— D. Chromium: los tres estados, ejercidos —');
