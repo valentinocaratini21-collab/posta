@@ -1040,7 +1040,13 @@ app.use('/fonts', express.static(path.join(__dirname, 'fonts'), {
 // Fuera de la ventana esto no hace nada. La hora exacta de apertura del
 // 1/12 y el destino de los emails quedan pendientes de Valentino: los
 // emails solo se guardan en la tabla waitlist, no se envía nada.
-app.use(waitlist.createWaitlistGate());
+// (LOTE PUERTA-ABIERTA · decisión del dueño 2026-11-30: «Abrir todo:
+// sitio completo + prueba pública ahora») El gate visual de la lista
+// quedó DESMONTADO: la home pública vuelve a ser el website completo
+// y la acción principal es la prueba. createWaitlistGate queda
+// definido en waitlist.js pero NO se monta más; las rutas de la
+// lista siguen vivas como registro durable (la tabla waitlist y los
+// redirects de /lista-espera a la home).
 waitlist.registerWaitlistRoutes(app, db);
 
 // (LOTE APERTURA-UNICA) La cáscara ES se sirve con el build INYECTADO.
@@ -1829,7 +1835,12 @@ function buildTrialDigest({ business, category, webData, feed, formText, feedPal
  * (la palabra del dueño) y el rubro como rubro_src='pregunta'/'form';
  * el «seguir sin responder» viaja como pregunta_<tipo>='skip' y la
  * semana sigue SIN afirmar la estrella como hecho (la puerta de
- * evidencia de client-digest ya la degradó a insignia/duda). */
+ * evidencia de client-digest ya la degradó a insignia/duda).
+ * (LOTE PUERTA-ABIERTA · 30/11) La PUERTA quedó retirada de la
+ * entrada pública: la función sigue computando la duda (y honrando
+ * las respuestas que viajen en fields), pero los handlers ya NO
+ * detienen la generación por ella — la duda queda registrada en el
+ * digest (duda_puerta) y se propone adentro del producto. */
 function trialPreguntaGate(digest, fields, ocAns, lang) {
   try {
     if (!digest) return null;
@@ -46138,6 +46149,9 @@ async function trialGenerateHandler(req, res) {
     // detección. El siteLang crudo queda registrado como evidencia
     // (post_lang_source / site_lang_declared en el digest + log
     // [brand-lang]) — nunca se descarta en silencio.
+    // (LOTE PUERTA-ABIERTA · 30/11) La EXCEPCIÓN de arriba quedó
+    // RETIRADA en la entrada pública: la duda de idioma ya no detiene
+    // la generación (ver el bloque needsChoice más abajo).
     const brandLangChoice = String(fields.brand_lang || '').trim().toLowerCase();
     const langDecision = demo.resolveBrandLangDecision({
       captions: brandCaptions,
@@ -46150,12 +46164,20 @@ async function trialGenerateHandler(req, res) {
       brandLang: brandLangChoice,
     });
     try { console.log('[brand-lang]', JSON.stringify({ ig, siteLangDeclared: langDecision.siteLangDeclared, detected: langDecision.detected, source: langDecision.source, needsChoice: langDecision.needsChoice })); } catch (e) {}
+    // (LOTE PUERTA-ABIERTA · ENTRADA DIRECTA) La duda de idioma ya NO
+    // detiene la entrada pública: sin señal clara se genera en el
+    // idioma de la página y la duda queda registrada en el digest
+    // (post_lang_source 'unconfirmed' + site_lang_declared) para
+    // proponerse adentro del producto — nunca como pregunta de
+    // entrada. La elección explícita (brand_lang) sigue mandando:
+    // llega como contentLang desde resolveBrandLangDecision.
+    let contentLang = langDecision.contentLang;
     if (langDecision.needsChoice) {
-      if (trialDigest) { trialDigest.post_lang = null; trialDigest.post_lang_source = 'unconfirmed'; trialDigest.site_lang_declared = langDecision.siteLangDeclared; }
-      return res.status(400).json({ error: lang === 'en' ? 'What language does your brand post in? Pick one below and I\'ll build your week in that language.' : '¿En qué idioma postea tu marca? Elegí uno abajo y armo tu semana en ese idioma.', falta_idioma_marca: true, site_lang: langDecision.siteLangDeclared });
+      contentLang = lang;
+      if (trialDigest) { trialDigest.post_lang = lang; trialDigest.post_lang_source = 'unconfirmed'; trialDigest.site_lang_declared = langDecision.siteLangDeclared; }
+      try { console.log('[brand-lang] puerta-abierta: sin señal clara, se genera en el idioma de la página', JSON.stringify({ ig, siteLangDeclared: langDecision.siteLangDeclared })); } catch (e) {}
     }
-    const contentLang = langDecision.contentLang;
-    if (trialDigest) { trialDigest.post_lang = contentLang; trialDigest.post_lang_source = langDecision.source; trialDigest.site_lang_declared = langDecision.siteLangDeclared; }
+    if (trialDigest && !langDecision.needsChoice) { trialDigest.post_lang = contentLang; trialDigest.post_lang_source = langDecision.source; trialDigest.site_lang_declared = langDecision.siteLangDeclared; }
     // (rubro-literal) PUERTA FAIL-CLOSED: sin producto evidenciado no hay
     // semana. 'todo' sin servicios, sin catálogo y sin detectados = el
     // caso del primo (Q1 vacía): 400 con falta_producto para que el front
@@ -46173,7 +46195,14 @@ async function trialGenerateHandler(req, res) {
     if (!testMode) {
       const preguntaG = trialPreguntaGate(trialDigest, fields, ocAns, lang);
       if (preguntaG) {
-        return res.status(400).json({ error: preguntaG.texto, falta_pregunta: true, pregunta: preguntaG });
+        // (LOTE PUERTA-ABIERTA · ENTRADA DIRECTA) La duda del
+        // fundamento ya NO detiene la generación en la entrada
+        // pública: queda registrada en el digest (duda_puerta) y se
+        // propone adentro del producto para aprobarla o corregirla
+        // con un toque, con la semana ya armada. Las respuestas que
+        // ya viajaron en fields se honran igual (la puerta las lee).
+        if (trialDigest) trialDigest.duda_puerta = { tipo: preguntaG.tipo || '', motivo: preguntaG.motivo || preguntaG.texto || '', origen: 'puerta-abierta' };
+        try { console.log('[puerta-abierta] duda del fundamento sin preguntar en la entrada', JSON.stringify({ ig, tipo: preguntaG.tipo || '' })); } catch (e) {}
       }
     }
     // (LOTE L6) Medallón del perfil: la descarga arrancó en segundo plano
@@ -47775,6 +47804,9 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
     // patrón que falta_producto) y la generación NO arranca. Sin cliente
     // en el árbol que consuma hoy el stream, el flag viaja igual en el
     // evento 'error' para el cliente que lo use.
+    // (LOTE PUERTA-ABIERTA · 30/11) Ese freno quedó RETIRADO en la
+    // entrada pública: la duda de idioma ya no detiene el stream
+    // (ver el bloque needsChoice más abajo).
     const brandLangChoiceS = String(fields.brand_lang || '').trim().toLowerCase();
     const langDecisionS = demo.resolveBrandLangDecision({
       captions: (trialProfile && trialProfile.captions) || [],
@@ -47787,13 +47819,17 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
       brandLang: brandLangChoiceS,
     });
     try { console.log('[brand-lang]', JSON.stringify({ ig, route: 'stream', siteLangDeclared: langDecisionS.siteLangDeclared, detected: langDecisionS.detected, source: langDecisionS.source, needsChoice: langDecisionS.needsChoice })); } catch (e) {}
+    // (LOTE PUERTA-ABIERTA · ENTRADA DIRECTA) Igual que en generate:
+    // la duda de idioma ya NO detiene el stream — sin señal clara se
+    // genera en el idioma de la página y la duda queda registrada
+    // en el digest (post_lang_source 'unconfirmed').
+    let contentLangS = langDecisionS.contentLang;
     if (langDecisionS.needsChoice) {
-      if (trialDigest) { trialDigest.post_lang = null; trialDigest.post_lang_source = 'unconfirmed'; trialDigest.site_lang_declared = langDecisionS.siteLangDeclared; }
-      fail(lang === 'en' ? 'What language does your brand post in? Pick one and I\'ll build your week in that language.' : '¿En qué idioma postea tu marca? Elegí uno y armo tu semana en ese idioma.', { falta_idioma_marca: true, site_lang: langDecisionS.siteLangDeclared });
-      return;
+      contentLangS = lang;
+      if (trialDigest) { trialDigest.post_lang = lang; trialDigest.post_lang_source = 'unconfirmed'; trialDigest.site_lang_declared = langDecisionS.siteLangDeclared; }
+      try { console.log('[brand-lang] puerta-abierta (stream): sin señal clara, se genera en el idioma de la página', JSON.stringify({ ig, siteLangDeclared: langDecisionS.siteLangDeclared })); } catch (e) {}
     }
-    const contentLangS = langDecisionS.contentLang;
-    if (trialDigest) { trialDigest.post_lang = contentLangS; trialDigest.post_lang_source = langDecisionS.source; trialDigest.site_lang_declared = langDecisionS.siteLangDeclared; }
+    if (trialDigest && !langDecisionS.needsChoice) { trialDigest.post_lang = contentLangS; trialDigest.post_lang_source = langDecisionS.source; trialDigest.site_lang_declared = langDecisionS.siteLangDeclared; }
     // (rubro-literal) PUERTA FAIL-CLOSED, igual que en /api/trial/generate:
     // sin producto evidenciado no hay semana ni stream de piezas.
     if (!trialTestMode(req) && !trialHasEvidencedProducts({ mix: ocAns.producto_mix, estrella: ocAns.producto_estrella, servicios: webData && webData.services, catalogItems: ((deep && deep.catalog && deep.catalog.items) || []).map((x) => x.nombre), detectados: ocDetectados, rubro_detectado: String(fields.rubro_detectado || '').trim() })) {
@@ -47810,8 +47846,12 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
     if (!trialTestMode(req)) {
       const preguntaS = trialPreguntaGate(trialDigest, fields, ocAns, lang);
       if (preguntaS) {
-        fail(preguntaS.texto, { falta_pregunta: true, pregunta: preguntaS });
-        return;
+        // (LOTE PUERTA-ABIERTA · ENTRADA DIRECTA) La duda ya NO
+        // detiene el stream: queda registrada en el digest
+        // (duda_puerta) y se propone adentro del producto, con la
+        // semana ya armada.
+        if (trialDigest) trialDigest.duda_puerta = { tipo: preguntaS.tipo || '', motivo: preguntaS.motivo || preguntaS.texto || '', origen: 'puerta-abierta' };
+        try { console.log('[puerta-abierta] duda del fundamento sin preguntar en la entrada (stream)', JSON.stringify({ ig, tipo: preguntaS.tipo || '' })); } catch (e) {}
       }
     }
     // (v379 · ítem 5 — reaplicado en v382) DIAGNÓSTICO EXPRESS: la paleta
@@ -50949,7 +50989,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1443';
+const BUILD_ID = '20261105-v1444';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -14,6 +14,15 @@
 // lista está ACTIVO. La reapertura del 1/2 es este interruptor — ítem
 // declarado de la checklist de lanzamiento.
 //
+// (LOTE PUERTA-ABIERTA · decisión del dueño 2026-11-30: «Abrir todo:
+// sitio completo + prueba pública ahora») EL MODO LISTA QUEDÓ SIN
+// EFECTO: el interruptor se invirtió de forma durable — el default es
+// ABIERTO (normal) y el modo lista solo vuelve si alguien pone
+// PUERTA_MODO=lista EXPLÍCITO. La tabla lista_espera y el registro
+// quedan intactos (la promesa a los ya inscriptos se honra: la
+// cohorte fundadora con precio congelado vive en stampFounder y no
+// depende de este modo).
+//
 // EXENTOS (la puerta de operador no se gobierna por esto): el modo test
 // (?test_key, la llave del dueño) y la allowlist de trial-lock (las
 // cuentas de la casa) siguen el camino de siempre, intacto. Las rutas
@@ -29,7 +38,9 @@
 const LANZAMIENTO = '2027-02-01';
 
 function activo() {
-  return String(process.env.PUERTA_MODO || 'lista').trim().toLowerCase() !== 'normal';
+  // (PUERTA-ABIERTA · 2026-11-30) Default ABIERTO: el modo lista solo
+  // está activo con PUERTA_MODO=lista explícito en el entorno.
+  return String(process.env.PUERTA_MODO || 'normal').trim().toLowerCase() === 'lista';
 }
 
 function mensaje(lang) {

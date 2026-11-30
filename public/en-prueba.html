@@ -181,47 +181,26 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
       <input id="fWeb" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="www.yourbusiness.com or your link" aria-label="Your website or your link">
       <p class="hint">Your website, your Tiendanube, your Linktree, your menu or your Google profile all work: we read it to plan your week with your services, prices and photos.</p>
       <button type="button" class="noweb-link" id="fNoWeb">I don't have a website</button>
-      <p class="noweb-note" id="fNoWebNote" hidden>No website: we build your week from your Instagram, and whatever is missing we'll ask you later, one question at a time.</p>
+      <p class="noweb-note" id="fNoWebNote" hidden>No website: we build your week from your Instagram.</p>
     </div>
     <div class="field">
       <label for="fEmail">Your email *</label>
       <input id="fEmail" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@email.com" aria-label="Your email *">
       <p class="hint" id="fEmailHint">We'll let you know when each post goes out</p>
     </div>
-    <div class="field" id="fStarWrap" hidden>
-      <label for="fStar">What do you sell the most? *</label>
-      <input id="fStar" type="text" autocomplete="off" placeholder="E.g.: specialty coffee" aria-label="What do you sell the most">
-      <p class="hint">We couldn't see it on your Instagram or your website — tell us in your own words what you sell the most and we'll build your week around it.</p>
-    </div>
-    <div class="field" id="fAskWrap" hidden>
-      <label id="fAskQ"></label>
-      <div class="langrow" id="fAskOpts" style="flex-wrap:wrap"></div>
-      <p class="hint">One quick question before we build your week — tap one and we'll keep going. Or skip it and we'll build with what we already know.</p>
-      <button type="button" class="btn btn-ghost" id="fAskSkip">Skip this question</button>
-    </div>
-    <div class="field" id="fLangWrap" hidden>
-      <label>What language do you post in? *</label>
-      <p class="hint">Your website is in another language and we can't tell what language you post in — pick one and we'll build your week in that language.</p>
-      <div class="langrow">
-        <button type="button" class="btn btn-ghost" id="fLangEn">English</button>
-        <button type="button" class="btn btn-ghost" id="fLangEs">Español</button>
-      </div>
-    </div>
+    <!-- (LOTE PUERTA-ABIERTA · DIRECT ENTRY) Entry is just
+         @ + email + website: the question blocks that lived here
+         (the star, the fundamento doubt and the brand language)
+         LEFT this path — whatever Posty can't know on its own gets
+         proposed inside the product, never as an entry condition. -->
     <div id="fErr" class="err" hidden></div>
     <div id="fStatus" class="status" hidden></div>
     <div id="fWait" class="wait" hidden></div>
     <div id="fPreview" class="preview" hidden></div>
     <button id="btnGo" class="btn btn-primary" type="submit">See my planned week</button>
     <p class="hint" id="fModoHint" style="text-align:center;margin-top:10px">No card needed 💙 Your 3-day trial starts only when you connect your Instagram — no day runs before that.</p>
-    <p class="hint" id="fFilaHint" hidden style="text-align:center;margin-top:6px"></p>
     <p class="tiny">Already have an account? <a href="/#/login" onclick="try{localStorage.setItem('posty-lang','en')}catch(e){}">Log in</a></p>
   </form>
-  <div class="card" id="fListaOk" hidden>
-    <div class="field" style="margin-bottom:6px">
-      <label>You're on the list! 💛</label>
-      <p class="hint" id="fListaOkMsg" style="margin-top:2px"></p>
-    </div>
-  </div>
   <div class="card" id="returnDoor" style="margin-top:14px">
     <div class="field" style="margin-bottom:6px">
       <label>Back to my week</label>
@@ -248,14 +227,21 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
    publish, with the prefill evidence) -> guest/start (the trial account)
    -> the product (Home, with THEIR first post already built). Zero
    questions, zero passwords, zero email upfront.
-   If the prefill detects no products and no specific category, ONE thing
-   is asked, right here: the star product (what they sell the most). */
+   (LOTE PUERTA-ABIERTA · DIRECT ENTRY · 30/11) Entry reached its final
+   shape: @ + email + website -> connect Instagram -> inside, with the
+   trial running. The questions that still lived on this path (the star
+   when the prefill detected nothing, the fundamento doubt that stopped
+   the stream and the brand language) LEFT: the server no longer halts
+   on doubt or language, and when there is NO evidenced product at all
+   (falta_producto) entry still completes via guest/start — the week
+   gets built from the connected Instagram and anything uncertain is
+   proposed inside the product. */
 (function () {
   var LANG = 'en';
   var qs = new URLSearchParams(location.search);
   var TEST_KEY_QS = qs.get('test_key') ? ('?test_key=' + encodeURIComponent(qs.get('test_key'))) : '';
   var $ = function (id) { return document.getElementById(id); };
-  var igEl = $('fIg'), webEl = $('fWeb'), starEl = $('fStar'), starWrap = $('fStarWrap'), emailEl = $('fEmail');
+  var igEl = $('fIg'), webEl = $('fWeb'), emailEl = $('fEmail');
   // (LOTE PUERTA-NUEVA · DOOR RULE 11/18) Both fields always show and
   // are always expected; the only way out is the «I don't have a
   // website» escape: tap it and the website is waived (field off and
@@ -273,39 +259,10 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     if (noWebBtn) noWebBtn.textContent = noWeb ? (LANG === 'en' ? 'I do have a website' : 'Sí tengo web') : (LANG === 'en' ? "I don't have a website" : 'No tengo web');
   }
   if (noWebBtn) noWebBtn.addEventListener('click', function () { noWeb = !noWeb; applyNoWeb(); if (!noWeb) webEl.focus(); });
-  var langWrap = $('fLangWrap');
-  // (LOTE FUNDAMENTO-QUE-DUDA) THE TRIAL QUESTION: if the fundamento
-  // is left with a real doubt (unconfirmed star or rubro), the server
-  // stops the stream with the question and its one-tap options
-  // (falta_pregunta); it is shown here BEFORE building the week and
-  // the answer travels on resubmit as fields (chosen star as
-  // producto_estrella; rubro as category + rubro_src='pregunta';
-  // skip as pregunta_<tipo>).
-  var askWrap = $('fAskWrap'), askQ = $('fAskQ'), askOpts = $('fAskOpts'), askSkipBtn = $('fAskSkip');
-  var pendingPregunta = null, askRubroAnswer = null, askSkipStar = false, askSkipRubro = false, askConflictoVista = '';
-  // (LOTE L2 · HONEST LANGUAGE FALLBACK) The brand-language choice,
-  // when the server asks for it (falta_idioma_marca): it sticks for
-  // resubmits on this visit, like the star.
-  var brandLangChoice = '';
   var errEl = $('fErr'), statusEl = $('fStatus'), previewEl = $('fPreview'), waitEl = $('fWait'), btn = $('btnGo'), form = $('fEntry');
-  // (LOTE MODO LISTA) The public door can be in list mode (until
-  // launch): the server says so at /api/puerta/modo and this page
-  // switches to capturing the same three details and putting the
-  // business on the waitlist, without building any week. If the
-  // server does not answer or the mode is the normal one, everything
-  // keeps working exactly as always.
-  var MODO_LISTA = false, LISTA_MSG = '';
-  function aplicarModoLista() {
-    btn.textContent = 'Join the waitlist';
-    if (starWrap) starWrap.hidden = true;
-    var eh = $('fEmailHint'); if (eh) eh.textContent = "we'll let you know when trials open";
-    var mh = $('fModoHint'); if (mh) mh.textContent = "No card needed 💙 Trials open on February 1 — leave us your details and we'll email you as soon as you can start.";
-    // (LOTE PUERTA-FILA-CUPOS) The waitlist is the trial queue: this line lives only in list mode.
-    var fh = $('fFilaHint'); if (fh) { fh.textContent = 'Joining reserves your place in line: trials open on February 1, and spots are assigned in order of arrival.'; fh.hidden = false; }
-  }
-  fetch('/api/puerta/modo' + (TEST_KEY_QS ? TEST_KEY_QS + '&' : '?') + 'lang=' + LANG).then(function (r) { return r.json(); }).then(function (d) {
-    if (d && d.modo === 'lista') { MODO_LISTA = true; LISTA_MSG = d.mensaje || ''; aplicarModoLista(); }
-  }).catch(function () {});
+  // (LOTE PUERTA-ABIERTA) List mode and the trial question left this
+  // page: no fetch to /api/puerta/modo, no question block, no language
+  // picker — entry is direct.
   var qIg = (qs.get('ig') || '').trim().replace(/^@/, '');
   var qWeb = (qs.get('web') || '').trim();
   if (qIg) igEl.value = '@' + qIg;
@@ -323,7 +280,7 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
   // the working state on screen: before, «Building your first
   // post…» stayed visible NEXT TO the pink trial-used notice and the
   // page looked frozen forever. showErr/showErrHtml always turn off
-  // #fStatus; the need_star path uses showStatus and is untouched.
+  // #fStatus; the sin_semana path uses showStatus and is untouched.
   // (LOTE L6) An error also turns off the first-post preview: a stale
   // preview next to an error lies just like the spinner did.
   function showErr(m) { statusEl.hidden = true; previewEl.hidden = true; if (waitEl) waitEl.hidden = true; errEl.textContent = m; errEl.hidden = false; }
@@ -356,18 +313,12 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
   // the server already closed is never resumed in a loop. TTL: 24 h.
   var PENDING_KEY = 'pz_trial_pending';
   var PENDING_TTL_MS = 24 * 60 * 60 * 1000;
-  function savePending(ig, web, star) {
+  function savePending(ig, web) {
     try {
       localStorage.setItem(PENDING_KEY, JSON.stringify({
-        ig: ig, web: web, sinWeb: !!noWeb, star: String(star || '').slice(0, 60),
+        ig: ig, web: web, sinWeb: !!noWeb,
         email: String((emailEl && emailEl.value) || '').trim().slice(0, 120),
-        brandLang: brandLangChoice || '', ts: Date.now(),
-        // (LOTE FUNDAMENTO-QUE-DUDA) The trial question's answers also
-        // survive a reload: an answered question is never re-asked.
-        askRubro: askRubroAnswer || null, askSkipStar: !!askSkipStar, askSkipRubro: !!askSkipRubro,
-        // (LOTE SOULCYCLE-CIERRE-5) The declaration the conflict
-        // question displayed also survives the reload.
-        askConflictoVista: askConflictoVista || '',
+        ts: Date.now(),
       }));
     } catch (e) {}
   }
@@ -577,7 +528,7 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     }
   }
   // Same contract as the classic generate before:
-  // true | false | 'need_star' | 'need_lang'. Progress and errors are
+  // true | false | 'sin_semana'. Progress and errors are
   // shown in here; buildFirstPost just returns what comes out.
   async function runTrialStream(fd) {
     var res;
@@ -606,7 +557,7 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     var postsTotal = 5;
     var countedIdx = {};
     var slowShown = false;
-    var outcome = null; // true | false | 'need_star' | 'need_lang'
+    var outcome = null; // true | false | 'sin_semana'
     var outcomeErr = '';
     var outcomeUsed = false;
     var watch = setInterval(function () {
@@ -689,9 +640,13 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
             outcomeErr = (d && d.message) || '';
             break;
           } else if (ev === 'error') {
-            if (d && d.falta_producto) { outcome = 'need_star'; break; }
-            if (d && d.falta_pregunta) { outcome = 'need_question'; pendingPregunta = d.pregunta || null; break; }
-            if (d && d.falta_idioma_marca) { outcome = 'need_lang'; break; }
+            // (LOTE PUERTA-ABIERTA · DIRECT ENTRY) falta_producto is
+            // no longer a question: entry completes anyway (without
+            // the preview week) and the week gets built from the
+            // connected Instagram. falta_pregunta and
+            // falta_idioma_marca no longer exist on this path: the
+            // server does not halt on doubt or language.
+            if (d && d.falta_producto) { outcome = 'sin_semana'; break; }
             if (d && (d.trial_used || d.trial_locked)) { outcome = false; outcomeUsed = true; outcomeErr = (d && d.message) || ''; break; }
             outcome = false;
             outcomeErr = (d && d.error) || '';
@@ -709,77 +664,17 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
       try { reader.releaseLock(); } catch (e) {}
     }
     if (outcome === true) return true;
-    if (outcome === 'need_question') { showAsk(); showStatus('One question before we build your week — tap an answer and we’ll keep going.'); return 'need_question'; }
-    if (outcome === 'need_star') { starWrap.hidden = false; starEl.focus(); showStatus('We still don’t know what you sell — tell us above and we’ll build your week around it.'); return 'need_star'; }
-    if (outcome === 'need_lang') { langWrap.hidden = false; showStatus('Your website is in another language and we can’t tell what language you post in — pick one below and we’ll build your week in that language.'); return 'need_lang'; }
+    if (outcome === 'sin_semana') { showStatus('You’re in now: your week gets built from your Instagram as soon as you connect it.'); return 'sin_semana'; }
     if (outcomeUsed) { clearPending(); showErrHtml(usedHtml(outcomeErr || 'This business already used its one free trial 💛')); return false; }
     showErr(outcomeErr || "We couldn't build your week. Try again.");
     return false;
   }
-  // (LOTE FUNDAMENTO-QUE-DUDA) Shows the question the stream brought
-  // back (falta_pregunta) with its one-tap options. The answer is
-  // kept in state and the form resubmits itself: the server reads it
-  // as fields and never asks twice.
-  function showAsk() {
-    var p = pendingPregunta;
-    if (!p) return;
-    // (LOTE SOULCYCLE-CIERRE-5) If the question is the owner's star
-    // conflict, keep the declaration it displayed: the resubmit
-    // returns it as estrella_conflicto_vista and the server can tell
-    // a reaffirmation (the same words come back) from a new answer.
-    // Any other question clears it.
-    askConflictoVista = (p.motivo === 'estrella_dueno_sin_encaje' && p.declarada) ? String(p.declarada) : '';
-    askQ.textContent = p.texto || '';
-    askOpts.innerHTML = '';
-    if (p.tipo === 'rubro') {
-      (p.opciones || []).forEach(function (op) {
-        var b = document.createElement('button');
-        b.type = 'button'; b.className = 'btn btn-ghost'; b.textContent = op.label || op.rubro || '';
-        b.addEventListener('click', function () {
-          askRubroAnswer = { rubro: op.rubro || '', subrubro: op.subrubro || '' };
-          askWrap.hidden = true;
-          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit'));
-        });
-        askOpts.appendChild(b);
-      });
-    } else if (p.libre) {
-      // (LOTE ANTI-FRAGMENTO) The doubt with no real options: the
-      // server filtered the harvested candidates and none was a
-      // real product — the question goes straight to the free-text
-      // field (the same exit that already lives behind "Other"),
-      // with no one-tap buttons. "Continue without answering"
-      // stays alive: skipping is also an answer.
-      starWrap.hidden = false; starEl.focus();
-    } else {
-      (p.opciones || []).forEach(function (nombre) {
-        var b = document.createElement('button');
-        b.type = 'button'; b.className = 'btn btn-ghost'; b.textContent = nombre;
-        b.addEventListener('click', function () {
-          // The chosen star travels as the owner's own word: the star
-          // field this flow already knows (libre mix).
-          starEl.value = nombre; askSkipStar = false;
-          askWrap.hidden = true;
-          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit'));
-        });
-        askOpts.appendChild(b);
-      });
-      var bOtro = document.createElement('button');
-      bOtro.type = 'button'; bOtro.className = 'btn btn-ghost'; bOtro.textContent = 'Other';
-      bOtro.addEventListener('click', function () {
-        askWrap.hidden = true; starWrap.hidden = false; starEl.focus();
-        showStatus('Tell us what you sell the most and we’ll build your week around it.');
-      });
-      askOpts.appendChild(bOtro);
-    }
-    askWrap.hidden = false;
-  }
-  askSkipBtn.addEventListener('click', function () {
-    if (pendingPregunta && pendingPregunta.tipo === 'rubro') askSkipRubro = true; else askSkipStar = true;
-    askWrap.hidden = true;
-    if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit'));
-  });
-  // Builds the first post (and the week). Returns true | false | 'need_star' | 'need_lang'.
-  async function buildFirstPost(ig, web, estrella, brandLang) {
+  // (LOTE PUERTA-ABIERTA) The trial question is no longer shown:
+  // the server does not stop the stream on fundamento doubts.
+  // Builds the first post (and the week). Returns true | false |
+  // 'sin_semana' (no product evidence: entry still completes and the
+  // week gets built from the connected Instagram).
+  async function buildFirstPost(ig, web) {
     // (LOTE ESPERA-EN-TODOS-LOS-CAMINOS) The approved wait IS the
     // screen from the FIRST phase, not only in the stream: the Blind
     // Barber diagnosis proved the pre-stream phase (this prefill) and
@@ -809,44 +704,21 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     var category = String(pf.j.category || '').trim();
     var rubroOk = !!(category && category.toLowerCase() !== 'otro');
     var mix = 'todo';
-    var star = '';
-    if (estrella) { mix = 'libre'; star = String(estrella).trim().slice(0, 60); }
-    else if (!det.length && !rubroOk) {
-      starWrap.hidden = false; starEl.focus();
-      // (LOTE ESPERA-EN-TODOS-LOS-CAMINOS) The question lives in the
-      // form, not in the wait: the wait turns off and the note goes
-      // back to the usual status line.
-      if (waitEl) waitEl.hidden = true;
-      showStatus('We can see your profile but not what you sell — tell us above and we’ll build your week.');
-      return 'need_star';
-    }
+    // (LOTE PUERTA-ABIERTA · DIRECT ENTRY) With no products and no
+    // category detected, the star is NO LONGER asked: the stream runs
+    // with what there is — if the server also finds no evidence
+    // (falta_producto), entry completes without the preview week.
     showStatus('Building your week…');
     var fd = new FormData();
     fd.append('business', String(pf.j.name || '') || ig);
     fd.append('ig', ig);
-    // (LOTE FUNDAMENTO-QUE-DUDA) The rubro answer to the question
-    // overrides the prefill category (the server reads it as a
-    // confirmation: rubro_src='pregunta').
-    fd.append('category', askRubroAnswer ? askRubroAnswer.rubro : (category || 'otro'));
-    if (askRubroAnswer) {
-      if (askRubroAnswer.subrubro) fd.append('subcat', askRubroAnswer.subrubro);
-      fd.append('rubro_src', 'pregunta');
-    } else if (askSkipRubro) fd.append('pregunta_rubro', 'skip');
-    if (askSkipStar) fd.append('pregunta_estrella', 'skip');
-    // (LOTE SOULCYCLE-CIERRE-5) The conflict view: the declaration
-    // the conflict question displayed, so the server knows this
-    // answer saw it.
-    if (askConflictoVista) fd.append('estrella_conflicto_vista', askConflictoVista);
+    fd.append('category', category || 'otro');
     fd.append('country', 'US');
     fd.append('tone', 'vos');
     fd.append('lang', LANG);
-    // (LOTE L2) The brand-language choice, if already made (one tap in
-    // the picker below): it wins over detection.
-    if (brandLang) fd.append('brand_lang', brandLang);
     fd.append('producto_mix', mix);
-    if (mix === 'todo' && det.length) fd.append('productos_detectados', JSON.stringify(det));
-    if (mix === 'todo' && !det.length && rubroOk) fd.append('rubro_detectado', category);
-    if (mix === 'libre') fd.append('producto_estrella', star);
+    if (det.length) fd.append('productos_detectados', JSON.stringify(det));
+    if (!det.length && rubroOk) fd.append('rubro_detectado', category);
     if (web) fd.append('web', web);
     else if (noWeb) fd.append('sin_web', '1');
     // (LOTE ETIQUETA-Y-TEXTO · pieza C1) THE PREFILL STYLE IS
@@ -882,8 +754,6 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     var ig = cleanIg(igEl.value);
     var web = noWeb ? '' : cleanWeb(webEl.value);
     if (!ig) { showErr('Tell us your Instagram @ 🙂'); igEl.focus(); return; }
-    var star = String(starEl.value || '').trim();
-    if (!MODO_LISTA && !starWrap.hidden && !star && !askSkipStar) { showErr('Tell us what you sell the most 🙂'); starEl.focus(); return; }
     // (LOTE REANUDAR-TRAS-RECARGA) The in-progress intent is persisted
     // BEFORE building: if this tab reloads or closes halfway, the next
     // load resumes by itself with this same data.
@@ -892,40 +762,15 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     // semana no se arma — es la llave de los recordatorios.
     var email = String(emailEl.value || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) { showErr('Leave a valid email — we’ll let you know when each post goes out 🙂'); emailEl.focus(); return; }
-    // (LOTE MODO LISTA) In list mode nothing gets built: the capture
-    // goes to guest/start, which puts the business on the waitlist
-    // and answers with the honest message; this page shows it and
-    // ends. If the answer does NOT come back in list mode (the mode
-    // was switched off between load and submit), the flow follows
-    // the normal path.
-    if (MODO_LISTA) {
-      btn.disabled = true; btn.textContent = 'Joining…';
-      try {
-        var gl = await postJSON('/api/guest/start' + TEST_KEY_QS, { ig: ig, email: email, domain: web, sin_web: noWeb ? 1 : 0, device: deviceId(), lang: LANG, tz: browserTz() });
-        if (gl.ok && gl.j && gl.j.modo_lista) {
-          clearPending();
-          form.hidden = true;
-          var okMsg = $('fListaOkMsg'); if (okMsg) okMsg.textContent = gl.j.message || LISTA_MSG;
-          var okCard = $('fListaOk'); if (okCard) okCard.hidden = false;
-          return;
-        }
-        if (!gl.ok) {
-          showErr((gl.j && gl.j.error) || "We couldn't add you yet. Try again.");
-          btn.disabled = false; btn.textContent = 'Join the waitlist';
-          return;
-        }
-      } catch (e) {
-        showErr("We couldn't add you yet. Try again.");
-        btn.disabled = false; btn.textContent = 'Join the waitlist';
-        return;
-      }
-      btn.disabled = false; btn.textContent = 'Join the waitlist';
-    }
-    savePending(ig, web, star);
+    // (LOTE PUERTA-ABIERTA · DIRECT ENTRY) Entry is ONLY the three
+    // details: no list mode, no star, no questions. If the preview
+    // week could not be built for lack of evidence ('sin_semana'),
+    // entry still completes via guest/start.
+    savePending(ig, web);
     btn.disabled = true; btn.textContent = 'Building…';
     try {
-      var built = await buildFirstPost(ig, web, star || '', brandLangChoice);
-      if (built === 'need_star' || built === 'need_lang' || built === 'need_question' || !built) { btn.disabled = false; btn.textContent = 'See my planned week'; return; }
+      var built = await buildFirstPost(ig, web);
+      if (!built) { btn.disabled = false; btn.textContent = 'See my planned week'; return; }
       showStatus('Entering your product…');
       var gs = await postJSON('/api/guest/start' + TEST_KEY_QS, { ig: ig, email: email, domain: web, sin_web: noWeb ? 1 : 0, device: deviceId(), lang: LANG, tz: browserTz() });
       if (!gs.ok) {
@@ -1031,17 +876,13 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
       const rubroDet = String(pf.j.category || '').trim();
       const rubroOk = !!(rubroDet && rubroDet.toLowerCase() !== 'otro');
       // Los campos son EXACTAMENTE los que mandaría el envío (buildFirstPost):
-      // mix 'libre' solo si el usuario ya escribió la estrella; si no,
-      // 'todo' con los productos detectados o el rubro. Sin estrella
-      // escrita, sin productos y sin rubro válido no hay nada que generar
-      // (el envío pediría la estrella con un toque).
-      const starInput = String(starEl.value || '').trim();
-      if (!starInput && !det.length && !rubroOk) return;
-      const body = { business: String(pf.j.name || '').trim() || ig, ig: ig, category: rubroDet || 'otro', lang: LANG, producto_mix: starInput ? 'libre' : 'todo', web: web, sin_web: noWeb ? 1 : 0 };
-      if (starInput) body.producto_estrella = starInput.slice(0, 60);
-      if (!starInput && det.length) body.productos_detectados = det;
-      if (!starInput && !det.length && rubroOk) body.rubro_detectado = rubroDet;
-      if (brandLangChoice) body.brand_lang = brandLangChoice;
+      // 'todo' con los productos detectados o el rubro. Sin productos y
+      // sin rubro válido no hay nada que pre-generar (la entrada igual
+      // se completa por guest/start — PUERTA-ABIERTA).
+      if (!det.length && !rubroOk) return;
+      const body = { business: String(pf.j.name || '').trim() || ig, ig: ig, category: rubroDet || 'otro', lang: LANG, producto_mix: 'todo', web: web, sin_web: noWeb ? 1 : 0 };
+      if (det.length) body.productos_detectados = det;
+      if (!det.length && rubroOk) body.rubro_detectado = rubroDet;
       // (ETIQUETA-Y-TEXTO en el vivo) El estilo del prefill se reenvía
       // como en el envío: sin la firma, la generación temprana correría
       // sin la señal de texto del feed que el envío sí manda.
@@ -1053,9 +894,6 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
   igEl.addEventListener('blur', function () { maybePregenerate(false); });
   webEl.addEventListener('blur', function () { maybePregenerate(true); });
 
-  // (LOTE L2) One tap per language, and the form resubmits itself
-  // with brand_lang: the rest of the data is already in the form.
-  $('fLangEn').addEventListener('click', function () { brandLangChoice = 'en'; if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit')); });
   // (LOTE RETORNO DEL INVITADO) The return door: one step, @ +
   // optional email; the one-use link travels via the channels that
   // prove ownership (the server decides: IG DM + the business's
@@ -1089,7 +927,6 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
     var rdX = $('returnDoor');
     if (rdX && rdX.scrollIntoView) { try { rdX.scrollIntoView(); } catch (e) {} }
   }
-  $('fLangEs').addEventListener('click', function () { brandLangChoice = 'es'; if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit')); });
   // Auto-start from the hero (?ig=): if the @ already came in, go.
   if (qIg) {
     if (form.requestSubmit) form.requestSubmit();
@@ -1105,12 +942,6 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
       if (pend.web) webEl.value = pend.web;
       if (pend.email) emailEl.value = pend.email;
       if (pend.sinWeb) { noWeb = true; applyNoWeb(); }
-      if (pend.star) starEl.value = pend.star;
-      if (pend.brandLang) brandLangChoice = pend.brandLang;
-      if (pend.askRubro) askRubroAnswer = pend.askRubro;
-      if (pend.askSkipStar) askSkipStar = true;
-      if (pend.askSkipRubro) askSkipRubro = true;
-      if (pend.askConflictoVista) askConflictoVista = pend.askConflictoVista;
       if (form.requestSubmit) form.requestSubmit();
       else form.dispatchEvent(new Event('submit'));
     } else {

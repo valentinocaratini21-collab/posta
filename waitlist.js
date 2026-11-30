@@ -52,8 +52,14 @@ function artDayKey(d) {
 }
 
 function waitlistPhaseOf(d) {
-  const key = artDayKey(d);
-  return (key >= WAITLIST_START_KEY && key <= WAITLIST_END_KEY) ? 'waitlist' : 'normal';
+  // (LOTE PUERTA-ABIERTA · decisión del dueño 2026-11-30: «Abrir todo:
+  // sitio completo + prueba pública ahora») LA VENTANA QUEDÓ RETIRADA
+  // PARA SIEMPRE: la fase es 'normal' en toda fecha — el bloque de
+  // lista de espera no vuelve a ser la cara del sitio en ningún día.
+  // La página lista-espera.html queda como archivo sin servir (las
+  // rutas /lista-espera redirigen a la home) y la tabla waitlist como
+  // registro intacto de los que se anotaron.
+  return 'normal';
 }
 
 function isWaitlistWindow(d) {

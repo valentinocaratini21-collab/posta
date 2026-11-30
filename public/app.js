@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1443';
+const PZ_BUILD = '20261105-v1444';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -9994,7 +9994,7 @@ function landingView(cfg) {
       <a href="#/login" onclick="try{localStorage.setItem('posty-lang','es')}catch(e){}">Entrar</a>
     </div>
     <a class="lp-entrar" href="#/login" onclick="try{localStorage.setItem('posty-lang','es')}catch(e){}">Entrar</a>
-    <a class="nav-cta" href="/prueba">Sumate a la lista</a>
+    <a class="nav-cta" href="/prueba">Probá gratis</a>
     <button class="hamburger" onclick="toggleMobileMenu()" aria-label="Abrir menú"><span></span><span></span><span></span></button>
   </div>
   <div class="mobile-menu" id="mobileMenu">
@@ -10062,10 +10062,10 @@ function landingView(cfg) {
       <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lpIgGrad1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".65" stop-color="#D62976"/><stop offset="1" stop-color="#962FBF"/></linearGradient></defs><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="url(#lpIgGrad1)"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.3" cy="6.7" r="1.4" fill="#fff"/></svg><input id="lpIg" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@tu_negocio" aria-label="Tu Instagram"></span>
       <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2793C8" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.4 2.5 3.7 5.4 3.7 8.6s-1.3 6.1-3.7 8.6c-2.4-2.5-3.7-5.4-3.7-8.6S9.6 5.9 12 3.4z"/></svg><input type="text" data-lp-web autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tu web o tu link" aria-label="Tu web o tu link"></span>
       <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2793C8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><input type="email" data-lp-email autocomplete="email" spellcheck="false" placeholder="tu@email.com" aria-label="Tu email"></span>
-      <p class="lp-email-why" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">te avisamos cuando abran las pruebas</p>
+      <p class="lp-email-why" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">con tu email te avisamos cuando salga cada posteo</p>
       <p class="lp-email-err" hidden style="width:100%;text-align:left;font-size:13.5px;font-weight:700;color:#C0392B;margin:2px 0 0 4px">Dejanos un email válido para armar tu semana 🙂</p>
-      <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">Sumarte es reservar tu lugar en la fila: las pruebas abren el 1° de febrero y los cupos se asignan por orden de llegada.</p>
-      <button class="btn btn-primary lp-hero-glass" type="submit">Reservá mi lugar <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></button>
+      <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">La prueba es gratis y sin tarjeta: ves tu semana armada antes de pagar.</p>
+      <button class="btn btn-primary lp-hero-glass" type="submit">Quiero mi prueba gratis <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></button>
     </form>
     <p class="lp-noweb-row"><button type="button" class="lp-noweb" onclick="lpNoWeb(this)">No tengo web</button></p>
     
@@ -10228,7 +10228,7 @@ function landingView(cfg) {
   <div class="lp-prueba"><div class="wrap">
 <div class=\"ej ej2\">
       <p class=\"ej-title\">Esto le hicimos a Tomoko.</p>
-      <p class=\"ej2-sub\">Tres días de posteos con sus productos reales, diseñados uno por uno. Así se va a ver tu negocio cuando abran las pruebas, el 1° de febrero.</p>
+      <p class=\"ej2-sub\">Tres días de posteos con sus productos reales, diseñados uno por uno. Así se va a ver tu negocio en tu prueba gratis.</p>
       <div class=\"ej2-feed\">
         <div class=\"ej2-head\">
           <img src=\"/lp-tomoko-avatar.jpg\" alt=\"Patisserie Tomoko\">
@@ -10257,8 +10257,8 @@ function landingView(cfg) {
           </div>
         </div>
         <div class=\"ej2-foot\">
-          <a class=\"ej2-cta\" href=\"/prueba\">Quiero mi lugar en la fila</a>
-          <p>Las pruebas abren el 1° de febrero · sumate a la lista</p>
+          <a class=\"ej2-cta\" href=\"/prueba\">Quiero mi prueba gratis</a>
+          <p>Prueba gratis · 3 días · sin tarjeta</p>
         </div>
       </div>
     </div>
@@ -10276,12 +10276,12 @@ function landingView(cfg) {
           <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lpIgGrad2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".65" stop-color="#D62976"/><stop offset="1" stop-color="#962FBF"/></linearGradient></defs><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="url(#lpIgGrad2)"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.3" cy="6.7" r="1.4" fill="#fff"/></svg><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@tu_negocio" aria-label="Tu Instagram"></span>
       <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2793C8" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.4 2.5 3.7 5.4 3.7 8.6s-1.3 6.1-3.7 8.6c-2.4-2.5-3.7-5.4-3.7-8.6S9.6 5.9 12 3.4z"/></svg><input type="text" data-lp-web autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tu-negocio.com" aria-label="Tu website"></span>
           <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2793C8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><input type="email" data-lp-email autocomplete="email" spellcheck="false" placeholder="tu@email.com" aria-label="Tu email"></span>
-      <p class="lp-email-why" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">te avisamos cuando abran las pruebas</p>
+      <p class="lp-email-why" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">con tu email te avisamos cuando salga cada posteo</p>
       <p class="lp-email-err" hidden style="width:100%;text-align:left;font-size:13.5px;font-weight:700;color:#C0392B;margin:2px 0 0 4px">Dejanos un email válido para armar tu semana 🙂</p>
-      <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">Sumarte es reservar tu lugar en la fila: las pruebas abren el 1° de febrero y los cupos se asignan por orden de llegada.</p>
+      <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">La prueba es gratis y sin tarjeta: ves tu semana armada antes de pagar.</p>
       <button class="btn btn-primary" type="submit">Quiero mi perfil así <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></button>
         </form>
-        <p class="lp-show-cert">Las pruebas abren el 1° de febrero · sumate a la lista</p>
+        <p class="lp-show-cert">Prueba gratis · 3 días · sin tarjeta</p>
       </div>
 <div class="mk-arrive">
   <div class="mk-notif">
@@ -10322,8 +10322,8 @@ function landingView(cfg) {
     </div>
   <div class="section" id="planes"><div class="wrap">
     <h2>Precio único y claro.</h2>
-    <p class="lede">Las pruebas abren el 1° de febrero. Si te gusta tu semana, este es tu plan.</p>
-    <div class="lp-offer"><b>La oferta es simple:</b> el 1° de febrero abren las pruebas y probás 3 días gratis: ves tu semana armada antes de pagar nada y, si no te encanta, no pagás nada. Sin tarjeta, sin contrato, sin letra chica.</div>
+    <p class="lede">La prueba es gratis y dura 3 días. Si te gusta tu semana, este es tu plan.</p>
+    <div class="lp-offer"><b>La oferta es simple:</b> probás 3 días gratis ahora: ves tu semana armada antes de pagar nada y, si no te encanta, no pagás nada. Sin tarjeta, sin contrato, sin letra chica.</div>
     <div class="wd-price"><p>Un solo plan · todo incluido · sin letra chica</p></div>
     <div class="country-toggle">
       ${PZ_PAISES.map(c => `<button type="button" class="${country === c ? 'on' : ''}" data-country="${c}" onclick="switchPlansCountry('${c}')" title="${PZ_PAIS_META[c].nombre}" aria-label="${PZ_PAIS_META[c].nombre}" aria-pressed="${country === c ? 'true' : 'false'}">${PZ_PAIS_META[c].flag}</button>`).join('')}
@@ -10354,10 +10354,10 @@ function landingView(cfg) {
         <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lpIgGrad3" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".65" stop-color="#D62976"/><stop offset="1" stop-color="#962FBF"/></linearGradient></defs><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="url(#lpIgGrad3)"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.3" cy="6.7" r="1.4" fill="#fff"/></svg><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="@tu_negocio" aria-label="Tu Instagram"></span>
       <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2793C8" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.4 2.5 3.7 5.4 3.7 8.6s-1.3 6.1-3.7 8.6c-2.4-2.5-3.7-5.4-3.7-8.6S9.6 5.9 12 3.4z"/></svg><input type="text" data-lp-web autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tu-negocio.com" aria-label="Tu website"></span>
         <span class="lp-ig-wrap"><svg class="lp-ig-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#2793C8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/></svg><input type="email" data-lp-email autocomplete="email" spellcheck="false" placeholder="tu@email.com" aria-label="Tu email"></span>
-      <p class="lp-email-why" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">te avisamos cuando abran las pruebas</p>
+      <p class="lp-email-why" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">con tu email te avisamos cuando salga cada posteo</p>
       <p class="lp-email-err" hidden style="width:100%;text-align:left;font-size:13.5px;font-weight:700;color:#C0392B;margin:2px 0 0 4px">Dejanos un email válido para armar tu semana 🙂</p>
-      <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">Sumarte es reservar tu lugar en la fila: las pruebas abren el 1° de febrero y los cupos se asignan por orden de llegada.</p>
-      <button class="btn btn-primary" type="submit">Reservá mi lugar <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></button>
+      <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">La prueba es gratis y sin tarjeta: ves tu semana armada antes de pagar.</p>
+      <button class="btn btn-primary" type="submit">Quiero mi prueba gratis <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></button>
       </form>
 <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px auto 0;max-width:560px">🔒 Entrás con el login oficial de Meta: sin contraseña y sin tarjeta.</p>
     </div>
@@ -10382,8 +10382,8 @@ function landingView(cfg) {
       <details><summary>¿Qué pasa si no me gusta un posteo?</summary><p>¿Algo no te cierra? Nos escribís un mensaje y te lo corregimos — otra foto, otro texto u otra idea — antes de que salga. Y aprendemos de lo que te gusta para que cada semana salga mejor.</p></details>
       <details><summary>¿Tengo que darte mi contraseña de Instagram?</summary><p>No. Conectás tu cuenta con el login oficial de Meta, igual que cuando entrás con Google en otras apps. Nunca vemos tu contraseña: ni la pedimos ni la guardamos.</p></details>
       <details><summary>¿Los posteos se publican solos?</summary><p>Sí: cada mañana ves el posteo del día y sale solo si no decís nada; si algo no te cierra, nos escribís un mensaje y te lo corregimos.</p></details>
-      <details><summary>¿Y si no me funciona?</summary><p>Por eso la prueba va a ser gratis y sin tarjeta: cuando abran, el 1° de febrero, ves tu semana armada antes de pagar, y si no te sirve, no pagás nada. Hoy te sumás a la lista y tu lugar queda reservado.</p></details>
-      <details><summary>¿Cuándo veo mi primera semana?</summary><p>El 1° de febrero, cuando abran las pruebas: en unos toques ves tu semana armada, antes de pagar. Sumate hoy a la lista y entrá entre los primeros.</p></details>
+      <details><summary>¿Y si no me funciona?</summary><p>Por eso la prueba es gratis y sin tarjeta: ves tu semana armada antes de pagar, y si no te sirve, no pagás nada. Empezás ahora, en unos toques.</p></details>
+      <details><summary>¿Cuándo veo mi primera semana?</summary><p>Ahora mismo: en unos toques ves tu semana armada, antes de pagar. La prueba dura 3 días y es gratis.</p></details>
       <details><summary>¿Posty reemplaza a un community manager?</summary><p>Hace el trabajo completo de todos los días: publicar — y cada posteo sale solo, todos los días; vos solo mirás cómo queda. La producción presencial de fotos o video y las campañas a medida siguen siendo trabajo de un equipo humano.</p></details>
       <details><summary>¿Posty puede hacer publicidad de mis posteos?</summary><p>Sí: cuando un posteo anda muy bien te lo marcamos y te proponemos potenciarlo, siempre con tu OK en un toque; la pauta va por tu cuenta de Meta, aparte de la suscripción.</p></details>       <details><summary>¿Posty funciona solo, o necesito contratar algo más?</summary><p>Funciona solo: las ideas, el diseño y la publicación están dentro de tu plan, sin contratar a nadie más. Con nosotros alcanza para que tu Instagram esté atendido de punta a punta.</p></details>
     </div>
@@ -10391,9 +10391,9 @@ function landingView(cfg) {
   </div></div>
   <div class="lp-final"><div class="wrap">
     <img class="hero-posty lp-final-ava" src="posty-disenando-hero.jpg" alt="Posty, tu community manager">
-    <h2>El 1° de febrero, probás 3 días gratis.</h2>
-    <p>Sumate a la lista y reservá tu lugar: cuando abran las pruebas, ves tu semana armada gratis y sin tarjeta.</p>
-    <a class="btn lp-cta-glass" href="/prueba" style="font-size:16px;padding:18px 44px">Reservá mi lugar</a>
+    <h2>Probá 3 días gratis.</h2>
+    <p>Empezá ahora: ves tu semana armada gratis y sin tarjeta.</p>
+    <a class="btn lp-cta-glass" href="/prueba" style="font-size:16px;padding:18px 44px">Quiero mi prueba gratis</a>
     <div class="hero-note" style="margin-top:18px">✓ Sin contraseña · ✓ Cancelá cuando quieras</div>
   </div></div>
   <div class="footer"><div class="wrap">
@@ -10401,7 +10401,7 @@ function landingView(cfg) {
     <span>Posty, tu community manager con IA · © 2026</span>
     <span style="margin-left:12px"><a href="/privacidad.html" style="color:var(--sky)">Privacidad</a> · <a href="/terminos.html" style="color:var(--sky)">Términos</a> · <a data-posty-chat role="button" tabindex="0" style="color:var(--sky);cursor:pointer">Soporte</a></span>
   </div></div>
-  <div class="lp-sticky"><div class="wrap"><a class="btn btn-primary btn-block" href="/prueba">Sumate a la lista</a></div></div>`;
+  <div class="lp-sticky"><div class="wrap"><a class="btn btn-primary btn-block" href="/prueba">Probá gratis</a></div></div>`;
 }
 
 /* ---------- AUTH ---------- */
@@ -10449,8 +10449,8 @@ const AUTH_STR = {
   es: {
     navCreate: 'Crear cuenta', navLogin: 'Entrar',
     loginH2: 'Bienvenido de vuelta', loginSub: 'Entrá para seguir automatizando.',
-    trialCta: 'Sumate a la lista', trialOr: 'o entrá con tu cuenta',
-    regH2: 'Creá tu cuenta', regSub: 'Las pruebas abren el 1° de febrero: sumate a la lista.',
+    trialCta: 'Probá gratis', trialOr: 'o entrá con tu cuenta',
+    regH2: 'Creá tu cuenta', regSub: 'Probá 3 días gratis, sin tarjeta.',
     emailPh: 'vos@tunegocio.com', passLabel: 'Contraseña', passPh: 'Mínimo 6 caracteres',
     btnLogin: 'Entrar', btnReg: 'Crear cuenta',
     rememberLabel: 'Guardar contraseña en este dispositivo',
@@ -10476,8 +10476,8 @@ const AUTH_STR = {
   en: {
     navCreate: 'Create account', navLogin: 'Log in',
     loginH2: 'Welcome back', loginSub: 'Log in to keep automating.',
-    trialCta: 'Join the waitlist', trialOr: 'or log in to your account',
-    regH2: 'Create your account', regSub: 'Trials open on February 1: join the waitlist.',
+    trialCta: 'Try it free', trialOr: 'or log in to your account',
+    regH2: 'Create your account', regSub: 'Try 3 days free, no card needed.',
     emailPh: 'you@yourbusiness.com', passLabel: 'Password', passPh: 'At least 6 characters',
     btnLogin: 'Log in', btnReg: 'Create account',
     rememberLabel: 'Save password on this device',
