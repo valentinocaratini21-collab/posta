@@ -18,7 +18,11 @@
    compacta Editar/Frenar/Eliminar/Rehacer con sus handlers.
    §A estáticos · §B VM con las funciones reales · §C Chromium
    (interacciones reales + capturas) · §D boot real (versión, bundle
-   y la fuente de los números por /api/posts). */
+   y la fuente de los números por /api/posts).    (RE-PIN + ACTUALIZACIÓN · LOTE CARRUSEL-CON-DESLIZAR · v1433 · 29/11:
+   el carrusel del marco pierde las flechitas y el gesto casero por JS;
+   se desliza nativo con snap. C2/C6 afirman la verdad nueva y los
+   pins de sello van a v1433 / app.js?v=1014 / styles?v=20261433.)
+*/
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -40,10 +44,10 @@ const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'utf8');
 
 console.log('\n— A. Estáticos: sellos y forma del marco —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1413'"), 'A1 · BUILD de server.js en v1413');
-ok(APP.includes("const PZ_BUILD = '20261105-v1413'"), 'A2 · PZ_BUILD de app.js en v1413 (paridad)');
-ok(IDX.includes('app.js?v=996'), 'A3 · index ES sirve app.js?v=996');
-ok(IDX.includes('styles.css?v=20261408') && IDXEN.includes('styles.css?v=20261408'), 'A4 · styles?v=20261408 en AMBOS index');
+ok(SRV.includes("const BUILD_ID = '20261105-v1433'"), 'A1 · BUILD de server.js en v1433');
+ok(APP.includes("const PZ_BUILD = '20261105-v1433'"), 'A2 · PZ_BUILD de app.js en v1433 (paridad)');
+ok(IDX.includes('app.js?v=1014'), 'A3 · index ES sirve app.js?v=1014');
+ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261408 en AMBOS index');
 ok(APP.includes('function pzHoyMarcoIGHTML('), 'A5 · el marco vive en pzHoyMarcoIGHTML');
 ok(APP.includes('function pzIgFechaTxt(') && APP.includes('function pzIgMasExpandir('), 'A6 · fecha Instagram y expansión del «… más» existen');
 ok(APP.includes('const marcoIG') && APP.includes('marcoIG || (heroMedia'), 'A7 · el héroe usa el marco con caída al bloque de siempre');
@@ -184,9 +188,9 @@ function signSid(sid) { return sid + '.' + crypto.createHmac('sha256', SECRET).u
     ok(up, 'D0 · el servidor del lote levanta', srvLog.slice(-200));
     if (!up) { await kill(); console.log(`\nDETALLE-INSTAGRAM: ${pass} ok · ${fail} mal`); process.exit(1); }
     const ver = await (await fetch(`${BASE}/api/version`)).json().catch(() => ({}));
-    ok(String(ver.build || ver.version || '').includes('v1413') || JSON.stringify(ver).includes('20261105-v1413'), 'D1 · /api/version sirve v1413', JSON.stringify(ver).slice(0, 120));
+    ok(String(ver.build || ver.version || '').includes('v1433') || JSON.stringify(ver).includes('20261105-v1433'), 'D1 · /api/version sirve v1433', JSON.stringify(ver).slice(0, 120));
     const appSrv = await (await fetch(`${BASE}/app.js`)).text();
-    ok(appSrv.includes('function pzHoyMarcoIGHTML(') && appSrv.includes('20261105-v1413'), 'D2 · el bundle servido trae el marco y el sello v1413');
+    ok(appSrv.includes('function pzHoyMarcoIGHTML(') && appSrv.includes('20261105-v1433'), 'D2 · el bundle servido trae el marco y el sello v1433');
 
     // Siembra: usuaria con sesión + un publicado con métricas reales
     // y un programado sin métricas (patrón de la casa, suite volver).
@@ -237,9 +241,9 @@ function signSid(sid) { return sid + '.' + crypto.createHmac('sha256', SECRET).u
     const heroCar = pzHoyCardHTML(carrusel({ id: schId || 830, image_path: '/media/qa-1.jpg', carousel_paths: JSON.stringify(['/media/qa-1.jpg', '/media/qa-2.jpg', '/media/qa-3.jpg']) }), Object.assign({ en: false }, HERO));
     const heroPub = pzHoyCardHTML(carrusel({ id: pubId || 827, status: 'published', media_type: 'image', carousel_paths: '[]', image_path: '/media/qa-pub.jpg', caption: 'Las dos notificaciones', hashtags: '', scheduled_at: '2026-11-28 22:00:00', published_at: '2026-11-28 22:01:00', likes: 128, comments_count: 6 }), Object.assign({ en: false }, HERO));
     const sliceIG = APP.slice(APP.indexOf('const PZ_IG_MAS_CORTE'), APP.indexOf('function pzHoyCardHTML'));
-    const sliceCar = APP.slice(APP.indexOf('// (FIX tarjeta rota 1/11 · carrusel) Puntitos y contador de la tarjeta'), APP.indexOf('// (LOTE CARRUSEL GESTO PROPIO'));
+    const sliceCar = APP.slice(APP.indexOf('// (FIX tarjeta rota 1/11 · carrusel) Puntitos y contador de la tarjeta'), APP.indexOf('// (LOTE CARRUSEL-CON-DESLIZAR'));
     ok(sliceIG.includes('pzIgMasExpandir') && sliceIG.includes("data-pz-ig-more"), 'C1 · slice del marco extraído (expansión del «… más»)');
-    ok(sliceCar.includes('pzCarArrowStep') && sliceCar.includes("addEventListener('scroll'"), 'C2 · slice del carrusel extraído (flechas, puntos y sync)');
+    ok(!sliceCar.includes('pzCarArrow') && sliceCar.includes("addEventListener('scroll'"), 'C2 · slice del carrusel extraído (SIN flechas desde CARRUSEL-CON-DESLIZAR: puntos y sync por scroll)');
     const editSlice = extractFn(APP, 'pzHoyEditarAbrir') + '\n' + extractFn(APP, 'pzHoyEditarCerrar') + '\n' + extractFn(APP, 'pzHoyBind');
     const prelude = `
       window.__calls = [];
@@ -280,9 +284,10 @@ function signSid(sid) { return sid + '.' + crypto.createHmac('sha256', SECRET).u
         return { fullVisible: !!full && !full.hidden, cortoHidden: !!corto && corto.hidden, texto: full ? full.textContent : '' };
       });
       ok(despues.fullVisible && despues.cortoHidden && despues.texto.includes('ventana grande de la esquina'), 'C5 · tocar «… más» expande el caption entero');
-      // Carrusel: la flecha avanza y el contador/puntos acompañan.
+      // Carrusel: se DESLIZA (scroll nativo) y el contador/puntos acompañan.
+      // (CARRUSEL-CON-DESLIZAR v1433: la flecha que esta suite tocaba ya no existe.)
       const cAntes = await page.evaluate(() => document.querySelector('.pz-ig .hf-d-count').textContent);
-      await page.click('.pz-ig [data-hf-car-arrow="1"]');
+      await page.evaluate(() => { const t = document.querySelector('.pz-ig .hf-d-track'); t.scrollTo({ left: t.clientWidth, behavior: 'smooth' }); });
       let cDespues = '', dotOn = -1;
       for (let i = 0; i < 20; i++) {
         await new Promise(r => setTimeout(r, 150));
@@ -290,7 +295,7 @@ function signSid(sid) { return sid + '.' + crypto.createHmac('sha256', SECRET).u
         if (cDespues === '2/3') break;
       }
       dotOn = await page.evaluate(() => { const ds = document.querySelectorAll('.pz-ig .hf-d-dots i'); let k = -1; ds.forEach((d, j) => { if (d.classList.contains('on')) k = j; }); return k; });
-      ok(cAntes === '1/3' && cDespues === '2/3' && dotOn === 1, 'C6 · la flecha del carrusel avanza: contador «2/3» y el segundo punto activo', `antes=${cAntes} despues=${cDespues} punto=${dotOn}`);
+      ok(cAntes === '1/3' && cDespues === '2/3' && dotOn === 1, 'C6 · deslizar el carrusel avanza: contador «2/3» y el segundo punto activo', `antes=${cAntes} despues=${cDespues} punto=${dotOn}`);
       // Handlers del detalle, con el marco en su lugar.
       await page.click(`[data-pz-hoy-editar="${schId || 830}"]`);
       const ed = await page.evaluate((id) => {

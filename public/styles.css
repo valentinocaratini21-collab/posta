@@ -324,19 +324,12 @@ details.int-advanced[open] summary::after{transform:rotate(90deg)}
 .igmock-track::-webkit-scrollbar{display:none}
 .igmock-track .igmock{flex:0 0 min(300px,72%);max-width:none;margin:0;scroll-snap-align:start}
 .igmock-carousel{position:relative}
-.car-arrow{position:absolute;top:34%;z-index:3;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#fff;box-shadow:0 2px 12px rgba(10,30,51,.22);font-size:21px;font-weight:800;color:var(--txt);cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;padding:0 0 3px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.car-arrow.left{left:8px}
-.car-arrow.right{right:8px}
-.car-arrow:active{transform:scale(.93)}
 .igmock-dots{display:flex;gap:6px;justify-content:center;margin:0 0 10px}
 .igmock-dots i{width:7px;height:7px;border-radius:99px;background:#D5DDE6;transition:all .2s}
 .igmock-dots i.on{width:24px;background:#2793C8}
-@media(max-width:760px){.car-arrow{display:none}}
-/* Fix 2: el carrusel "Tu semana" sí muestra flechas en mobile (affordance iPhone-first) */
-@media(max-width:760px){.hs-week .car-arrow{display:flex}}
 /* Carrusel: slides swipeables dentro del preview del borrador */
 .carslide-carousel{position:relative}
-.carslide-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.carslide-track{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain}
 .carslide-track::-webkit-scrollbar{display:none}
 .carslide{position:relative;flex:0 0 100%;scroll-snap-align:start}
 .carslide img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;cursor:zoom-in;background:#0A1E33}
@@ -344,8 +337,6 @@ details.int-advanced[open] summary::after{transform:rotate(90deg)}
 .carslide-dots{position:absolute;bottom:10px;left:0;right:0;display:flex;gap:5px;justify-content:center;pointer-events:none}
 .carslide-dots i{width:6px;height:6px;border-radius:99px;background:rgba(255,255,255,.55);transition:all .2s}
 .carslide-dots i.on{width:18px;background:#fff}
-.car-arrow.sm{width:34px;height:34px;font-size:17.5px;top:44%}
-@media(max-width:760px){.carslide-carousel .car-arrow{display:flex}}
 /* Numerito de orden en el picker multi-foto del creador */
 .car-ord{position:absolute;top:4px;left:4px;min-width:22px;height:22px;border-radius:11px;background:var(--cel);color:#fff;font-size:10.5px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 6px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .igmock-head{display:flex;align-items:center;gap:10px;padding:12px 14px}
@@ -2162,7 +2153,7 @@ body.hf-d-open{overflow:hidden}
 .hf-d-dots{background:none;border:0;font-size:17px;letter-spacing:1px;cursor:pointer;color:#262626;padding:6px 4px}
 .hf-d-media{position:relative;background:#000;display:block;width:100%}
 .hf-d-media img,.hf-d-media video{display:block;width:100%;max-height:78vh;object-fit:contain;background:#000;aspect-ratio:auto;cursor:default}
-.hf-d-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.hf-d-track{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
 .hf-d-track::-webkit-scrollbar{display:none}
 .hf-d-slide{flex:0 0 100%;scroll-snap-align:center}
 .hf-d-slide img{width:100%;height:100%;object-fit:contain;background:#000}
@@ -2357,8 +2348,6 @@ body.hf-sv-open{overflow:hidden}
 .pcard-scheduled{display:inline-block;padding:6px 14px;font-size:13px;font-weight:800;border-radius:999px;background:#E5F6EC;color:#1a7a3a}
 /* 2026-10-09: flechas laterales del carrusel (pedido de Valentino) */
 .hs-carousel{position:relative}
-.hs-side{position:absolute;top:32%;z-index:5;width:44px;height:44px;border-radius:50%;border:1px solid #dbe4ee;background:rgba(255,255,255,.95);box-shadow:0 2px 10px rgba(10,30,51,.15);font-size:26px;line-height:1;color:var(--cel);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 0 3px}
-.hs-side:active{transform:scale(.92)}
 #hsPrev{left:6px}
 #hsNext{right:6px}
 /* 2026-10-09: puntitos del carrusel */
@@ -3400,7 +3389,7 @@ button.scf-cell-free.add{background:none;border:none;font-family:inherit;font-si
    Con pan-x SOLO no hay que adivinar: el horizontal va al track y el
    vertical sigue a la tarjeta. Solo la tarjeta (.igmock-media-car);
    detalle y aprobación no se tocan. */
-.igmock-media-car .hf-d-track{touch-action:pan-x;overscroll-behavior-x:contain}
+.igmock-media-car .hf-d-track{overscroll-behavior-x:contain}
 .igmock-media-car .hf-d-slide img{touch-action:pan-x;aspect-ratio:4/5;object-fit:cover;object-position:top;height:auto;background:#fff}
 .igmock .hf-d-dots i{cursor:pointer}
 /* Ítem 8: ver en el inicio (vista de seguidor) */
@@ -4939,16 +4928,19 @@ body.pz-postchat-open{overflow:hidden}
    pzChatKbSync ajusta la altura con el dock real medido). */
 .pz-chatfull{height:calc(100dvh - 72px - env(safe-area-inset-bottom))}
 
-/* (LOTE CARRUSEL-FLECHAS · Valentino 2/11: el swipe a veces no agarra en iOS)
-   Flechas ‹ › sobre los carruseles .hf-d-track (capa, detalle, aprobación):
-   círculo blanco opaco para que se vea sobre fotos claras y oscuras, zona
-   de toque 36px, centradas verticalmente. Sin loop: la flecha del extremo
-   se esconde con hidden. Los 3 contenedores ya son position:relative
-   (.igmock-media, .hf-d-media, .apv-media), no se toca nada de ellos. */
-.hf-d-arrow{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.94);border:1px solid rgba(0,0,0,.12);box-shadow:0 2px 8px rgba(0,0,0,.28);color:#0A1E33;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:5;padding:0}
-.hf-d-arrow-prev{left:8px}
-.hf-d-arrow-next{right:8px}
-.hf-d-arrow[hidden]{display:none}
+/* (LOTE CARRUSEL-CON-DESLIZAR · Valentino 29/11) Sin flechitas sobre
+   los carruseles: se desliza con el scroll nativo + snap. SIN
+   touch-action restrictivo a propósito (se probó pan-x y pan-x pan-y
+   en Chromium: el gesto vertical que nace sobre el carrusel quedaba
+   muerto y la página no scrolleaba): sin restricción, la
+   desambiguación de ejes la hace el navegador — horizontal mueve el
+   carrusel, vertical scrollea la pantalla, como en Instagram.
+   Mientras se arrastra con el mouse, el snap se suelta para seguir
+   al puntero y vuelve al soltar; las fotos no reciben el puntero
+   durante el arrastre para que no las robe el arrastre nativo de
+   imágenes. */
+.hf-d-track.pz-dragging,.carslide-track.pz-dragging{scroll-snap-type:none;cursor:grabbing}
+.hf-d-track.pz-dragging img,.carslide-track.pz-dragging img{pointer-events:none}
 
 /* (LOTE CORAZÓN-GRIS-TIK · Valentino 2/11: lo likeado no desaparece)
    El posteo aprobado queda visible en el feed, A TODO COLOR, con

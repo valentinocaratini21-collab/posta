@@ -2,11 +2,18 @@
 // Tras v543 (gesto propio), deslizar en iOS a veces agarra y a veces no.
 // Propuesta aprobada de Valentino: flechitas ‹ › de los dos lados; al
 // tocarlas, pasa a la siguiente/anterior imagen.
-// Fix: flechas superpuestas en los 3 carruseles .hf-d-track (capa, detalle,
-// aprobación); tap avanza/retrocede un slide; puntitos y contador se
-// sincronizan solos por los syncs por scroll existentes; sin loop en los
-// extremos (la flecha del extremo se esconde); el tap no abre el lightbox;
-// swipe, puntitos y gesto propio v543 intactos.
+//
+// (SUPERSEDIDA · LOTE CARRUSEL-CON-DESLIZAR · v1433 · 29/11: el dueño
+// corrigió de frente — textual: «En un carrousel, para pasar de un
+// posteo al otro se tendria que deslizar, como en instagram, en vez de
+// tener las flechitas» + refuerzo «tiene que funcionar perfecto. Igual
+// a instagram lo bien que funciona al deslizar». Las flechitas SALEN de
+// todos los carruseles .hf-d-track (tarjeta, capa, detalle, pantalla
+// propia y héroe de Inicio) y de la tarjeta de revisión; la navegación
+// es el scroll nativo con scroll-snap. Esta suite pasa a afirmar la
+// verdad NUEVA: cero flechas en código, CSS y render de los
+// constructores; el comportamiento vivo (swipe real con snap exacto)
+// lo verifica test-lote-carrusel-deslizar.js.)
 // Uso: node test-lotecarruselflechas.js [dir]  (dir = raíz del árbol; default: __dirname)
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -16,140 +23,63 @@ const ok = (cond, label, extra) => { if (cond) { pass++; console.log('  ✓ ' + 
 const app = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
 const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
-const cnt = (s, sub) => (s.match(new RegExp(sub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
-const lineWith = (s, a, b) => s.split('\n').some((ln) => ln.includes(a) && (!b || ln.includes(b)));
+const cnt = (s, sub) => s.split(sub).length - 1;
 
-console.log('— 1. Estáticas: flechas en los 3 carruseles —');
-ok(app.includes('LOTE CARRUSEL-FLECHAS'), 'marca del lote en app.js');
-ok(css.includes('LOTE CARRUSEL-FLECHAS'), 'marca del lote en styles.css');
-ok(app.includes('const carArrowsHTML'), 'capa: const carArrowsHTML');
-ok(app.includes('${carTrackHTML}${carArrowsHTML}${carCountHTML}'), 'capa: flechas dentro de .igmock-media-car, tras el track');
-ok(lineWith(app, '1/${slides.length}', 'hf-d-arrow'), 'detalle: flechas entre track y contador');
-ok(lineWith(app, '1/${apvSlides.length}', 'hf-d-arrow'), 'aprobación: flechas entre track y contador');
-ok(app.includes('data-hf-car-arrow="-1"') && app.includes('data-hf-car-arrow="1"'), 'ambos sentidos con data-hf-car-arrow');
-ok(app.includes('hf-d-arrow-prev') && app.includes('hf-d-arrow-next'), 'clases prev/next');
-ok(/hf-d-arrow-prev"[^>]*hidden>‹/.test(app), 'prev nace escondida (primer slide)');
-ok(/hf-d-arrow-next"[^>]*>›/.test(app), 'next nace visible');
-ok(app.includes("Foto anterior") && app.includes("Foto siguiente") && app.includes("Previous photo") && app.includes("Next photo"), 'aria-labels ES/EN');
-ok(app.includes("closest('[data-hf-car-arrow]')"), 'handler delegado sobre las flechas');
-ok(app.includes('pzCarArrowStep(track, dir)'), 'tap llama al paso');
-ok(app.includes('e.preventDefault();') && app.includes('e.stopPropagation();'), 'tap no propaga (no abre lightbox)');
-ok(app.includes('pzCarArrowSync(t);') && app.includes('pzCarArrowSync(track);') && app.includes('pzCarArrowSync(apvTrack);'), 'sync en los 3 scroll handlers');
+console.log('— 1. Estáticas: las flechas salieron de los carruseles —');
+ok(app.includes('LOTE CARRUSEL-CON-DESLIZAR'), 'marca del lote que supersede en app.js');
+ok(css.includes('LOTE CARRUSEL-CON-DESLIZAR'), 'marca del lote que supersede en styles.css');
+ok(!app.includes('data-hf-car-arrow'), 'sin botones data-hf-car-arrow en ningún constructor');
+ok(!app.includes('hf-d-arrow'), 'sin clase hf-d-arrow en app.js');
+ok(!app.includes('pzCarArrow'), 'sin maquinaria pzCarArrow* (Idx/Target/Hidden/Sync/Step ni handler)');
+ok(!app.includes('carArrowsHTML'), 'sin carArrowsHTML en la tarjeta');
+ok(!app.includes('data-carprev') && !app.includes('data-csprev') && !app.includes('car-arrow'), 'tarjeta de revisión sin sus flechitas');
+ok(!css.includes('.hf-d-arrow') && !css.includes('.car-arrow'), 'styles.css sin reglas de flechas');
 
-console.log('— 2. CSS: visibles sobre foto clara y oscura, toque cómodo —');
-ok(/\.hf-d-arrow\{[^}]*position:absolute;top:50%;transform:translateY\(-50%\)/.test(css), 'flecha centrada vertical sobre el track');
-ok(/\.hf-d-arrow\{[^}]*width:36px;height:36px/.test(css), 'zona de toque 36px');
-ok(/\.hf-d-arrow\{[^}]*background:rgba\(255,255,255,\.94\)/.test(css), 'círculo blanco opaco (se ve en foto clara y oscura)');
-ok(/\.hf-d-arrow-prev\{left:8px\}/.test(css), 'prev a la izquierda');
-ok(/\.hf-d-arrow-next\{right:8px\}/.test(css), 'next a la derecha');
-ok(/\.hf-d-arrow\[hidden\]\{display:none\}/.test(css), 'hidden esconde la flecha del extremo');
+console.log('— 2. CSS: la forma nativa que las reemplaza —');
+ok(/\.hf-d-track\{[^}]*scroll-snap-type:x mandatory/.test(css), 'snap mandatory en .hf-d-track');
+ok(/\.hf-d-track\{[^}]*overflow-y:hidden/.test(css), 'overflow-y hidden: el track no es scroller vertical');
+ok(!/\.hf-d-track\{[^}]*touch-action/.test(css), 'sin touch-action restrictivo (la desambiguación la hace el navegador)');
+ok(css.includes('.hf-d-dots i.on'), 'puntitos con activo, como siempre');
 
-console.log('— 3. Intacto: gesto, puntitos, swipe, censo, server —');
-ok(app.includes('function pzCarGestDecide') && app.includes('function pzCarGestSnap') && app.includes('function pzCarGestFinish'), 'gesto propio v543 intacto');
+console.log('— 3. Intacto: puntitos, syncs, server —');
 ok(app.includes("closest('.hf-d-dots i')"), 'puntitos clicables intactos');
-ok(css.includes('.igmock-media-car .hf-d-track{touch-action:pan-x'), 'pan-x v538 intacto');
-ok(!srv.includes('LOTE CARRUSEL-FLECHAS'), 'server.js sin tocar');
-ok(cnt(srv, 'catsMatch') === 3 && cnt(srv, 'week-redo') === 16 && cnt(srv, 'first_week') === 3 && cnt(srv, '/' + 'aprobar') === 16, 'censo server 3/16/3/16');
-ok(cnt(app, 'pzGoBack') === 4 && cnt(app, 'pz-detalle-setup') === 1 && cnt(app, '/' + 'aprobar') === 1 && cnt(app, 'autofetch') === 0 && cnt(app, 'pcDayKeyShift') === 7, 'censo app 4/1/1/0/7');
-ok(!/\.hf-d-arrow[^}]*top:6px/.test(css), 'las flechas no pisan la posición del corazón');
+ok(app.includes("classList.contains('hf-d-track')") && app.includes("t.closest('.igmock')"), 'sync por scroll de la tarjeta intacto');
+ok(!srv.includes('CARRUSEL-CON-DESLIZAR'), 'server.js sin tocar por el lote (solo BUILD_ID)');
+ok(cnt(srv, 'catsMatch') === 3 && cnt(srv, 'week-redo') === 16 && cnt(srv, 'first_week') === 3 && cnt(srv, '/aprobar') === 20, 'censo server 3/16/3/20');
+ok(cnt(app, 'pzGoBack') === 9 && cnt(app, 'pz-detalle-setup') === 1 && cnt(app, '/aprobar') === 2 && cnt(app, 'autofetch') === 0 && cnt(app, 'pcDayKeyShift') === 9, 'censo app 9/1/2/0/9');
 
-console.log('— 4. vm: funciones puras + sync + paso —');
+console.log('— 4. VM: el marco real compone sin flechas —');
 function extractFn(src, name) {
-  const start = src.indexOf('function ' + name + '(');
-  if (start < 0) return '';
-  const end = src.indexOf('\n}\n', start);
-  return end < 0 ? '' : src.slice(start, end + 3);
+  let i = src.indexOf('function ' + name + '(');
+  if (i === -1) throw new Error('no fn: ' + name);
+  if (src.slice(Math.max(0, i - 6), i) === 'async ') i -= 6;
+  let d = 0; const j = src.indexOf('{', i);
+  for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}') { d--; if (d === 0) return src.slice(i, k + 1); } }
+  throw new Error('sin cierre: ' + name);
+}
+const escFn = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const sandbox = {
+  esc: escFn, pzIc: (n) => `<i data-ic="${n}"></i>`, pzVozStripHTML: () => '', track: () => {}, humanError: () => '',
+  PROFILE: { ig_username: 'malvonba', ig_connected: true }, ME: { lang: 'es' }, HF_ASK_POSTS: {},
+  HF_CUR_PROF: { username: 'malvonba', pic: '/media/es-6.jpg', location: 'Palermo, Buenos Aires', name: 'Malvón' }, console,
+};
+vm.createContext(sandbox);
+vm.runInContext('var PZ_PREV_VIEW = null; const PZ_IG_MAS_CORTE = 150;', sandbox);
+for (const n of ['HF_D_HEART', 'HF_D_COMMENT', 'HF_D_SHARE', 'HF_D_SAVE']) {
+  const m = app.match(new RegExp('const ' + n + " = '(?:[^'\\\\]|\\\\.)*';"));
+  vm.runInContext(m[0], sandbox);
+}
+for (const n of ['mv', 'pcParseDate', 'pcDayKeyShift', 'pzWhenRelDay', 'pzHoyHoraCorta', 'hfChipText', 'pzHoyPillSalida', 'hfRedoLeft', 'hfRedoLineHTML', 'pzIgFechaTxt', 'pzHoyMarcoIGHTML', 'pzHoyCardHTML', 'pzCurProfGet']) {
+  vm.runInContext(extractFn(app, n), sandbox);
 }
 {
-  const sb = { console };
-  vm.createContext(sb);
-  for (const n of ['pzCarArrowIdx', 'pzCarArrowTarget', 'pzCarArrowHidden', 'pzCarArrowSync', 'pzCarArrowStep']) {
-    const code = extractFn(app, n);
-    ok(code.length > 0, 'existe ' + n);
-    if (code) vm.runInContext(code.replace('function ' + n, 'globalThis.' + n + ' = function'), sb);
-  }
-  const run = (expr) => vm.runInContext(expr, sb);
-  ok(run('pzCarArrowIdx(0, 390)') === 0, 'idx: scroll 0 -> 0');
-  ok(run('pzCarArrowIdx(400, 390)') === 1, 'idx: scroll 400 -> 1');
-  ok(run('pzCarArrowIdx(780, 390)') === 2, 'idx: scroll 780 -> 2');
-  ok(run('pzCarArrowIdx(0, 0)') === 0, 'idx: ancho 0 no rompe');
-  ok(run('pzCarArrowTarget(0, 5, 1)') === 1, 'target: 0 +1 -> 1');
-  ok(run('pzCarArrowTarget(4, 5, 1)') === 4, 'target: último +1 se queda (sin loop)');
-  ok(run('pzCarArrowTarget(0, 5, -1)') === 0, 'target: primero -1 se queda (sin loop)');
-  ok(run('pzCarArrowTarget(2, 5, -1)') === 1, 'target: 2 -1 -> 1');
-  const h0 = run('pzCarArrowHidden(0, 5)');
-  ok(h0.prev === true && h0.next === false, 'hidden: primero esconde prev');
-  const h4 = run('pzCarArrowHidden(4, 5)');
-  ok(h4.prev === false && h4.next === true, 'hidden: último esconde next');
-  const h2 = run('pzCarArrowHidden(2, 5)');
-  ok(h2.prev === false && h2.next === false, 'hidden: medio muestra ambas');
-  const h1 = run('pzCarArrowHidden(0, 1)');
-  ok(h1.prev === true && h1.next === true, 'hidden: un solo slide esconde ambas');
-
-  // Sync + paso con track falso (sin DOM real).
-  sb.mkTrack = (scrollLeft, n) => {
-    const prev = { hidden: false, getAttribute: () => '-1' };
-    const next = { hidden: false, getAttribute: () => '1' };
-    const calls = [];
-    const track = {
-      scrollLeft, clientWidth: 390, children: new Array(n),
-      parentElement: { querySelectorAll: () => [prev, next] },
-      scrollTo: (o) => { calls.push(o); track.scrollLeft = o.left; },
-    };
-    return { track, prev, next, calls };
-  };
-  sb.pzReducedMotion = () => false;
-  sb.t0 = run('mkTrack(0, 5)');
-  run('pzCarArrowSync(t0.track)');
-  ok(sb.t0.prev.hidden === true && sb.t0.next.hidden === false, 'sync: en 0, prev escondida');
-  sb.t2 = run('mkTrack(800, 5)');
-  run('pzCarArrowSync(t2.track)');
-  ok(sb.t2.prev.hidden === false && sb.t2.next.hidden === false, 'sync: en medio, ambas visibles');
-  sb.t4 = run('mkTrack(1600, 5)');
-  run('pzCarArrowSync(t4.track)');
-  ok(sb.t4.prev.hidden === false && sb.t4.next.hidden === true, 'sync: en último, next escondida');
-  sb.t1 = run('mkTrack(0, 1)');
-  run('pzCarArrowSync(t1.track)');
-  ok(sb.t1.prev.hidden === false && sb.t1.next.hidden === false, 'sync: un slide no toca nada (guarda)');
-  sb.s1 = run('mkTrack(0, 5)');
-  ok(run('pzCarArrowStep(s1.track, 1)') === 1, 'paso: 0 +1 -> 1');
-  ok(sb.s1.calls.length === 1 && sb.s1.calls[0].left === 390 && sb.s1.calls[0].behavior === 'smooth', 'paso: scroll suave al slide 1');
-  ok(sb.s1.prev.hidden === false && sb.s1.next.hidden === false, 'paso: tras avanzar, ambas visibles');
-  ok(run('pzCarArrowStep(s1.track, -1)') === 0, 'paso: 1 -1 -> 0');
-  ok(sb.s1.prev.hidden === true, 'paso: al volver al 0, prev se esconde');
-  sb.s4 = run('mkTrack(1600, 5)');
-  ok(run('pzCarArrowStep(s4.track, 1)') === 4 && sb.s4.calls[0].left === 1560, 'paso: en último, +1 se queda');
-  sb.pzReducedMotion = () => true;
-  sb.sr = run('mkTrack(0, 5)');
-  run('pzCarArrowStep(sr.track, 1)');
-  ok(sb.sr.calls[0].behavior === 'auto', 'paso: reduced-motion salta instantáneo, no smooth');
-  sb.s0 = run('mkTrack(0, 1)');
-  ok(run('pzCarArrowStep(s0.track, 1)') === -1 && sb.s0.calls.length === 0, 'paso: un slide no scrollea');
+  const pzHoyMarcoIGHTML = vm.runInContext('pzHoyMarcoIGHTML', sandbox);
+  const p = { id: 88, status: 'scheduled', media_type: 'carousel', image_path: '/media/es-1.jpg', carousel_paths: JSON.stringify(['/media/es-1.jpg', '/media/es-2.jpg', '/media/es-3.jpg']), caption: 'Tres fotos', scheduled_at: new Date(Date.now() + 3600e3).toISOString() };
+  const h = pzHoyMarcoIGHTML(p, { en: false, tz: 'America/Los_Angeles' });
+  ok(h.includes('hf-d-track') && cnt(h, 'hf-d-slide') === 3, 'el marco compone el track con sus 3 láminas');
+  ok(!h.includes('hf-d-arrow') && !h.includes('data-hf-car-arrow'), 'el marco NO trae flechitas');
+  ok(h.includes('hf-d-dots') && h.includes('hf-d-count') && h.includes('1/3'), 'puntitos y contador 1/3 presentes');
+  ok(h.includes('@640'), 'láminas en @640');
 }
-
-console.log('— 5. vm: la const de la capa evalúa en ES y EN —');
-{
-  const start = app.indexOf('const carArrowsHTML');
-  const open = app.indexOf('`', start);
-  const close = open >= 0 ? app.indexOf('`', open + 1) : -1;
-  ok(start >= 0 && open > start && close > open, 'const carArrowsHTML extraíble');
-  if (start >= 0 && close > open) {
-    const code = app.slice(start, close + 1).replace('const carArrowsHTML =', 'globalThis.carArrowsHTML =') + " : '';"
-    const sbEs = { isCar: true, enW: false };
-    vm.createContext(sbEs);
-    vm.runInContext(code, sbEs);
-    ok(String(sbEs.carArrowsHTML).includes('Foto anterior') && String(sbEs.carArrowsHTML).includes('Foto siguiente'), 'ES: Foto anterior/siguiente');
-    ok(String(sbEs.carArrowsHTML).includes('hidden>‹'), 'ES: prev con hidden');
-    const sbEn = { isCar: true, enW: true };
-    vm.createContext(sbEn);
-    vm.runInContext(code, sbEn);
-    ok(String(sbEn.carArrowsHTML).includes('Previous photo') && String(sbEn.carArrowsHTML).includes('Next photo'), 'EN: Previous/Next photo');
-    const sbNo = { isCar: false, enW: false };
-    vm.createContext(sbNo);
-    vm.runInContext(code, sbNo);
-    ok(sbNo.carArrowsHTML === '', 'sin carrusel: sin flechas');
-  }
-}
-
-console.log(`\nTOTAL: ${pass} ok, ${fail} fallos`);
+console.log(`\ntest-lotecarruselflechas: ${pass} ok · ${fail} mal`);
 process.exit(fail ? 1 : 0);

@@ -33,7 +33,7 @@ t('sin escritura de visualViewport.scale', !/visualViewport\.scale\s*=/.test(app
 t('F3 pinch manual intacto', app.includes('function f3PinchMove'));
 t('pull-to-refresh intacto', app.includes('pzPullInit'));
 t('parte Z intacta (pzBlurActivo)', app.includes('pzBlurActivo'));
-t('carrusel flechas intacto', css.includes('.car-arrow'));
+t('carrusel SIN flechas (LOTE CARRUSEL-CON-DESLIZAR v1433: .car-arrow salió de styles.css; se desliza nativo)', !css.includes('.car-arrow'));
 t('grilla v609 intacta', css.includes('.hf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'));
 t('Aceptar todo arriba intacto', css.includes('.hf-pacts-accept .hf-accept-bar{position:static}'));
 t('tik oculto v614 intacto', css.includes('#inicioView .hf-tile .hf-tik{display:none}'));

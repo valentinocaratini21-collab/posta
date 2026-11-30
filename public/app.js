@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1431';
+const PZ_BUILD = '20261105-v1433';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -12379,7 +12379,6 @@ function reviewCardHTML(drafts, slots, title) {  const s = slots || [];
     <p style="color:var(--mut);font-size:12.5px;margin:0 0 4px">Revisalos y aceptalos — al aceptar, salen solos a la hora indicada.</p>
     ${n ? `<button class="btn btn-primary btn-block" id="btnActivateWeek" style="margin:6px 0 10px">${pzIc('bolt', 18)} Activar mi semana</button>` : ''}
     <div class="igmock-carousel">
-      ${drafts.length > 1 ? `<button class="car-arrow left" data-carprev aria-label="Posteo anterior">‹</button>` : ''}
       <div class="igmock-track">
     ${drafts.map((d, i) => `
     <div class="igmock">
@@ -12405,8 +12404,6 @@ function reviewCardHTML(drafts, slots, title) {  const s = slots || [];
                   <span class="carslide-num">${k + 1}/${cpaths.length}</span>
                 </div>`).join('')}
               </div>
-              <button class="car-arrow sm left" data-csprev aria-label="Foto anterior">‹</button>
-              <button class="car-arrow sm right" data-csnext aria-label="Foto siguiente">›</button>
               <div class="carslide-dots">${cpaths.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div>
             </div>
             <span class="igmock-badge">${pzIc('layers', 12)} Carrusel</span>`;
@@ -12473,7 +12470,6 @@ function reviewCardHTML(drafts, slots, title) {  const s = slots || [];
       </div>
     </div>`).join('')}
       </div>
-      ${drafts.length > 1 ? `<button class="car-arrow right" data-carnext aria-label="Posteo siguiente">›</button>` : ''}
       ${drafts.length > 1 ? `<div class="igmock-dots">${drafts.map((_, j) => `<i class="${j === 0 ? 'on' : ''}"></i>`).join('')}</div>` : ''}
     </div>
     <div id="revMsg"></div>
@@ -13162,9 +13158,6 @@ function bindReview() {
     };
     track.addEventListener('scroll', paint, { passive: true });
     paint();
-    car.querySelectorAll('[data-carprev],[data-carnext]').forEach(b => b.onclick = () => {
-      track.scrollBy({ left: (b.hasAttribute('data-carnext') ? 1 : -1) * step(), behavior: 'smooth' });
-    });
   });
   // Slides del carrusel DENTRO de cada borrador (independiente del carrusel de borradores)
   $$('.carslide-carousel').forEach(car => {
@@ -13180,10 +13173,6 @@ function bindReview() {
     };
     track.addEventListener('scroll', paint, { passive: true });
     paint();
-    car.querySelectorAll('[data-csprev],[data-csnext]').forEach(b => b.onclick = (e) => {
-      e.stopPropagation();
-      track.scrollBy({ left: (b.hasAttribute('data-csnext') ? 1 : -1) * step(), behavior: 'smooth' });
-    });
   });
   $$('#reviewCard [data-lightbox]').forEach(el => el.onclick = (e) => {
     e.stopPropagation();
@@ -18582,8 +18571,7 @@ function weekCardHTML(d, o) {
   // (6 mejoras · ítem 2, adaptado v496) Borrador en la tarjeta: misma etiqueta que
   // en la tile; el creando (isPending) no es borrador accionable.
   const draftChipCard = (d.status === 'draft' && !isPending) ? `<span class="pz-draft-chip">${enW ? 'Draft' : 'Borrador'}</span>` : '';
-  const carTrackHTML = isCar ? `<div class="hf-d-track">${carSlides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" alt="" loading="lazy" data-lightbox="${esc(s)}" data-video="0" data-cap="${esc(capFull || '')}" data-tags="${esc(d.hashtags || '')}" data-post="${esc(String(d.id))}" data-postlabel="${isPub ? 'Ver posteo' : 'Editar este posteo'}"></span>`).join('')}</div>` : '';
-  const carArrowsHTML = isCar ? `<button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${enW ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${enW ? 'Next photo' : 'Foto siguiente'}">›</button>` : '';
+  const carTrackHTML = isCar ? `<div class="hf-d-track">${carSlides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 640))}" data-full="${esc(s)}" alt="" data-lightbox="${esc(s)}" data-video="0" data-cap="${esc(capFull || '')}" data-tags="${esc(d.hashtags || '')}" data-post="${esc(String(d.id))}" data-postlabel="${isPub ? 'Ver posteo' : 'Editar este posteo'}"></span>`).join('')}</div>` : '';
   const carCountHTML = isCar ? `<span class="hf-d-count">1/${carSlides.length}</span>` : '';
   const carDotsHTML = isCar ? `<div class="hf-d-dots">${carSlides.map((_, k) => `<i class="${k === 0 ? 'on' : ''}"></i>`).join('')}</div>` : '';
   // (LOTE DETALLE-SIMPLE) Piezas de la forma simple, calculadas acá para
@@ -18607,7 +18595,7 @@ function weekCardHTML(d, o) {
     const detWhen = homeWhenLabel(d.published_at || d.scheduled_at);
     const detTags = String(d.hashtags || '').trim();
     const detMedia = isCar
-      ? `<div class="igmock-media igmock-media-car">${carTrackHTML}${carArrowsHTML}${carCountHTML}</div>${carDotsHTML}`
+      ? `<div class="igmock-media igmock-media-car">${carTrackHTML}${carCountHTML}</div>${carDotsHTML}`
       : `<button type="button" class="igmock-media" data-lightbox="${esc(d.image_path || '')}" data-video="${isV ? 1 : 0}" data-cap="${esc(capFull || '')}" data-tags="${esc(d.hashtags || '')}" data-post="${esc(String(d.id))}" data-postlabel="Ver posteo" aria-label="Ver posteo">${media}</button>`;
     return `<div class="igmock igmock-fixed igmock-simple igmock-detpub" data-post-id="${esc(String(d.id))}" data-sched-at="${esc(String(d.scheduled_at || ''))}" data-day-label="${esc(dayLabel)}" data-f3-status="${esc(String(d.status || ''))}" data-f3-appr="${esc(String(d.approval || ''))}">
       <div class="detpub-media">${detMedia}<button type="button" class="detpub-x" data-scf-x aria-label="${enW ? 'Close' : 'Cerrar'}">${pzIc('x', 15)}</button></div>
@@ -18629,7 +18617,7 @@ function weekCardHTML(d, o) {
       ${isPending
         ? `<div class="igmock-media igmock-pending">${media}</div>`
         : isCar
-          ? `<div class="igmock-media igmock-media-car">${carTrackHTML}${carArrowsHTML}${carCountHTML}${(!simple && typeof hfCropOverlayHTML === 'function') ? hfCropOverlayHTML(4, 5, enW) : ''}${draftChipCard}</div>${carDotsHTML}`
+          ? `<div class="igmock-media igmock-media-car">${carTrackHTML}${carCountHTML}${(!simple && typeof hfCropOverlayHTML === 'function') ? hfCropOverlayHTML(4, 5, enW) : ''}${draftChipCard}</div>${carDotsHTML}`
           : `<button type="button" class="igmock-media" data-lightbox="${esc(d.image_path || '')}" data-video="${isV ? 1 : 0}" data-cap="${esc(capFull || '')}" data-tags="${esc(d.hashtags || '')}" data-post="${esc(String(d.id))}" data-postlabel="${isPub ? 'Ver posteo' : 'Editar este posteo'}" aria-label="Ver posteo">${media}${(!simple && typeof hfCropOverlayHTML === 'function') ? hfCropOverlayHTML(4, 5, enW) : ''}${draftChipCard}</button>`}
       ${foot}${simpleAcceptHTML}
       ${simple ? '' : hfAskChangeBtnHTML(d)}
@@ -18764,9 +18752,7 @@ function homeWeekHTML(posts, quota, generating, noDna, trialArming) {
     ${generating ? `<div class="hs-completing">${pzIc('sparkle', 14)} ${trialArming ? ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? "I'm still building your week — your first post goes out tomorrow at 7:00 PM and the pieces appear here as they're ready" : 'Estoy armando tu semana — tu primer posteo sale mañana a las 19:00 y las piezas aparecen acá a medida que están listas') : 'Estoy armando tu posteo de hoy…'}</div>` : ''}
     ${staleHTML}
     <div class="hs-carousel">
-      <button type="button" class="hs-side" id="hsPrev" aria-label="Anterior">‹</button>
       <div class="hs-week-list" id="hsWeekList">${cards}</div>
-      <button type="button" class="hs-side" id="hsNext" aria-label="Siguiente">›</button>
     </div>
   </div>`;
 }
@@ -30809,7 +30795,7 @@ function hfDetailHTML(p, opts) {
         ? `<video src="${esc(slides[0])}"${covD.has ? ` poster="${esc(covD.path)}"` : ''} autoplay muted loop playsinline></video>`
         : hfPosterVideoHTML(p, covD.has ? covD.path : slides[0]))
       : isCar
-        ? `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" data-full="${esc(s)}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`
+        ? `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 640))}" data-full="${esc(s)}" alt="" onerror="__imgFb(this)"></span>`).join('')}</div><span class="hf-d-count">1/${slides.length}</span>`
         : `<img src="${esc(slides[0])}" data-full="${esc(slides[0])}" alt="" onerror="__imgFb(this)">`;
   // (Tanda feed 6B · ítem 7) Overlay del recorte 3:4 dentro de la
   // media + su interruptor junto a ella: el cableado (delegado global
@@ -32226,7 +32212,7 @@ function pzHoyMarcoIGHTML(p, o) {
         + `<video class="pz-hoy-hero-video" src="${esc(String(p.image_path))}"${coverSrc ? ` poster="${esc(coverSrc)}"` : ''} autoplay muted loop playsinline preload="auto" data-pz-video-vivo="hero"></video>`
         + '<span class="pz-ig-mute" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 8.6l5 5m0-5l-5 5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg></span>';
     } else if (isCar) {
-      mediaInner = `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 640))}" data-full="${esc(s)}" alt="" loading="lazy" onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${slides.length}</span>`;
+      mediaInner = `<div class="hf-d-track">${slides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 640))}" data-full="${esc(s)}" alt="" onerror="__imgFb(this)"></span>`).join('')}</div><span class="hf-d-count">1/${slides.length}</span>`;
     } else if (slides.length) {
       mediaInner = `<img class="pz-hoy-hero-img" src="${esc(mv(slides[0], 640))}" data-full="${esc(slides[0])}" onerror="__imgFb(this)" alt="" loading="lazy">`;
     }
@@ -39153,7 +39139,6 @@ document.addEventListener('scroll', (e) => {
     card.querySelectorAll('.hf-d-dots i').forEach((dd, k) => dd.classList.toggle('on', k === i));
     const cnt = card.querySelector('.hf-d-count');
     if (cnt) { const n = t.children.length; cnt.textContent = Math.min(n, Math.max(0, i) + 1) + '/' + n; }
-    pzCarArrowSync(t);
   } catch (err) {}
 }, true);
 // (LOTE CARRUSEL-DETALLE · Valentino 2/11: en la capa no se desliza)
@@ -39178,149 +39163,66 @@ document.addEventListener('click', (e) => {
   } catch (err) {}
 });
 
-// (LOTE CARRUSEL-FLECHAS · Valentino 2/11: el swipe a veces no agarra en iOS)
-// Flechas ‹ › sobre los carruseles .hf-d-track (capa, detalle, aprobación):
-// tap avanza/retrocede un slide; puntitos y contador se sincronizan solos
-// porque el salto dispara los syncs por scroll existentes. Sin loop: en el
-// primer slide no hay flecha izquierda y en el último no hay derecha.
-// El gesto propio v543, los puntitos y el swipe quedan intactos.
-function pzCarArrowIdx(scrollLeft, width) {
-  try { return Math.round((scrollLeft || 0) / Math.max(1, width || 1)); } catch (e) { return 0; }
-}
-function pzCarArrowTarget(idx, count, dir) {
-  try { return Math.min(Math.max(0, count - 1), Math.max(0, idx + dir)); } catch (e) { return 0; }
-}
-function pzCarArrowHidden(idx, count) {
-  try { return { prev: idx <= 0, next: idx >= count - 1 }; } catch (e) { return { prev: true, next: true }; }
-}
-function pzCarArrowSync(track) {
+// (LOTE CARRUSEL-CON-DESLIZAR · Valentino 29/11: «se tendria que
+// deslizar, como en instagram, en vez de tener las flechitas» +
+// refuerzo: «tiene que funcionar perfecto. Igual a instagram lo bien
+// que funciona al deslizar») La navegación de los carruseles del marco
+// IG (.hf-d-track) y del preview de Semana (.carslide-track) es el
+// SCROLL NATIVO del navegador con scroll-snap mandatory: la física, la
+// inercia y el rebote los pone el sistema, como en Instagram. Salen las
+// flechitas (LOTE CARRUSEL-FLECHAS, 2/11) y sale el gesto casero por JS
+// (LOTE CARRUSEL GESTO PROPIO, 2/11) que movía scrollLeft a mano en
+// touchmove: ningún arrastre por script toca el gesto táctil. Los
+// puntitos y el contador siguen el scroll con los syncs de siempre (el
+// scroll nativo los dispara igual). En escritorio, donde no hay dedo,
+// el marco se arrastra con el mouse (pointer SOLO de tipo mouse: el
+// táctil jamás pasa por acá); mientras se arrastra el snap se suelta
+// (.pz-dragging) para seguir al puntero y vuelve al soltar, y tras un
+// arrastre real el click que sigue se suprime para no abrir la foto
+// por accidente — el mismo cuidado que tenía el gesto propio.
+const PZ_CAR_DRAG = { track: null, id: null, x0: 0, sl0: 0, moved: false, supTrack: null, supUntil: 0 };
+document.addEventListener('pointerdown', (e) => {
   try {
-    if (!track || !track.parentElement || !track.parentElement.querySelectorAll) return;
-    const n = track.children ? track.children.length : 0;
-    if (n < 2) return;
-    const h = pzCarArrowHidden(pzCarArrowIdx(track.scrollLeft, track.clientWidth), n);
-    track.parentElement.querySelectorAll('[data-hf-car-arrow]').forEach((b) => {
-      const d = b.getAttribute ? Number(b.getAttribute('data-hf-car-arrow')) : 0;
-      if (d < 0) b.hidden = h.prev;
-      else if (d > 0) b.hidden = h.next;
-    });
-  } catch (e) {}
-}
-function pzCarArrowStep(track, dir) {
-  try {
-    if (!track || !track.children || track.children.length < 2) return -1;
-    const w = Math.max(1, track.clientWidth || 1);
-    const idx = pzCarArrowIdx(track.scrollLeft, w);
-    const tgt = pzCarArrowTarget(idx, track.children.length, dir);
-    const reduced = (typeof pzReducedMotion === 'function' && pzReducedMotion());
-    if (typeof track.scrollTo === 'function') track.scrollTo({ left: tgt * w, behavior: reduced ? 'auto' : 'smooth' });
-    else track.scrollLeft = tgt * w;
-    pzCarArrowSync(track);
-    return tgt;
-  } catch (e) { return -1; }
-}
-document.addEventListener('click', (e) => {
-  try {
-    const btn = e.target && e.target.closest ? e.target.closest('[data-hf-car-arrow]') : null;
-    if (!btn) return;
+    if (!e || e.pointerType !== 'mouse' || e.button !== 0) return;
+    const t = e.target && e.target.closest ? e.target.closest('.hf-d-track, .carslide-track') : null;
+    if (!t || !t.children || t.children.length < 2) return;
+    if (t.scrollWidth <= t.clientWidth + 1) return;
+    PZ_CAR_DRAG.track = t; PZ_CAR_DRAG.id = e.pointerId;
+    PZ_CAR_DRAG.x0 = e.clientX; PZ_CAR_DRAG.sl0 = t.scrollLeft; PZ_CAR_DRAG.moved = false;
     e.preventDefault();
-    e.stopPropagation();
-    const media = btn.parentElement;
-    const track = media ? media.querySelector('.hf-d-track') : null;
-    if (!track) return;
-    const dir = Number(btn.getAttribute('data-hf-car-arrow')) || 0;
-    if (dir !== -1 && dir !== 1) return;
-    pzCarArrowStep(track, dir);
   } catch (err) {}
 });
-
-// (LOTE CARRUSEL GESTO PROPIO · Valentino 2/11: en iOS sigue sin deslizar)
-// v538 (pan-x + puntitos) no alcanzó en WKWebView: el track vive dentro
-// de una tarjeta que scrollea en vertical (.scf-pop .igmock en la capa,
-// .hf-dback en el detalle, scroll de página en la aprobación) y la
-// desambiguación del gesto la sigue ganando el vertical. Este handler
-// decide la dirección en los primeros píxeles: si el movimiento
-// horizontal domina, toma el gesto (preventDefault en touchmove,
-// scrollLeft manual, snap al soltar); si domina el vertical, NO
-// interviene y la tarjeta scrollea como siempre. Sin cambios de CSS:
-// el pan-x de v538 queda. Delegado global sobre .hf-d-track: cubre
-// tarjeta (.igmock), detalle (.hf-dcard) y aprobación (.apv-wrap) con
-// el mismo patrón y sin tocar sus cableados — sus syncs por scroll
-// siguen actualizando puntitos y contador solos. Tap sin arrastre =
-// click normal (abre el lightbox en tarjeta/aprobación); tras un
-// arrastre, el click que sigue se suprime para no abrir la foto por
-// accidente. Desktop intacto: solo eventos táctiles; rueda y puntitos
-// siguen como siempre.
-function pzCarGestDecide(dx, dy) {
+document.addEventListener('pointermove', (e) => {
   try {
-    const ax = Math.abs(dx), ay = Math.abs(dy);
-    if (ax > 10 && ax > ay) return 1;
-    if (ay > 10 && ay >= ax) return 2;
-    return 0;
-  } catch (e) { return 0; }
-}
-function pzCarGestSnap(scrollLeft, width, count, reduced) {
-  try {
-    const w = Math.max(1, width || 1);
-    const n = Math.max(1, count || 1);
-    const i = Math.min(n - 1, Math.max(0, Math.round(scrollLeft / w)));
-    return { left: i * w, behavior: reduced ? 'auto' : 'smooth' };
-  } catch (e) { return { left: 0, behavior: 'auto' }; }
-}
-const PZ_CAR_GEST = { track: null, id: null, x0: 0, y0: 0, sl0: 0, dir: 0, sup: null };
-document.addEventListener('touchstart', (e) => {
-  try {
-    const t = e.target && e.target.closest ? e.target.closest('.hf-d-track') : null;
-    if (!t) return;
-    if (!e.touches || e.touches.length !== 1) return;
-    if (!t.children || t.children.length < 2) return;
-    if (t.scrollWidth <= t.clientWidth + 1) return;
-    const f = e.changedTouches && e.changedTouches[0];
-    if (!f) return;
-    PZ_CAR_GEST.track = t; PZ_CAR_GEST.id = f.identifier;
-    PZ_CAR_GEST.x0 = f.clientX; PZ_CAR_GEST.y0 = f.clientY;
-    PZ_CAR_GEST.sl0 = t.scrollLeft; PZ_CAR_GEST.dir = 0;
-  } catch (err) {}
-}, { passive: true });
-document.addEventListener('touchmove', (e) => {
-  try {
-    const g = PZ_CAR_GEST;
-    if (!g.track || g.dir === 2) return;
-    const f = e.changedTouches && e.changedTouches[0];
-    if (!f || (g.id !== null && f.identifier !== g.id)) return;
-    const dx = f.clientX - g.x0, dy = f.clientY - g.y0;
-    if (g.dir === 0) {
-      const d = pzCarGestDecide(dx, dy);
-      if (d === 2) { g.dir = 2; return; }
-      if (d !== 1) return;
-      g.dir = 1;
-    }
+    const g = PZ_CAR_DRAG;
+    if (!g.track || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x0;
+    if (!g.moved && Math.abs(dx) < 4) return;
+    if (!g.moved) { g.moved = true; try { g.track.classList.add('pz-dragging'); } catch (err2) {} }
     e.preventDefault();
     g.track.scrollLeft = g.sl0 - dx;
   } catch (err) {}
-}, { passive: false });
-function pzCarGestFinish(doSnap) {
+});
+function pzCarDragEnd(e) {
   try {
-    const g = PZ_CAR_GEST;
-    const t = g.track, wasDir = g.dir;
-    g.track = null; g.id = null; g.dir = 0;
-    if (!t || wasDir !== 1) return;
-    if (!doSnap) return;
-    const s = pzCarGestSnap(t.scrollLeft, t.clientWidth, t.children ? t.children.length : 1, (typeof pzReducedMotion === 'function' && pzReducedMotion()));
-    t.scrollTo(s);
-    g.sup = { track: t, until: Date.now() + 500 };
+    const g = PZ_CAR_DRAG;
+    if (!g.track || (e && e.pointerId !== undefined && e.pointerId !== g.id)) return;
+    const t = g.track, was = g.moved;
+    g.track = null; g.id = null; g.moved = false;
+    if (t) { try { t.classList.remove('pz-dragging'); } catch (err2) {} }
+    if (was && t) { g.supTrack = t; g.supUntil = Date.now() + 400; }
   } catch (err) {}
 }
-document.addEventListener('touchend', () => { try { pzCarGestFinish(true); } catch (e) {} }, { passive: true });
-document.addEventListener('touchcancel', () => { try { pzCarGestFinish(false); } catch (e) {} }, { passive: true });
+document.addEventListener('pointerup', pzCarDragEnd);
+document.addEventListener('pointercancel', pzCarDragEnd);
 document.addEventListener('click', (e) => {
   try {
-    const g = PZ_CAR_GEST;
-    if (!g.sup) return;
-    if (Date.now() >= g.sup.until) { g.sup = null; return; }
+    const g = PZ_CAR_DRAG;
+    if (!g.supTrack) return;
+    if (Date.now() >= g.supUntil) { g.supTrack = null; return; }
     const t = e.target;
-    if (t && g.sup.track.contains && g.sup.track.contains(t)) {
-      g.sup = null;
+    if (t && g.supTrack.contains && g.supTrack.contains(t)) {
+      g.supTrack = null;
       e.preventDefault();
       e.stopPropagation();
     }
@@ -39840,7 +39742,6 @@ function hfDetailWire(ov, post, tile) {
       ov.querySelectorAll('.hf-d-dots i').forEach((d, k) => d.classList.toggle('on', k === i));
       const cnt = q('.hf-d-count');
       if (cnt) { const n = track.children.length; cnt.textContent = Math.min(n, Math.max(0, i) + 1) + '/' + n; }
-      pzCarArrowSync(track);
     }, { passive: true });
   }
   // (LOTE DETALLE-3) Foto limpia junto a «Ver cómo se recorta».
@@ -41339,20 +41240,8 @@ function bindInicio() {
   // (LOTE REDISEÑO R1 · HOY) Segmentador, mensaje→chat, tarjetas por
   // aprobar, hoja de subida, entrada al conserje.
   try { pzHoyBind(document.getElementById('inicioView')); } catch (e) {}
-  // Bloque de respaldo (sin piezas todavía): flechas del carrusel, el
-  // mismo cableado que hace bindSchedule en su vista.
-  const wl = document.querySelector('#inicioView #hsWeekList');
-  const hp = $('#hsPrev'), hn = $('#hsNext');
-  if (wl && (hp || hn)) {
-    const step = () => {
-      try {
-        const c = wl.querySelector('.igmock-fixed');
-        return c ? c.offsetWidth + 12 : wl.clientWidth * 0.8;
-      } catch (e) { return 300; }
-    };
-    if (hp) hp.onclick = () => wl.scrollBy({ left: -step(), behavior: 'smooth' });
-    if (hn) hn.onclick = () => wl.scrollBy({ left: step(), behavior: 'smooth' });
-  }
+  // (LOTE CARRUSEL-CON-DESLIZAR) El riel de respaldo se desliza nativo,
+  // como en la vista Semana: ya no hay flechas que cablear.
   // Los posteos reales leídos (tiles sin tarjeta propia) abren el
   // lightbox de siempre; las tarjetas del cofre traen su media con
   // data-lightbox y comparten el mismo binding.
@@ -41647,20 +41536,8 @@ function bindSchedule() {
   // 2026-10-11: botón "Aceptar todo" arriba del carrusel (pedido de Valentino).
   const hsAcceptAll = $('#hsAcceptAll');
   if (hsAcceptAll) hsAcceptAll.onclick = () => doAcceptAll(hsAcceptAll);
-  // 2026-10-09: flechas laterales del carrusel.
-  const weekList = $('#hsWeekList');
-  const hsPrev = $('#hsPrev');
-  const hsNext = $('#hsNext');
-  if (weekList) {
-    const step = () => {
-      try {
-        const c = weekList.querySelector('.igmock-fixed');
-        return c ? c.offsetWidth + 12 : weekList.clientWidth * 0.8;
-      } catch (e) { return 300; }
-    };
-    if (hsPrev) hsPrev.onclick = () => weekList.scrollBy({ left: -step(), behavior: 'smooth' });
-    if (hsNext) hsNext.onclick = () => weekList.scrollBy({ left: step(), behavior: 'smooth' });
-  }
+  // (LOTE CARRUSEL-CON-DESLIZAR) Sin flechas laterales: el riel de la
+  // semana se desliza nativo (scroll-snap), como en Instagram.
   // toque nada). Si la generación falló, mostrar el error en pantalla.
   (async () => {
     const genEl = $('#hsGenerating');
@@ -42266,7 +42143,7 @@ async function approvalPostView(id) {
   const apvMediaInner = isVideo
     ? `<video src="${esc(p.image_path)}"${p.cover_path ? ` poster="${esc(p.cover_path)}"` : ''} controls playsinline preload="metadata"></video>`
     : apvIsCar
-      ? `<div class="hf-d-track">${apvSlides.map((s) => `<span class="hf-d-slide"><img src="${esc(s)}" data-full="${esc(s)}" alt="Posteo" loading="lazy" data-lightbox="${esc(s)}" data-cap="${esc(String(p.caption || ''))}" data-tags="${esc(String(p.hashtags || ''))}" ${(isDraft || st === 'scheduled') ? `data-post="${esc(String(p.id))}" data-postlabel="Editar este posteo"` : ''} onerror="__imgFb(this)"></span>`).join('')}</div><button type="button" class="hf-d-arrow hf-d-arrow-prev" data-hf-car-arrow="-1" aria-label="${en ? 'Previous photo' : 'Foto anterior'}" hidden>‹</button><button type="button" class="hf-d-arrow hf-d-arrow-next" data-hf-car-arrow="1" aria-label="${en ? 'Next photo' : 'Foto siguiente'}">›</button><span class="hf-d-count">1/${apvSlides.length}</span>`
+      ? `<div class="hf-d-track">${apvSlides.map((s) => `<span class="hf-d-slide"><img src="${esc(mv(s, 640))}" data-full="${esc(s)}" alt="Posteo" data-lightbox="${esc(s)}" data-cap="${esc(String(p.caption || ''))}" data-tags="${esc(String(p.hashtags || ''))}" ${(isDraft || st === 'scheduled') ? `data-post="${esc(String(p.id))}" data-postlabel="Editar este posteo"` : ''} onerror="__imgFb(this)"></span>`).join('')}</div><span class="hf-d-count">1/${apvSlides.length}</span>`
       : `<img src="${esc(p.image_path)}" alt="Posteo" loading="eager" data-lightbox="${esc(p.image_path)}" data-cap="${esc(String(p.caption || ''))}" data-tags="${esc(String(p.hashtags || ''))}" ${(isDraft || st === 'scheduled') ? `data-post="${esc(String(p.id))}" data-postlabel="Editar este posteo"` : ''}>`;
   // (LOTE REEL-ENTERO · 27/11) Ídem héroe de Inicio: el video del
   // detalle iba en una caja 1:1 con cover (styles.css) y el reel 9:16
@@ -42606,7 +42483,6 @@ function bindApprovalPost() {
       if (apvDots) apvDots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
       const cnt = document.querySelector('.apv-media .hf-d-count');
       if (cnt) { const n = apvTrack.children.length; cnt.textContent = Math.min(n, Math.max(0, i) + 1) + '/' + n; }
-      pzCarArrowSync(apvTrack);
     }, { passive: true });
   }
   // (LOTE DETALLE-3) Foto limpia en apv (misma regla que el detalle).
