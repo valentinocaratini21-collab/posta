@@ -35,7 +35,17 @@
    ordenó sacarlo — «ya la información está en el feed» — y con él
    la tarjeta de chat general. Las aserciones vuelven a la verdad
    original de esta suite: el Inicio es SOLO el feed, sin héroe en
-   ninguna posición; D2/D10 y los pins de sello reflejan eso.) */
+   ninguna posición; D2/D10 y los pins de sello reflejan eso.)
+   (ACTUALIZACIÓN DE VERDAD · LOTE POSTEO-DEL-DIA-ARRIBA · v1431 ·
+   29/11 21:32: el dueño corrigió — «hay que poner el posteo del dia
+   arriba del feed, porque si el feed tiene muchos posteos, no
+   llegas a verlo». El bloque del día VUELVE al Inicio, pero ARRIBA
+   DE TODO (primer hijo, antes de la tira, el perfil y la grilla);
+   el bloque de abajo NO vuelve y la tarjeta de chat sigue afuera.
+   Las aserciones «Inicio sin héroe» de v1423/v1429 quedan SUPERADAS
+   OTRA VEZ: D2/D10 afirman el bloque presente y primero; el resto
+   de la suite (la grilla manda, la casilla abre la pantalla propia,
+   la tira con la tarjeta de hoy) no cambia. Los pins van a v1431.) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -56,15 +66,21 @@ const APP = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const SRV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'utf8');
-const TZ = 'America/Argentina/Buenos_Aires';
+// (v1431) La cuenta de la semilla vive en America/Los_Angeles: así
+// las 19:00 de «hoy» quedan SIEMPRE en el futuro durante las
+// corridas nocturnas (ART) y el scheduler del boot no intenta
+// publicar el posteo sembrado a mitad de la suite (con ART, una
+// corrida después de las 19:00 lo pasaba a «failed» y rompía la
+// edición del caption y la tarjeta de la tira — no era el código).
+const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1429'"), 'A1 · BUILD de server.js en v1429');
-ok(APP.includes("const PZ_BUILD = '20261105-v1429'"), 'A2 · PZ_BUILD de app.js en v1429 (paridad)');
-ok(IDX.includes('app.js?v=1011'), 'A3 · index ES sirve app.js?v=1011');
-ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (INICIO-SIN-TARJETA-DIA no toca styles.css)');
-ok(!APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (INICIO-SIN-TARJETA-DIA v1429) inicioView ya NO compone el bloque del posteo del día en ninguna posición');
-ok(APP.includes('El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio'), 'A6 · el héroe sigue fuera de la COLUMNA de Hoy — y fuera del Inicio entero (v1429)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1431'"), 'A1 · BUILD de server.js en v1431');
+ok(APP.includes("const PZ_BUILD = '20261105-v1431'"), 'A2 · PZ_BUILD de app.js en v1431 (paridad)');
+ok(IDX.includes('app.js?v=1013'), 'A3 · index ES sirve app.js?v=1013');
+ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (POSTEO-DEL-DIA-ARRIBA no toca styles.css)');
+ok(APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (POSTEO-DEL-DIA-ARRIBA v1431) inicioView compone el bloque del posteo del día OTRA VEZ — arriba de todo');
+ok(APP.includes('El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio'), 'A6 · el héroe sigue fuera de la COLUMNA de Hoy (el comentario histórico sigue en el código); en el Inicio vive como bloque propio, arriba (v1431)');
 ok(APP.includes('function pzHoyHoyHTML(p, o)') && APP.includes('function pzHoyCardHTML(p, o)'), 'A7 · pzHoyHoyHTML y pzHoyCardHTML siguen definidos (el detalle los usa)');
 ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A8 · la pantalla del detalle sigue componiendo su héroe (marco IG) como en v1414');
 function extractFn(src, name) {
@@ -155,7 +171,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1429', 'C1 · /api/version sirve v1429', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1431', 'C1 · /api/version sirve v1431', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -218,12 +234,12 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const cookie2 = `${cname2}=${cvalue2}`;
     const mejor = await req('GET', '/api/estrategia/mejor-posteo', null, cookie);
     ok(mejor.json && Number(mejor.json.post_id || (mejor.json.mejor && mejor.json.mejor.post_id) || 0) === winnerId, 'C4 · la fuente única del recomendado elige al ganador sembrado', JSON.stringify(mejor.json).slice(0, 200));
-    const bundle = await (await fetch(`${BASE}/app.js?v=1011`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1429'") && !bundle.includes('pzHoyHoyHTML(hoyPostR1'), 'C5 · el bundle servido es el vigente (SIN el bloque del día en el Inicio, INICIO-SIN-TARJETA-DIA)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1013`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1431'") && bundle.includes('pzHoyHoyHTML(hoyPostR1'), 'C5 · el bundle servido es el vigente (CON el bloque del día arriba en el Inicio, POSTEO-DEL-DIA-ARRIBA)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1011'), 'C6 · el index servido (con sesión) apunta a app.js?v=1011');
+    ok(idxHtml.includes('app.js?v=1013'), 'C6 · el index servido (con sesión) apunta a app.js?v=1013');
 
-    console.log('\n— D. Chromium táctil: el Inicio es el feed —');
+    console.log('\n— D. Chromium táctil: el posteo del día arriba, el feed debajo —');
     let pw = null;
     for (const cand of [path.join(os.homedir(), 'workspace/posty-stores/tools/node_modules/playwright-core'), '/tmp/pw-boot/node_modules/playwright-core']) {
       try { pw = require(cand); break; } catch (e) {}
@@ -283,6 +299,22 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       }
       return false;
     }
+    async function despedirCelebracion() {
+      // (v1431) La celebración de nivel (#pzCelebFondo, z 300) puede
+      // aparecer al pintar la tira de nivel y tapa toda la pantalla:
+      // se la despide por sus propias X, como haría el dueño.
+      for (let i = 0; i < 12; i++) {
+        const hay = await page.evaluate(() => !!document.getElementById('pzCelebFondo')).catch(() => false);
+        if (!hay) return;
+        await page.evaluate(() => {
+          const f = document.getElementById('pzCelebFondo');
+          if (!f) return;
+          const x = f.querySelector('[data-pz-celeb-x]') || f.querySelector('[data-pz-momento-x]');
+          if (x) x.click();
+        }).catch(() => {});
+        await page.waitForTimeout(600);
+      }
+    }
     const estructura = () => page.evaluate((ids) => {
       const q = (s) => document.querySelector(s);
       const qa = (s) => [...document.querySelectorAll(s)];
@@ -313,15 +345,15 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       };
     }, { hoy: hoyId });
 
-    // (1) Abrir el Inicio → perfil + grilla, SIN posteo abierto arriba.
+    // (1) Abrir el Inicio → el bloque del día ARRIBA, el feed debajo.
     await page.goto(`${BASE}/#/app/inicio`, { waitUntil: 'load' });
     await page.waitForSelector('#inicioView', { timeout: 25000 }).catch(() => {});
     await limpiarOverlays();
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
     await page.waitForTimeout(600);
     const eIni = await estructura();
-    ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 4, 'D1 · el Inicio abre con el perfil y la grilla (el feed primero)', JSON.stringify(eIni));
-    ok(!eIni.heroeEnInicio && !eIni.marcoEnInicio && !eIni.editorEnInicio, 'D2 · (INICIO-SIN-TARJETA-DIA v1429) el bloque del día NO está en el Inicio: ni héroe, ni marco, ni editor — el Inicio es solo el feed', JSON.stringify(eIni));
+    ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 4, 'D1 · el Inicio abre con el perfil y la grilla debajo del bloque del día (el feed completo)', JSON.stringify(eIni));
+    ok(eIni.heroeEnInicio && eIni.marcoEnInicio && eIni.editorEnInicio && eIni.heroePos && eIni.gridPos && eIni.heroePos.top < eIni.gridPos.top, 'D2 · (POSTEO-DEL-DIA-ARRIBA v1431) el bloque del día ESTÁ en el Inicio y ARRIBA de la grilla: héroe, marco y editor, primero', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-feed-primero.png'), fullPage: true });
 
     // (2) La casilla de hoy está en la grilla con su chapita, y la
@@ -331,6 +363,16 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
 
     // (2b) Tocar la casilla de hoy → la pantalla propia del posteo,
     // con todo lo que el héroe hacía (marco, editor, chat, acciones).
+    await limpiarOverlays();
+    await despedirCelebracion();
+    // (v1431) Con el bloque del día arriba, la casilla queda bien
+    // abajo en la página: se la trae al viewport, se espera a que el
+    // scroll se asiente y recién ahí se miden las coordenadas.
+    await page.evaluate((id) => {
+      const t = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
+      if (t) t.scrollIntoView({ block: 'center' });
+    }, hoyId);
+    await page.waitForTimeout(900);
     const centroTile = await page.evaluate((id) => {
       const t = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
       if (!t) return null;
@@ -362,13 +404,14 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const chatOk = await page.evaluate((t) => document.body.innerText.includes(t), msgChat);
     ok(chatOk, 'D9 · la tira de chat del posteo envía el pedido y queda a la vista');
 
-    // (3) Volver → el Inicio, en la grilla, sin héroe.
+    // (3) Volver → el Inicio, con el bloque del día arriba otra vez.
+    await despedirCelebracion();
     await page.click('.apv-back');
     await esperarEval(page, () => location.hash.startsWith('#/app/inicio'), null, 15000);
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
     await page.waitForTimeout(500);
     const eBack = await estructura();
-    ok(eBack.inicioView && eBack.grilla === 1 && !eBack.heroeEnInicio && eBack.tileHoy, 'D10 · volver cae en el Inicio de solo feed: la grilla donde estaba, sin bloque del día', JSON.stringify(eBack));
+    ok(eBack.inicioView && eBack.grilla === 1 && eBack.heroeEnInicio && eBack.tileHoy, 'D10 · (v1431) volver cae en el Inicio con el bloque del día arriba y la grilla donde estaba', JSON.stringify(eBack));
 
     // (5) La tira funciona: otro día con posteo muestra su tarjeta; el
     // día del ganador muestra la «Recomendación de Posty» si su día
@@ -421,7 +464,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       marco: !!document.querySelector('#inicioView .pz-ig'),
       head: !!document.querySelector('.hf-head'),
     }));
-    ok(eVacia.inicio && !eVacia.heroe && !eVacia.marco, 'D16 · cuenta sin posteos: el Inicio se ve sano, sin héroe ni hueco roto', JSON.stringify(eVacia));
+    ok(eVacia.inicio && !eVacia.heroe && !eVacia.marco, 'D16 · cuenta sin posteos: el Inicio se ve sano, sin bloque del día (no hay posteo de hoy) ni hueco roto', JSON.stringify(eVacia));
     await page3.screenshot({ path: path.join(QA, 'inicio-cuenta-sin-posteos.png'), fullPage: true });
     ok(pageErrors.length === 0, 'D17 · sin errores de página en todo el recorrido', pageErrors.slice(0, 3).join(' | '));
     await browser.close();

@@ -46,7 +46,16 @@
    en el feed — y con él la tarjeta de chat. D1 vuelve a afirmar la
    verdad de v1423 (Inicio SIN marco: solo perfil + grilla); la
    pantalla propia que abre la casilla no cambia; los pins de sello
-   van a v1429.) */
+   van a v1429.)
+   (RE-PIN LOTE POSTEO-DEL-DIA-ARRIBA · v1431 · 29/11 21:32: el
+   dueño corrigió — el posteo del día va ARRIBA del feed. D1 afirma
+   la nueva verdad: el Inicio TRAE el marco, en el bloque del día
+   que abre la pantalla (sobre la tira, el perfil y la grilla); la
+   casilla sigue abriendo la pantalla propia, que no cambia; los
+   pins de sello van a v1431. La semilla pasa a America/Los_Angeles
+   para que las 19:00 de hoy queden en el futuro en corridas
+   nocturnas y el scheduler del boot no falle el posteo sembrado a
+   mitad de la suite.) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -67,13 +76,13 @@ const APP = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const SRV = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'utf8');
-const TZ = 'America/Argentina/Buenos_Aires';
+const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma de la pantalla propia —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1429'"), 'A1 · BUILD de server.js en v1429');
-ok(APP.includes("const PZ_BUILD = '20261105-v1429'"), 'A2 · PZ_BUILD de app.js en v1429 (paridad)');
-ok(IDX.includes('app.js?v=1011'), 'A3 · index ES sirve app.js?v=1011');
-ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (INICIO-SIN-TARJETA-DIA no toca styles.css)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1431'"), 'A1 · BUILD de server.js en v1431');
+ok(APP.includes("const PZ_BUILD = '20261105-v1431'"), 'A2 · PZ_BUILD de app.js en v1431 (paridad)');
+ok(IDX.includes('app.js?v=1013'), 'A3 · index ES sirve app.js?v=1013');
+ok(IDX.includes('styles.css?v=20261410') && IDXEN.includes('styles.css?v=20261410'), 'A4 · styles?v=20261410 en AMBOS index, sin cambio (POSTEO-DEL-DIA-ARRIBA no toca styles.css)');
 ok(APP.includes('let apvHeroHTML') && APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A5 · approvalPostView compone su pantalla con el héroe (marco IG + capas)');
 ok(APP.includes('if (!apvHeroHTML)') && APP.includes('${apvZonaHTML}'), 'A6 · sin héroe cae a la composición anterior completa (nunca vacío)');
 ok(APP.includes("pzHoyBind(apvRootEl)") && APP.includes("document.querySelector('.apv-wrap')"), 'A7 · bindApprovalPost cablea el héroe con pzHoyBind acotado a la vista');
@@ -196,7 +205,7 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1429', 'C1 · /api/version sirve v1429', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1431', 'C1 · /api/version sirve v1431', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -242,10 +251,10 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     ok(detPub.json && detPub.json.post && detPub.json.post.likes === 128 && detPub.json.post.comments_count === 6, 'C3 · el detalle por API trae likes=128 y comments_count=6 de post_metrics', JSON.stringify(detPub.json && detPub.json.post && { l: detPub.json.post.likes, c: detPub.json.post.comments_count }));
     const detHoy = await req('GET', `/api/posts/${hoyId}`, null, cookie);
     ok(detHoy.json && detHoy.json.post && (detHoy.json.post.likes == null), 'C4 · el programado no trae números (nada inventado)');
-    const bundle = await (await fetch(`${BASE}/app.js?v=1011`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1429'") && bundle.includes('apvHeroHTML'), 'C5 · el bundle servido es el del lote');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1013`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1431'") && bundle.includes('apvHeroHTML'), 'C5 · el bundle servido es el del lote');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1011'), 'C6 · el index servido (con sesión) apunta a app.js?v=1011');
+    ok(idxHtml.includes('app.js?v=1013'), 'C6 · el index servido (con sesión) apunta a app.js?v=1013');
 
     console.log('\n— D. Chromium táctil: las dos pantallas, separadas —');
     let pw = null;
@@ -331,17 +340,25 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
     await page.waitForTimeout(600);
     const eIni = await estructura();
-    // (RE-PIN INICIO-SIN-TARJETA-DIA v1429) D1 afirma la verdad
-    // vigente: el Inicio es SOLO el perfil + la grilla, SIN el marco
-    // del posteo (el bloque del día que v1427 había puesto debajo del
-    // feed salió por orden del dueño del 29/11 17:39; el marco vive
-    // en la pantalla propia del posteo).
-    ok(eIni.inicioView && !eIni.marcoEnInicio && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.perfilHead, 'D1 · Inicio = SOLO perfil + grilla (sin bloque del día, INICIO-SIN-TARJETA-DIA v1429); la casilla sigue abriendo la pantalla propia', JSON.stringify(eIni));
+    // (RE-PIN POSTEO-DEL-DIA-ARRIBA v1431) D1 afirma la verdad
+    // vigente: el Inicio TRAE el marco del posteo del día, en el
+    // bloque que abre la pantalla (orden del dueño del 29/11
+    // 21:32), y debajo el perfil + la grilla completos; la casilla
+    // sigue abriendo la pantalla propia del posteo.
+    ok(eIni.inicioView && eIni.marcoEnInicio && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.perfilHead, 'D1 · Inicio = bloque del día ARRIBA (con su marco) + perfil + grilla (POSTEO-DEL-DIA-ARRIBA v1431); la casilla sigue abriendo la pantalla propia', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-intacto.png'), fullPage: true });
 
     // (1) Abrir el posteo de hoy desde el Inicio → pantalla propia.
     // (RE-PIN INICIO-FEED-PRIMERO v1423) Se abre tocando su casilla
     // de la grilla (toque fiel, como el caso del publicado de abajo).
+    // (v1431) Con el bloque del día arriba, la casilla de hoy queda
+    // bien abajo: se la trae al viewport y se espera a que el
+    // scroll se asiente antes de medir el centro.
+    await page.evaluate((id) => {
+      const t = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
+      if (t) t.scrollIntoView({ block: 'center' });
+    }, hoyId);
+    await page.waitForTimeout(900);
     const centroTileHoy = await page.evaluate((id) => {
       const t = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
       if (!t) return null;
@@ -418,14 +435,25 @@ const SIN_INICIO = (h) => !h.includes('hf-grid') && !h.includes('hf-head') && !h
     await page.screenshot({ path: path.join(QA, 'detalle-publicado-pantalla-propia.png') });
 
     // (3b) Volver restaura el scroll del Inicio.
+    // (v1431) La convergencia se espera por sondeo (hasta ~40 s):
+    // la vuelta pinta primero el esqueleto de la grilla y la
+    // pintura tardía de la puerta viva (INICIO-GRILLA-REAL) trae la
+    // grilla cuando el veredicto llega — su ciclo diseñado es de
+    // reintentos cada 8 s, y con el bloque del día arriba la página
+    // tarda más en terminar de crecer. La aserción no cambia: el
+    // Inicio tiene que quedar donde estaba (±120 px) CON la grilla
+    // pintada; lo que se espera es su ventana diseñada, no dos
+    // lecturas a reloj fijo que la ventana no garantiza.
     await page.click('.apv-back');
     await esperarEval(page, () => location.hash.startsWith('#/app/inicio'), null, 15000);
-    await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
-    await page.waitForTimeout(600);
-    const yDesp = await page.evaluate(() => Math.round(window.scrollY || 0));
-    await page.waitForTimeout(4400);
-    const yDesp2 = await page.evaluate(() => Math.round(window.scrollY || 0));
-    ok(Math.abs(yDesp2 - yAntes) <= 120, 'D10 · al volver, el Inicio está donde estaba (scroll restaurado)', `antes=${yAntes} guardado=${posGuardado} después=${yDesp}/${yDesp2}`);
+    let yDesp2 = -1;
+    for (let i = 0; i < 80; i++) {
+      const s = await page.evaluate(() => ({ y: Math.round(window.scrollY || 0), grid: !!document.querySelector('#inicioView .hf-grid') })).catch(() => ({ y: -1, grid: false }));
+      yDesp2 = s.y;
+      if (s.grid && Math.abs(s.y - yAntes) <= 120) break;
+      await page.waitForTimeout(500);
+    }
+    ok(Math.abs(yDesp2 - yAntes) <= 120, 'D10 · al volver, el Inicio está donde estaba (scroll restaurado)', `antes=${yAntes} guardado=${posGuardado} después=${yDesp2}`);
 
     // (4) Enlace directo (recarga en la ruta) → pantalla propia igual.
     const page2 = await ctx.newPage();

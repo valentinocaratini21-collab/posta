@@ -84,10 +84,16 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
     '1c la compensación de la cabecera fija sigue intacta para las demás vistas');
   t(cssCode.includes('.bb-app.bb-glass-inicio .pz-shell-head{position:relative'),
     '1d el encabezado de Inicio sigue en línea (se va con el scroll, INICIO-ENTERO intacto)');
-  const vMatch = buildSrv.match(/v(\d+)$/);
-  const stylesStamp = vMatch ? '2026' + vMatch[1] : '';
-  t(idxEs.includes('styles.css?v=' + stylesStamp) && idxEn.includes('styles.css?v=' + stylesStamp),
-    '1e styles?v= del build en AMBOS index (ES y EN)', stylesStamp);
+  // (CORRECCIÓN v1431) La derivación vieja esperaba styles?v=
+  // 2026<BUILD actual>: eso solo vale para el lote que TOCA
+  // styles.css — los lotes que no lo tocan conservan el sello del
+  // último lote de estilos (v1430 ya lo dejaba en 20261410 y este
+  // chequeo ya fallaba ahí). La invariante de la casa es otra: el
+  // MISMO styles?v= en AMBOS index.
+  const stampEs = (idxEs.match(/styles\.css\?v=(\d+)/) || [])[1] || '';
+  const stampEn = (idxEn.match(/styles\.css\?v=(\d+)/) || [])[1] || '';
+  t(!!stampEs && stampEs === stampEn,
+    '1e styles?v= idéntico en AMBOS index (ES y EN)', stampEs + ' vs ' + stampEn);
 }
 
 (async () => {
@@ -201,19 +207,26 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
     t(/bb-glass-inicio/.test(ini.clase), 'A0 la cáscara es bb-glass-inicio', ini.clase);
     t(ini.padTop === '0px', 'A1 [FIX] .bb-app en Inicio ya no compensa la cabecera fija (padding-top 0)', ini.padTop);
     t(ini.headPos === 'relative' && ini.headTop === 0, 'A2 [FIX] el encabezado arranca en el borde superior (top 0, en línea)', JSON.stringify(ini));
-    t(ini.tiraTop !== null && ini.tiraTop <= 70, 'A3 [FIX] la tira de la semana sube al alto del encabezado (~64)', 'tiraTop=' + ini.tiraTop);
+    // (ACTUALIZACIÓN DE VERDAD · LOTE POSTEO-DEL-DIA-ARRIBA ·
+    // v1431 · 29/11 21:32) El bloque del posteo del día abre el
+    // Inicio: lo primero bajo el encabezado es el héroe, y la tira
+    // de la semana baja debajo de él. A3/A4 miden esa composición:
+    // sin banda muerta arriba (el bloque arranca pegado al
+    // encabezado) y la tira después del bloque.
+    t(ini.heroTop !== null && ini.heroTop <= 100 && ini.tiraTop !== null && ini.tiraTop > ini.heroTop, 'A3 [v1431] el bloque del día sube al alto del encabezado y la tira de la semana queda debajo de él', 'heroTop=' + ini.heroTop + ' tiraTop=' + ini.tiraTop);
     // (RE-PIN INICIO-FEED-PRIMERO v1423 → ACTUALIZACIÓN DE VERDAD
     // INICIO-COMPLETO-OTRA-VEZ v1427 → ACTUALIZACIÓN DE VERDAD
-    // INICIO-SIN-TARJETA-DIA v1429) A4 medía el alto del héroe
+    // INICIO-SIN-TARJETA-DIA v1429 → ACTUALIZACIÓN DE VERDAD
+    // POSTEO-DEL-DIA-ARRIBA v1431) A4 medía el alto del héroe
     // «EL POSTEO DE HOY». v1423 lo había sacado del Inicio; la orden
     // del dueño del 29/11 16:45 lo trajo de vuelta como bloque DEBAJO
-    // del feed; su orden del 29/11 17:39 lo volvió a sacar («ya la
-    // información está en el feed»). La verdad vigente: el héroe NO
-    // está en el Inicio en ninguna posición, y la primera tarjeta
-    // (la del día en la tira) sigue arrancando pegada a la tira, sin
-    // banda muerta nueva.
-    t(ini.heroTop === null && ini.detalleTop !== null, 'A4a [INICIO-SIN-TARJETA-DIA] el héroe NO está en el Inicio (salió por orden del dueño); la primera tarjeta sigue arriba', 'heroTop=' + ini.heroTop + ' detalleTop=' + ini.detalleTop);
-    t(ini.detalleTop !== null && ini.detalleTop <= 210, 'A4b [FIX] la primera tarjeta del Inicio (el día, en la tira) arranca arriba, sin banda muerta', 'detalleTop=' + ini.detalleTop);
+    // del feed; su orden del 29/11 17:39 lo volvió a sacar; su
+    // corrección del 29/11 21:32 lo pone ARRIBA DE TODO («si el feed
+    // tiene muchos posteos, no llegas a verlo»). La verdad vigente:
+    // el héroe ABRE el Inicio y la tarjeta del día de la tira vive
+    // debajo de él, sin banda muerta nueva entre las piezas.
+    t(ini.heroTop !== null && ini.detalleTop !== null && ini.detalleTop > ini.heroTop, 'A4a [POSTEO-DEL-DIA-ARRIBA] el héroe está en el Inicio, primero; la tarjeta del día (tira) vive debajo de él', 'heroTop=' + ini.heroTop + ' detalleTop=' + ini.detalleTop);
+    t(ini.heroTop !== null && ini.heroTop <= 100, 'A4b [FIX] la primera pieza del Inicio (el bloque del día) arranca arriba, sin banda muerta', 'heroTop=' + ini.heroTop);
 
     console.log('== Navegador: Subir (la cabecera fija NO se toca) ==');
     const sub = await medir('/app/subir');
