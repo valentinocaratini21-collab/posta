@@ -39,8 +39,20 @@
    deslizamiento no abre nada ni filtra scroll vertical, el gesto
    vertical sobre el carrusel scrollea la página, el toque abre el
    detalle y el arrastre con mouse no abre nada.    (RE-PIN · LOTE RITMO-DE-POSTEOS-EN-AJUSTES · v1434 · 29/11: los pins
-   de sello van a v1434 y app.js?v=1015; el censo sube a 1828 porque el
+   de sello van a v1434 y app.js?v=1016; el censo sube a 1828 porque el
    lote suma pzRitmoDias y pzRitmoActivos. El carrusel no se toca.)
+   (RE-PIN · LOTE INICIO-SIN-BLOQUE-GRANDE · v1435 · 30/11: los pins
+   de sello van a v1435 y app.js?v=1016. El lote saca el bloque
+   grande del posteo del día del Inicio (decisión del dueño del
+   30/11 que revierte v1431); el tema de esta suite no se toca.
+   styles.css no se toca (styles?v=20261433).)
+   (RE-PIN AMPLIADO · v1435: la batería §D de esta suite corría
+   sobre el carrusel del bloque del día en el Inicio; con el
+   bloque afuera, la batería se muda a la pantalla del posteo —
+   el mismo track, los mismos gestos CDP y las mismas caídas
+   exactas por lámina. D1 pasa a afirmar la ausencia en el
+   Inicio + la casilla en la grilla, y D1b la presencia en el
+   detalle.)
 */
 'use strict';
 const fs = require('fs');
@@ -67,9 +79,9 @@ const cnt = (s, sub) => s.split(sub).length - 1;
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos, bajas y forma nativa —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
-ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
-ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
+ok(SRV.includes("const BUILD_ID = '20261105-v1435'"), 'A1 · BUILD de server.js en v1435');
+ok(APP.includes("const PZ_BUILD = '20261105-v1435'"), 'A2 · PZ_BUILD de app.js en v1435 (paridad)');
+ok(IDX.includes('app.js?v=1016'), 'A3 · index ES sirve app.js?v=1016');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261433 en AMBOS index');
 ok(!APP.includes('data-hf-car-arrow') && !APP.includes('hf-d-arrow'), 'A5 · app.js sin flechas del marco (ni botón ni clase)');
 ok(!APP.includes('pzCarArrow') && !APP.includes('pzCarGest') && !APP.includes('PZ_CAR_GEST'), 'A6 · afuera la maquinaria de flechas y el gesto casero por JS');
@@ -177,7 +189,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1434', 'C1 · /api/version sirve v1434', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1435', 'C1 · /api/version sirve v1435', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -214,8 +226,8 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       ins({ user_id: uid, image_path: '/media/es-2.jpg', caption: 'El posteo de mañana', status: 'scheduled', media_type: 'image', scheduled_at: zonedWallToUtc(shiftYmd(hoy, 1), '19:00', TZ), approval: 'auto' });
       db.close();
     }
-    const bundle = await (await fetch(`${BASE}/app.js?v=1015`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1434'") && !bundle.includes('data-hf-car-arrow') && bundle.includes('PZ_CAR_DRAG'), 'C3 · el bundle servido es el del lote (sin flechas, con arrastre mouse)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1016`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1435'") && !bundle.includes('data-hf-car-arrow') && bundle.includes('PZ_CAR_DRAG'), 'C3 · el bundle servido es el del lote (sin flechas, con arrastre mouse)');
 
     // ---------- §D: Chromium con swipe táctil real ----------
     console.log('\n— D. Chromium 390px: deslizar de verdad —');
@@ -305,11 +317,21 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     await limpiarOverlays();
     await page.waitForTimeout(800);
 
-    // D1-D3: el bloque del día en Inicio — deslizar sin abrir, snap exacto
-    const hoySel = '#inicioView .pz-ig .hf-d-track';
-    let ti = await trackInfo(hoySel);
-    ok(!!ti && ti.dots === 5, 'D1 · Inicio: el posteo del día trae su carrusel de 5 láminas con 5 puntitos', JSON.stringify(ti));
+    // D1-D3: (RE-PIN INICIO-SIN-BLOQUE-GRANDE v1435) El bloque del
+    // día SALIÓ del Inicio (decisión del dueño del 30/11): el
+    // carrusel grande del posteo de hoy ya no vive en el Inicio —
+    // vive en su pantalla propia, y la batería de deslizamiento
+    // se muda ahí. En el Inicio queda su casilla en la grilla.
+    const hoySelIni = '#inicioView .pz-ig .hf-d-track';
+    const tiIni = await trackInfo(hoySelIni);
+    const tileHoyIni = await page.evaluate((id) => !!document.querySelector(`#inicioView .hf-tile[data-post-id="${id}"]`), hoyId);
+    ok(tiIni === null && tileHoyIni, 'D1 · Inicio: sin bloque del día (ningún carrusel grande en el Inicio); el posteo de hoy está en su casilla de la grilla', JSON.stringify({ tiIni, tileHoyIni }));
     ok((await flechasEnDom()) === 0, 'D2 · Inicio: cero flechitas en el DOM');
+    await page.evaluate((id) => { location.hash = '#/app/post/' + id; }, hoyId);
+    await page.waitForTimeout(1200);
+    const hoySel = '.apv-wrap .hf-d-track';
+    let ti = await trackInfo(hoySel);
+    ok(!!ti && ti.dots === 5, 'D1b · la pantalla del posteo: el carrusel del día trae sus 5 láminas con 5 puntitos', JSON.stringify(ti));
     if (ti) {
       const cy = ti.y + ti.h / 2, yBefore = await scrollY(), hashBefore = await page.evaluate(() => location.hash);
       await touchSwipe(ti.x + ti.w * 0.81, cy, ti.x + ti.w * 0.19, cy, 10);
@@ -347,7 +369,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await page.waitForTimeout(1600);
       const hash = await page.evaluate(() => location.hash);
-      ok(hash.includes('/app/post/' + hoyId), 'D8 · tocar el posteo del día (sin deslizar) abre su pantalla propia', hash);
+      ok(hash.includes('/app/post/' + hoyId), 'D8 · tocar el carrusel (sin deslizar) no navega a ningún lado: la pantalla del posteo es esta', hash);
     }
 
     // D9-D12: la pantalla del posteo — deslizar lámina por lámina

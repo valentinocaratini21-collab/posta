@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1434';
+const PZ_BUILD = '20261105-v1435';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -34331,12 +34331,24 @@ async function inicioView() {
   // tira de este bloque o desde la pantalla del posteo. Sin
   // posteo del día, el bloque no se rinde y el Inicio abre con
   // el feed, sin hueco.
-  // Composición final del Inicio: posteo del día (si hay) → feed.
-  const hoyBloqueHTML = (!HF_VISITOR && hoyPostR1)
-    ? pzHoyHoyHTML(hoyPostR1, { en: enHome, tz, prop: HF_PROPS[hoyPostR1.id] || proposedLabelFor(hoyPostR1, pl.proposals, tz) })
-    : '';
+  // (LOTE INICIO-SIN-BLOQUE-GRANDE · dueño 30/11 ~08:22 · chat
+  // Posty CM, con captura de su Inicio en vivo: «¿qué opinás si
+  // el inicio es así y el posteo del día en grande arriba de
+  // todo lo sacamos?» → «Dale, sacalo») REVIERTE su orden de
+  // anoche 21:32 (v1431): el bloque grande del posteo del día
+  // SALE del Inicio — duplicaba en la misma pantalla lo que ya
+  // es la primera casilla de la grilla (orden por salida, el
+  // próximo a salir primero a la izquierda, con su marca HOY:
+  // eso no se toca). El Inicio queda: tira de la semana →
+  // perfil → grilla, nada más arriba. La pantalla de detalle
+  // del posteo queda INTACTA (marco de Instagram, píldora «Se
+  // postea hoy · 19:00», contador y tira de cambios; los
+  // cambios se siguen pidiendo desde el posteo mismo). La
+  // tarjeta de chat general NO vuelve (orden 17:41 intacta).
+  // pzHoyHoyHTML y pzHoyCardHTML quedan definidos; solo sale
+  // esta instancia del Inicio.
+  // Composición final del Inicio: solo el feed.
   return `<div id="inicioView" class="hf-wrap${HF_VISITOR ? ' hf-visitor' : ''}">
-  ${hoyBloqueHTML}
   ${HF_VISITOR ? '' : hfProfileActionsHTML(enHome, '')}
   ${pzPagarAhoraHTML(enHome)}
   ${hoySegHTML}

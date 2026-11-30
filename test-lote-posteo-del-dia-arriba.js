@@ -38,13 +38,24 @@
    390px).    (RE-PIN LOTE CARRUSEL-CON-DESLIZAR · v1433 · 29/11: los carruseles
    del producto pierden las flechitas y pasan a deslizamiento nativo
    con snap; la composición que esta suite verifica no cambia. Los
-   pins de sello van a v1433 / app.js?v=1015 / styles?v=20261433 —
+   pins de sello van a v1433 / app.js?v=1016 / styles?v=20261433 —
    este lote SÍ toca styles.css: salen las reglas de flechas.)
    (RE-PIN · LOTE RITMO-DE-POSTEOS-EN-AJUSTES · v1434 · 29/11: los pins
-   de sello van a v1434 y app.js?v=1015. El lote suma la sección «Ritmo
+   de sello van a v1434 y app.js?v=1016. El lote suma la sección «Ritmo
    de posteos» en Ajustes y el respeto del ritmo en agenda/día/conserje;
    styles.css no se toca (styles?v=20261433 es el de v1433). Las verdades
    de fondo de esta suite no cambian.)
+   (RE-PIN · LOTE INICIO-SIN-BLOQUE-GRANDE · v1435 · 30/11: los pins
+   de sello van a v1435 y app.js?v=1016. El dueño revirtió su orden
+   del 29/11 21:32 (con captura de su Inicio en vivo: «Dale,
+   sacalo»): el bloque grande del posteo del día SALE del Inicio;
+   el Inicio queda tira de la semana → perfil → grilla, con el
+   posteo del día como primera casilla con su marca HOY y su
+   pantalla de detalle intacta. Las aserciones que pineaban el
+   bloque en el Inicio se invierten declarando la superseción;
+   las de lo que sigue vivo (detalle, marca HOY, orden de
+   grilla, tarjeta de chat afuera) no se tocan. styles.css no se
+   toca (styles?v=20261433).)
 */
 'use strict';
 const fs = require('fs');
@@ -68,11 +79,11 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
-ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
-ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
+ok(SRV.includes("const BUILD_ID = '20261105-v1435'"), 'A1 · BUILD de server.js en v1435');
+ok(APP.includes("const PZ_BUILD = '20261105-v1435'"), 'A2 · PZ_BUILD de app.js en v1435 (paridad)');
+ok(IDX.includes('app.js?v=1016'), 'A3 · index ES sirve app.js?v=1016');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261410 en AMBOS index (v1433 toca styles.css: salen las flechas)');
-ok(APP.includes('const hoyBloqueHTML = (!HF_VISITOR && hoyPostR1)') && APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · inicioView vuelve a componer el bloque del posteo del día (pzHoyHoyHTML con los datos de siempre)');
+ok(!APP.includes('const hoyBloqueHTML') && !APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (INICIO-SIN-BLOQUE-GRANDE v1435) inicioView YA NO compone el bloque del posteo del día');
 {
   // El ancla es la apertura REAL del retorno de inicioView (con su
   // clase hf-wrap): el string '<div id="inicioView"' a secas aparece
@@ -82,8 +93,8 @@ ok(APP.includes('const hoyBloqueHTML = (!HF_VISITOR && hoyPostR1)') && APP.inclu
   const iBloque = APP.indexOf('${hoyBloqueHTML}');
   const iTira = APP.indexOf('${hoyTiraTopHTML}');
   const iCols = APP.indexOf('<div class="iwp-cols">');
-  ok(iDiv > -1 && iTagEnd > -1 && iBloque > iTagEnd && APP.indexOf('${', iTagEnd) === iBloque, 'A6 · el bloque es el PRIMER hijo rendido de #inicioView (la primera interpolación tras la apertura es el bloque)');
-  ok(iBloque > -1 && iTira > iBloque && iCols > iBloque, 'A7 · el bloque se rinde ANTES de la tira de la semana y de las columnas del feed');
+  ok(iDiv > -1 && iBloque === -1, 'A6 · el bloque del día NO se rinde en #inicioView (ninguna interpolación del bloque en el retorno)');
+  ok(iTira > iTagEnd && iCols > iTira, 'A7 · tras la apertura del Inicio, la composición sigue con la tira de la semana y las columnas del feed');
 }
 ok(!APP.includes('const chatGeneralHTML') && !APP.includes('${chatGeneralHTML}'), 'A8 · la tarjeta general de chat sigue AFUERA del Inicio (orden 17:41 intacta)');
 ok(APP.includes('function pzHoyHoyHTML(p, o)') && APP.includes('function pzHoyCardHTML(p, o)') && APP.includes('function iwpChatCardHTML(en)'), 'A9 · pzHoyHoyHTML, pzHoyCardHTML e iwpChatCardHTML siguen definidos');
@@ -134,7 +145,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1434', 'C1 · /api/version sirve v1434', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1435', 'C1 · /api/version sirve v1435', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -201,10 +212,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       db.close();
     }
     const cookie = `${cname}=${cvalue}`;
-    const bundle = await (await fetch(`${BASE}/app.js?v=1015`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1434'") && bundle.includes('const hoyBloqueHTML') && !bundle.includes('const chatGeneralHTML'), 'C5 · el bundle servido es el del lote (bloque del día compuesto, tarjeta de chat fuera)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1016`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1435'") && !bundle.includes('const hoyBloqueHTML') && !bundle.includes('const chatGeneralHTML'), 'C5 · el bundle servido es el del lote (SIN bloque del día en el Inicio, tarjeta de chat fuera)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1015'), 'C6 · el index servido (con sesión) apunta a app.js?v=1015');
+    ok(idxHtml.includes('app.js?v=1016'), 'C6 · el index servido (con sesión) apunta a app.js?v=1016');
 
     console.log('\n— D. Chromium táctil: el posteo del día PRIMERO, el feed debajo —');
     let pw = null;
@@ -303,83 +314,100 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       const q = (s) => document.querySelector(s);
       const qa = (s) => [...document.querySelectorAll(s)];
       const vis = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; };
-      const bloque = q('#inicioView .pz-hoy-hoy');
       const tira = q('#pzHoyTira');
       const head = q('.hf-head');
       const grid = q('.hf-grid');
+      const tiles = qa('#inicioView .hf-grid .hf-tile[data-post-id]');
+      const primera = tiles.length ? tiles[0] : null;
       const tileHoy = q(`.hf-tile[data-post-id="${ids.hoy}"]`);
       const detTira = q('.pz-hoy-tira-detalle');
-      const primero = document.querySelector('#inicioView') ? document.querySelector('#inicioView').firstElementChild : null;
-      const slideImg = bloque ? bloque.querySelector('.pz-ig img, .pz-hoy-hero-img') : null;
-      const heroMedia = bloque ? bloque.querySelector('[data-pz-hoy-detalle]') : null;
+      const apv = q('.apv-wrap');
       return {
         hash: location.hash,
         scrollY: window.scrollY,
         inicioView: vis(q('#inicioView')),
-        bloque: !!bloque,
-        bloquePrimero: !!(primero && primero.classList && primero.classList.contains('pz-hoy-hoy')),
-        bloqueTop: bloque ? bloque.getBoundingClientRect().top : null,
-        bloqueBottom: bloque ? bloque.getBoundingClientRect().bottom : null,
-        bloqueTitulo: bloque ? bloque.textContent.replace(/\s+/g, ' ').slice(0, 60) : '',
-        marcoEnBloque: !!(bloque && bloque.querySelector('.pz-ig')),
-        pillEnBloque: bloque ? (bloque.querySelector('.pz-hoy-hoy-pill') || {}).textContent || '' : '',
-        tiraEnBloque: !!(bloque && bloque.querySelector('.pz-voz-input') && bloque.querySelector('[data-pz-voz-send]')),
-        actosEnBloque: !!(bloque && (bloque.querySelector('[data-pz-hoy-editar], [data-pz-hoy-cambiar]') && bloque.querySelector('[data-pz-hoy-frenar]') && bloque.querySelector('[data-pz-hoy-eliminar]'))),
-        heroMediaId: heroMedia ? heroMedia.getAttribute('data-pz-hoy-detalle') : '',
-        slideOk: !!(slideImg && slideImg.complete && slideImg.naturalWidth > 0),
+        bloque: !!q('#inicioView .pz-hoy-hoy'),
         tiraTop: tira ? tira.getBoundingClientRect().top : null,
         headTop: head ? head.getBoundingClientRect().top : null,
         gridTop: grid ? grid.getBoundingClientRect().top : null,
         perfilHead: !!head,
         grilla: qa('.hf-grid').length,
-        tiles: qa('.hf-tile[data-post-id]').length,
+        tiles: tiles.length,
+        primeraId: primera ? primera.getAttribute('data-post-id') : '',
         tileHoy: !!tileHoy,
         tileHoyBadge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-badge')),
         tiraSemana: !!tira,
         tiraDetalleHoy: !!(detTira && detTira.getAttribute('data-pz-hoy-detalle') === String(ids.hoy)),
         chatCard: !!q('#inicioView .iwp-chat'),
         marcoEnDetalle: !!q('.apv-wrap .pz-ig'),
+        apvPill: apv && apv.querySelector('.apv-pill') ? apv.querySelector('.apv-pill').textContent.replace(/\s+/g, ' ').trim() : '',
+        apvActos: !!(apv && apv.querySelector('[data-pz-hoy-editar]') && apv.querySelector('[data-pz-hoy-frenar]') && apv.querySelector('[data-pz-hoy-eliminar]')),
+        vozEnDetalle: !!(apv && apv.querySelector('.pz-voz-input') && apv.querySelector('[data-pz-voz-send]')),
       };
     }, { hoy: hoyId });
 
-    // (1) Feed largo: el posteo del día se ve PRIMERO, sin scroll.
+    // (1) Feed largo: el Inicio abre directo en el feed, SIN bloque.
+    // (SUPERADO v1431 por INICIO-SIN-BLOQUE-GRANDE v1435: el bloque
+    // grande salió; lo que esta suite sigue custodiando es que el
+    // posteo del día se encuentra sin falta — primera casilla con
+    // su marca, tarjeta en la tira y detalle completo.)
     await page.goto(`${BASE}/#/app/inicio`, { waitUntil: 'load' });
     await page.waitForSelector('#inicioView', { timeout: 25000 }).catch(() => {});
     await limpiarOverlays(page);
     await despedirBienvenida(page);
     await despedirCelebracion(page);
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
-    await esperarEval(page, () => !!document.querySelector('#inicioView .pz-hoy-hoy'), null, 15000);
-    await esperarEval(page, () => { const b = document.querySelector('#inicioView .pz-hoy-hoy'); const im = b && b.querySelector('.pz-ig img, .pz-hoy-hero-img'); return !!(im && im.complete && im.naturalWidth > 0); }, null, 15000);
+    await page.waitForTimeout(800);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);
     const eIni = await estructura(page);
-    ok(eIni.bloque && eIni.bloquePrimero && eIni.scrollY === 0 && eIni.bloqueTop !== null && eIni.bloqueTop < 844 && eIni.bloqueBottom > eIni.bloqueTop, 'D1 · con feed largo, el posteo del día es lo PRIMERO que se ve al entrar: primer hijo del Inicio, dentro del primer viewport, sin scroll', JSON.stringify(eIni));
-    ok(eIni.bloqueTop !== null && eIni.tiraTop !== null && eIni.headTop !== null && eIni.gridTop !== null && eIni.bloqueTop < eIni.tiraTop && eIni.bloqueTop < eIni.headTop && eIni.bloqueTop < eIni.gridTop, 'D2 · el bloque está POR ENCIMA de la tira, el perfil y la grilla', JSON.stringify({ b: eIni.bloqueTop, t: eIni.tiraTop, h: eIni.headTop, g: eIni.gridTop }));
-    ok(eIni.marcoEnBloque && /POSTEO DE HOY/.test(eIni.bloqueTitulo) && /hoy/i.test(eIni.pillEnBloque) && eIni.tiraEnBloque && eIni.actosEnBloque && eIni.slideOk, 'D3 · el bloque es el de siempre, completo: marco de Instagram cargado, píldora del día, tira de cambios y fila de acciones', JSON.stringify(eIni));
-    ok(eIni.heroMediaId === String(hoyId), 'D4 · la pieza del bloque lleva su puerta al detalle (data-pz-hoy-detalle = posteo de hoy)', JSON.stringify(eIni));
+    ok(!eIni.bloque && eIni.inicioView && eIni.scrollY === 0, 'D1 · con feed largo, el Inicio abre SIN el bloque grande del posteo del día (v1435 supera a v1431)', JSON.stringify(eIni));
+    ok(eIni.tiraTop !== null && eIni.tiraTop < 844 && eIni.headTop !== null && eIni.gridTop !== null && eIni.tiraTop < eIni.headTop && eIni.headTop < eIni.gridTop, 'D2 · el Inicio abre con la tira de la semana, después el perfil y la grilla', JSON.stringify({ t: eIni.tiraTop, h: eIni.headTop, g: eIni.gridTop }));
     await page.screenshot({ path: path.join(QA, 'inicio-posteo-arriba-viewport.png') });
     await page.screenshot({ path: path.join(QA, 'inicio-posteo-arriba-full.png'), fullPage: true });
 
-    // (2) El feed sigue debajo, COMPLETO.
+    // (2) El feed sigue COMPLETO y el día se encuentra en su casilla.
     const eFeed = await estructura(page);
-    ok(eFeed.tiraSemana && eFeed.perfilHead && eFeed.grilla === 1 && eFeed.tiles >= 15, 'D5 · el feed sigue debajo COMPLETO: tira, perfil y la grilla larga entera (15 publicados + hoy + mañana)', JSON.stringify({ tiles: eFeed.tiles, tira: eFeed.tiraSemana, head: eFeed.perfilHead }));
-    ok(eFeed.tileHoy && eFeed.tileHoyBadge && eFeed.tiraDetalleHoy, 'D6 · la casilla de hoy sigue marcada en la grilla y la tarjeta del día en la tira, intactas', JSON.stringify(eFeed));
-    ok(!eFeed.chatCard, 'D7 · la tarjeta de chat general sigue AFUERA del Inicio', JSON.stringify(eFeed));
+    ok(eFeed.tiraSemana && eFeed.perfilHead && eFeed.grilla === 1 && eFeed.tiles >= 15, 'D3 · el feed está COMPLETO: tira, perfil y la grilla larga entera (15 publicados + hoy + mañana)', JSON.stringify({ tiles: eFeed.tiles, tira: eFeed.tiraSemana, head: eFeed.perfilHead }));
+    ok(eFeed.primeraId === String(hoyId) && eFeed.tileHoy && eFeed.tileHoyBadge && eFeed.tiraDetalleHoy, 'D4 · la PRIMERA casilla de la grilla es el posteo de hoy con su marca HOY, y la tarjeta del día sigue en la tira', JSON.stringify(eFeed));
+    ok(!eFeed.chatCard, 'D5 · la tarjeta de chat general sigue AFUERA del Inicio', JSON.stringify(eFeed));
 
-    // (3) La tira del bloque anda: pedir un cambio llega como pedido.
-    const msgCambio = 'cambio desde el bloque de arriba 431';
-    await page.evaluate(() => { const b = document.querySelector('#inicioView .pz-hoy-hoy'); if (b) b.scrollIntoView({ block: 'center' }); });
-    await page.waitForTimeout(400);
-    await page.fill('#inicioView .pz-hoy-hoy .pz-voz-input', msgCambio);
-    // El envío se dispara por el handler propio del botón (pzHoyBind):
-    // el bloque mide ~930px y su tira queda bajo el dock fijo, así que
-    // el click físico de Playwright no supera la accionabilidad; el
-    // click por DOM ejecuta el mismo handler que ejecuta el toque.
-    await page.evaluate(() => { const b = document.querySelector('#inicioView .pz-hoy-hoy [data-pz-voz-send]'); if (b) b.click(); });
+    // (3) Tocar la casilla de hoy abre su pantalla de detalle.
+    await despedirBienvenida(page);
+    await despedirCelebracion(page);
+    let tapOk = false;
+    for (let i = 0; i < 6 && !tapOk; i++) {
+      const c = await page.evaluate((id) => {
+        const t = document.querySelector(`#inicioView .hf-grid .hf-tile[data-post-id="${id}"]`);
+        if (!t) return null;
+        try { t.scrollIntoView({ block: 'center' }); } catch (e) {}
+        const r = t.getBoundingClientRect();
+        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        const el = document.elementFromPoint(x, y);
+        return (el && el.closest && el.closest(`.hf-tile[data-post-id="${id}"]`)) ? { x, y } : null;
+      }, hoyId);
+      if (c) { await page.touchscreen.tap(c.x, c.y); tapOk = true; }
+      else await page.waitForTimeout(400);
+    }
+    let fueDetalle = await esperarEval(page, (id) => location.hash === '#/app/post/' + id, hoyId, 8000);
+    if (!fueDetalle) {
+      await page.evaluate((id) => { const t = document.querySelector(`#inicioView .hf-grid .hf-tile[data-post-id="${id}"]`); if (t) t.click(); }, hoyId);
+      fueDetalle = await esperarEval(page, (id) => location.hash === '#/app/post/' + id, hoyId, 10000);
+    }
+    await esperarEval(page, () => !!document.querySelector('.apv-wrap .pz-ig'), null, 15000);
+    await page.waitForTimeout(500);
+    const eDet = await estructura(page);
+    ok(tapOk && fueDetalle && eDet.marcoEnDetalle && !eDet.inicioView, 'D6 · tocar la casilla de hoy abre su pantalla de detalle (marco de Instagram, v1414 intacta)', JSON.stringify(eDet));
+    ok(/Sale solo a las 19:00/.test(eDet.apvPill) && eDet.vozEnDetalle && eDet.apvActos, 'D7 · el detalle conserva TODO lo suyo: píldora de salida, tira de cambios y fila de acciones', JSON.stringify({ pill: eDet.apvPill, voz: eDet.vozEnDetalle, actos: eDet.apvActos }));
+
+    // (4) El cambio se pide desde la pantalla del posteo (la tira
+    // del bloque ya no existe) y LLEGA como pedido a bamboo.
+    const msgCambio = 'cambio desde el detalle sin bloque 431';
+    await page.fill('.apv-wrap .pz-voz-input', msgCambio);
+    await page.evaluate(() => { const b = document.querySelector('.apv-wrap [data-pz-voz-send]'); if (b) b.click(); });
     await esperarEval(page, (t) => document.body.innerText.includes(t), msgCambio, 15000);
-    const vistoEnBloque = await page.evaluate((t) => document.body.innerText.includes(t), msgCambio);
-    ok(vistoEnBloque, 'D8 · el cambio pedido desde la tira del bloque queda a la vista en el bloque');
+    const vistoEnDetalle = await page.evaluate((t) => document.body.innerText.includes(t), msgCambio);
+    ok(vistoEnDetalle, 'D8 · el cambio pedido desde la tira del detalle queda a la vista en el detalle');
     let llegoPedido = false;
     for (let i = 0; i < 12 && !llegoPedido; i++) {
       try {
@@ -389,45 +417,17 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       } catch (e) {}
       if (!llegoPedido) await new Promise((r) => setTimeout(r, 700));
     }
-    ok(llegoPedido, 'D9 · el cambio del bloque LLEGA como pedido a la cola de bamboo (pedidos-voz)');
+    ok(llegoPedido, 'D9 · el cambio del detalle LLEGA como pedido a la cola de bamboo (pedidos-voz)');
 
-    // (4) Tocar la pieza del bloque abre su pantalla de detalle.
-    await despedirBienvenida(page);
-    await despedirCelebracion(page);
-    let tapOk = false;
-    for (let i = 0; i < 6 && !tapOk; i++) {
-      const c = await page.evaluate((id) => {
-        const t = document.querySelector(`#inicioView .pz-hoy-hoy [data-pz-hoy-detalle="${id}"]`);
-        if (!t) return null;
-        try { t.scrollIntoView({ block: 'center' }); } catch (e) {}
-        const r = t.getBoundingClientRect();
-        const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 3);
-        const el = document.elementFromPoint(x, y);
-        return (el && el.closest && el.closest(`[data-pz-hoy-detalle="${id}"]`)) ? { x, y } : null;
-      }, hoyId);
-      if (c) { await page.touchscreen.tap(c.x, c.y); tapOk = true; }
-      else await page.waitForTimeout(400);
-    }
-    let fueDetalle = await esperarEval(page, (id) => location.hash === '#/app/post/' + id, hoyId, 8000);
-    if (!fueDetalle) {
-      await page.evaluate((id) => { const t = document.querySelector(`#inicioView .pz-hoy-hoy [data-pz-hoy-detalle="${id}"]`); if (t) t.click(); }, hoyId);
-      fueDetalle = await esperarEval(page, (id) => location.hash === '#/app/post/' + id, hoyId, 10000);
-    }
-    await esperarEval(page, () => !!document.querySelector('.apv-wrap .pz-ig'), null, 15000);
-    await page.waitForTimeout(500);
-    const eDet = await estructura(page);
-    ok(tapOk && fueDetalle && eDet.marcoEnDetalle && !eDet.inicioView, 'D10 · tocar el posteo de arriba abre su pantalla de detalle (marco de Instagram, v1414 intacta)', JSON.stringify(eDet));
-
-    // (5) Volver → el Inicio con el posteo del día arriba otra vez.
+    // (5) Volver → el Inicio sin bloque otra vez.
     await despedirBienvenida(page);
     await despedirCelebracion(page);
     await page.click('.apv-back');
     await esperarEval(page, () => location.hash.startsWith('#/app/inicio'), null, 15000);
-    await esperarEval(page, () => !!document.querySelector('#inicioView .pz-hoy-hoy'), null, 15000);
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
     await page.waitForTimeout(500);
     const eBack = await estructura(page);
-    ok(eBack.inicioView && eBack.bloque && eBack.bloquePrimero && eBack.grilla === 1 && !eBack.chatCard, 'D11 · volver cae en el Inicio con el posteo del día arriba y el feed debajo', JSON.stringify(eBack));
+    ok(eBack.inicioView && !eBack.bloque && eBack.grilla === 1 && eBack.primeraId === String(hoyId) && !eBack.chatCard, 'D10 · volver cae en el Inicio sin bloque, con hoy primero en la grilla y el feed debajo', JSON.stringify(eBack));
 
     // (6) Cuenta SIN posteo de hoy: abre con el feed, sin bloque ni hueco.
     const ctx2 = await browser.newContext(ctxOpts);
@@ -448,10 +448,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       bloque: !!document.querySelector('#inicioView .pz-hoy-hoy'),
       chat: !!document.querySelector('#inicioView .iwp-chat'),
     }));
-    ok(eSin.inicio && eSin.head && eSin.tira && !eSin.bloque && !eSin.chat, 'D12 · sin posteo de hoy: el Inicio abre con el feed, sin bloque ni hueco, sin tarjeta de chat', JSON.stringify(eSin));
+    ok(eSin.inicio && eSin.head && eSin.tira && !eSin.bloque && !eSin.chat, 'D11 · sin posteo de hoy: el Inicio abre con el feed, sin bloque ni hueco, sin tarjeta de chat', JSON.stringify(eSin));
     await page2.screenshot({ path: path.join(QA, 'inicio-sin-posteo-de-hoy.png'), fullPage: true });
 
-    // (7) Cuenta EN: la misma composición, el bloque arriba en inglés.
+    // (7) Cuenta EN: la misma composición, sin bloque, hoy primero.
     const ctx3 = await browser.newContext(ctxOpts);
     await ctx3.addCookies([{ name: cname3, value: cvalue3, url: BASE }]);
     const page3 = await ctx3.newPage();
@@ -461,28 +461,24 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     await limpiarOverlays(page3);
     await despedirBienvenida(page3);
     await despedirCelebracion(page3);
-    await esperarEval(page3, () => !!document.querySelector('#inicioView .pz-hoy-hoy'), null, 20000);
     await esperarEval(page3, () => !!document.querySelector('#inicioView .hf-grid'), null, 20000);
-    await page3.evaluate(() => window.scrollTo(0, 0));
-    await page3.waitForTimeout(500);
-    const eEn = await page3.evaluate(() => {
-      const bloque = document.querySelector('#inicioView .pz-hoy-hoy');
-      const tira = document.querySelector('#pzHoyTira');
-      const primero = document.querySelector('#inicioView') ? document.querySelector('#inicioView').firstElementChild : null;
+    await page3.waitForTimeout(600);
+    const eEn = await page3.evaluate((id) => {
+      const tiles = [...document.querySelectorAll('#inicioView .hf-grid .hf-tile[data-post-id]')];
+      const primera = tiles.length ? tiles[0] : null;
+      const tileHoy = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
       return {
-        bloque: !!bloque,
-        bloquePrimero: !!(primero && primero.classList && primero.classList.contains('pz-hoy-hoy')),
-        bloqueTop: bloque ? bloque.getBoundingClientRect().top : null,
-        tiraTop: tira ? tira.getBoundingClientRect().top : null,
-        titulo: bloque ? bloque.textContent.replace(/\s+/g, ' ').slice(0, 60) : '',
-        marco: !!(bloque && bloque.querySelector('.pz-ig')),
+        bloque: !!document.querySelector('#inicioView .pz-hoy-hoy'),
+        tira: !!document.querySelector('#pzHoyTira'),
+        head: !!document.querySelector('.hf-head'),
+        primeraId: primera ? primera.getAttribute('data-post-id') : '',
+        badge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-badge')),
         chat: !!document.querySelector('#inicioView .iwp-chat'),
       };
-    });
-    ok(eEn.bloque && eEn.bloquePrimero && eEn.marco && /TODAY’S POST/.test(eEn.titulo) && eEn.bloqueTop !== null && eEn.tiraTop !== null && eEn.bloqueTop < eEn.tiraTop && !eEn.chat, 'D13 · la cuenta EN compone igual: el bloque del día arriba («TODAY\u2019S POST»), el feed debajo, sin tarjeta de chat', JSON.stringify(eEn));
+    }, hoyIdEn);
+    ok(!eEn.bloque && eEn.tira && eEn.head && eEn.primeraId === String(hoyIdEn) && eEn.badge && !eEn.chat, 'D12 · la cuenta EN compone igual: sin bloque grande, hoy primero en la grilla con su marca, sin tarjeta de chat', JSON.stringify(eEn));
     await page3.screenshot({ path: path.join(QA, 'inicio-posteo-arriba-en.png'), fullPage: true });
-
-    ok(pageErrors.length === 0, 'D14 · sin errores de página en todo el recorrido', pageErrors.slice(0, 3).join(' | '));
+    ok(pageErrors.length === 0, 'D13 · sin errores de página en todo el recorrido', pageErrors.slice(0, 3).join(' | '));
     await browser.close();
   } catch (e) {
     ok(false, 'boot/Chromium sin excepción', String(e && e.message || e).slice(0, 300) + ' || log: ' + srvLog.slice(-200));

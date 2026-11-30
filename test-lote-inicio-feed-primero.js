@@ -48,13 +48,24 @@
    la tira con la tarjeta de hoy) no cambia. Los pins van a v1431.)    (RE-PIN LOTE CARRUSEL-CON-DESLIZAR · v1433 · 29/11: los carruseles
    del producto pierden las flechitas y pasan a deslizamiento nativo
    con snap; la composición que esta suite verifica no cambia. Los
-   pins de sello van a v1433 / app.js?v=1015 / styles?v=20261433 —
+   pins de sello van a v1433 / app.js?v=1016 / styles?v=20261433 —
    este lote SÍ toca styles.css: salen las reglas de flechas.)
    (RE-PIN · LOTE RITMO-DE-POSTEOS-EN-AJUSTES · v1434 · 29/11: los pins
-   de sello van a v1434 y app.js?v=1015. El lote suma la sección «Ritmo
+   de sello van a v1434 y app.js?v=1016. El lote suma la sección «Ritmo
    de posteos» en Ajustes y el respeto del ritmo en agenda/día/conserje;
    styles.css no se toca (styles?v=20261433 es el de v1433). Las verdades
    de fondo de esta suite no cambian.)
+   (RE-PIN · LOTE INICIO-SIN-BLOQUE-GRANDE · v1435 · 30/11: los pins
+   de sello van a v1435 y app.js?v=1016. El dueño revirtió su orden
+   del 29/11 21:32 (con captura de su Inicio en vivo: «Dale,
+   sacalo»): el bloque grande del posteo del día SALE del Inicio;
+   el Inicio queda tira de la semana → perfil → grilla, con el
+   posteo del día como primera casilla con su marca HOY y su
+   pantalla de detalle intacta. Las aserciones que pineaban el
+   bloque en el Inicio se invierten declarando la superseción;
+   las de lo que sigue vivo (detalle, marca HOY, orden de
+   grilla, tarjeta de chat afuera) no se tocan. styles.css no se
+   toca (styles?v=20261433).)
 */
 'use strict';
 const fs = require('fs');
@@ -85,12 +96,12 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
-ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
-ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
+ok(SRV.includes("const BUILD_ID = '20261105-v1435'"), 'A1 · BUILD de server.js en v1435');
+ok(APP.includes("const PZ_BUILD = '20261105-v1435'"), 'A2 · PZ_BUILD de app.js en v1435 (paridad)');
+ok(IDX.includes('app.js?v=1016'), 'A3 · index ES sirve app.js?v=1016');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261410 en AMBOS index (v1433 toca styles.css: salen las flechas)');
-ok(APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (POSTEO-DEL-DIA-ARRIBA v1431) inicioView compone el bloque del posteo del día OTRA VEZ — arriba de todo');
-ok(APP.includes('El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio'), 'A6 · el héroe sigue fuera de la COLUMNA de Hoy (el comentario histórico sigue en el código); en el Inicio vive como bloque propio, arriba (v1431)');
+ok(!APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · (INICIO-SIN-BLOQUE-GRANDE v1435) inicioView NO compone el bloque del posteo del día');
+ok(APP.includes('El héroe «EL POSTEO DE HOY» SALE de la columna del Inicio'), 'A6 · el héroe sigue fuera de la COLUMNA de Hoy (el comentario histórico sigue en el código); y desde v1435 tampoco vive como bloque en el Inicio — solo en la pantalla del posteo');
 ok(APP.includes('function pzHoyHoyHTML(p, o)') && APP.includes('function pzHoyCardHTML(p, o)'), 'A7 · pzHoyHoyHTML y pzHoyCardHTML siguen definidos (el detalle los usa)');
 ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A8 · la pantalla del detalle sigue componiendo su héroe (marco IG) como en v1414');
 function extractFn(src, name) {
@@ -181,7 +192,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1434', 'C1 · /api/version sirve v1434', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1435', 'C1 · /api/version sirve v1435', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -244,10 +255,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const cookie2 = `${cname2}=${cvalue2}`;
     const mejor = await req('GET', '/api/estrategia/mejor-posteo', null, cookie);
     ok(mejor.json && Number(mejor.json.post_id || (mejor.json.mejor && mejor.json.mejor.post_id) || 0) === winnerId, 'C4 · la fuente única del recomendado elige al ganador sembrado', JSON.stringify(mejor.json).slice(0, 200));
-    const bundle = await (await fetch(`${BASE}/app.js?v=1015`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1434'") && bundle.includes('pzHoyHoyHTML(hoyPostR1'), 'C5 · el bundle servido es el vigente (CON el bloque del día arriba en el Inicio, POSTEO-DEL-DIA-ARRIBA)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1016`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1435'") && !bundle.includes('pzHoyHoyHTML(hoyPostR1'), 'C5 · el bundle servido es el vigente (SIN el bloque del día en el Inicio, INICIO-SIN-BLOQUE-GRANDE)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1015'), 'C6 · el index servido (con sesión) apunta a app.js?v=1015');
+    ok(idxHtml.includes('app.js?v=1016'), 'C6 · el index servido (con sesión) apunta a app.js?v=1016');
 
     console.log('\n— D. Chromium táctil: el posteo del día arriba, el feed debajo —');
     let pw = null;
@@ -355,15 +366,15 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       };
     }, { hoy: hoyId });
 
-    // (1) Abrir el Inicio → el bloque del día ARRIBA, el feed debajo.
+    // (1) Abrir el Inicio → el feed directo, SIN bloque del día (v1435).
     await page.goto(`${BASE}/#/app/inicio`, { waitUntil: 'load' });
     await page.waitForSelector('#inicioView', { timeout: 25000 }).catch(() => {});
     await limpiarOverlays();
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 25000);
     await page.waitForTimeout(600);
     const eIni = await estructura();
-    ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 4, 'D1 · el Inicio abre con el perfil y la grilla debajo del bloque del día (el feed completo)', JSON.stringify(eIni));
-    ok(eIni.heroeEnInicio && eIni.marcoEnInicio && eIni.editorEnInicio && eIni.heroePos && eIni.gridPos && eIni.heroePos.top < eIni.gridPos.top, 'D2 · (POSTEO-DEL-DIA-ARRIBA v1431) el bloque del día ESTÁ en el Inicio y ARRIBA de la grilla: héroe, marco y editor, primero', JSON.stringify(eIni));
+    ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 4, 'D1 · el Inicio abre con el perfil y la grilla (el feed completo, sin bloque del día)', JSON.stringify(eIni));
+    ok(!eIni.heroeEnInicio && !eIni.marcoEnInicio && !eIni.editorEnInicio && eIni.heroePos === null, 'D2 · (INICIO-SIN-BLOQUE-GRANDE v1435) el bloque del día NO está en el Inicio: ni héroe, ni marco, ni editor — el héroe vive solo en la pantalla del posteo', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-feed-primero.png'), fullPage: true });
 
     // (2) La casilla de hoy está en la grilla con su chapita, y la
@@ -375,8 +386,8 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     // con todo lo que el héroe hacía (marco, editor, chat, acciones).
     await limpiarOverlays();
     await despedirCelebracion();
-    // (v1431) Con el bloque del día arriba, la casilla queda bien
-    // abajo en la página: se la trae al viewport, se espera a que el
+    // (v1435) Sin bloque del día, la casilla queda en la grilla:
+    // se la trae al viewport, se espera a que el
     // scroll se asiente y recién ahí se miden las coordenadas.
     await page.evaluate((id) => {
       const t = document.querySelector(`.hf-tile[data-post-id="${id}"]`);
@@ -421,7 +432,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
     await page.waitForTimeout(500);
     const eBack = await estructura();
-    ok(eBack.inicioView && eBack.grilla === 1 && eBack.heroeEnInicio && eBack.tileHoy, 'D10 · (v1431) volver cae en el Inicio con el bloque del día arriba y la grilla donde estaba', JSON.stringify(eBack));
+    ok(eBack.inicioView && eBack.grilla === 1 && !eBack.heroeEnInicio && eBack.tileHoy, 'D10 · (v1435) volver cae en el Inicio sin bloque del día y con la grilla donde estaba', JSON.stringify(eBack));
 
     // (5) La tira funciona: otro día con posteo muestra su tarjeta; el
     // día del ganador muestra la «Recomendación de Posty» si su día

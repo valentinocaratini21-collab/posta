@@ -37,13 +37,24 @@
    detalle intacto + chat en su pantalla + QA a 390px).    (RE-PIN LOTE CARRUSEL-CON-DESLIZAR · v1433 · 29/11: los carruseles
    del producto pierden las flechitas y pasan a deslizamiento nativo
    con snap; la composición que esta suite verifica no cambia. Los
-   pins de sello van a v1433 / app.js?v=1015 / styles?v=20261433 —
+   pins de sello van a v1433 / app.js?v=1016 / styles?v=20261433 —
    este lote SÍ toca styles.css: salen las reglas de flechas.)
    (RE-PIN · LOTE RITMO-DE-POSTEOS-EN-AJUSTES · v1434 · 29/11: los pins
-   de sello van a v1434 y app.js?v=1015. El lote suma la sección «Ritmo
+   de sello van a v1434 y app.js?v=1016. El lote suma la sección «Ritmo
    de posteos» en Ajustes y el respeto del ritmo en agenda/día/conserje;
    styles.css no se toca (styles?v=20261433 es el de v1433). Las verdades
    de fondo de esta suite no cambian.)
+   (RE-PIN · LOTE INICIO-SIN-BLOQUE-GRANDE · v1435 · 30/11: los pins
+   de sello van a v1435 y app.js?v=1016. El dueño revirtió su orden
+   del 29/11 21:32 (con captura de su Inicio en vivo: «Dale,
+   sacalo»): el bloque grande del posteo del día SALE del Inicio;
+   el Inicio queda tira de la semana → perfil → grilla, con el
+   posteo del día como primera casilla con su marca HOY y su
+   pantalla de detalle intacta. Las aserciones que pineaban el
+   bloque en el Inicio se invierten declarando la superseción;
+   las de lo que sigue vivo (detalle, marca HOY, orden de
+   grilla, tarjeta de chat afuera) no se tocan. styles.css no se
+   toca (styles?v=20261433).)
 */
 'use strict';
 const fs = require('fs');
@@ -68,21 +79,21 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
-ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
-ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
+ok(SRV.includes("const BUILD_ID = '20261105-v1435'"), 'A1 · BUILD de server.js en v1435');
+ok(APP.includes("const PZ_BUILD = '20261105-v1435'"), 'A2 · PZ_BUILD de app.js en v1435 (paridad)');
+ok(IDX.includes('app.js?v=1016'), 'A3 · index ES sirve app.js?v=1016');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261410 en AMBOS index (v1433 toca styles.css: salen las flechas)');
 const CSS = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
 ok(CSS.includes('#inicioView>.iwp-chat{display:block'), 'A4b · la regla de visibilidad de v1427 queda en el CSS (inocua: la tarjeta no se monta en el Inicio)');
-ok(APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · [v1431] inicioView compone el bloque del posteo del día OTRA VEZ (las aserciones de v1429 quedan superadas)');
-ok(APP.includes('const hoyBloqueHTML'), 'A6 · [v1431] el compuesto hoyBloqueHTML volvió a inicioView');
+ok(!APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · [v1435] inicioView NO compone el bloque del posteo del día (INICIO-SIN-BLOQUE-GRANDE: vuelve la verdad de v1429)');
+ok(!APP.includes('const hoyBloqueHTML'), 'A6 · [v1435] el compuesto hoyBloqueHTML no está en inicioView');
 ok(!APP.includes('const chatGeneralHTML'), 'A7 · la tarjeta general de chat sigue SIN componerse en inicioView (vive en su pantalla propia)');
 ok(!APP.includes("HF_VISITOR || hoyPostR1 ? '' : iwpChatCardHTML(enHome)"), 'A8 · la supresión CHAT-NO-REPETIDO sigue muerta (no volvió ninguna forma de la tarjeta al Inicio)');
 {
   const iGrid = APP.indexOf('${gridHTML}');
   const iBloque = APP.indexOf('${hoyBloqueHTML}');
   const iChat = APP.indexOf('${chatGeneralHTML}');
-  ok(iGrid > 0 && iBloque > 0 && iBloque < iGrid && iChat === -1, 'A9 · [v1431] el retorno de inicioView rinde el bloque del día ANTES de la grilla, y la tarjeta de chat en ninguna parte', `grid=${iGrid} bloque=${iBloque} chat=${iChat}`);
+  ok(iGrid > 0 && iBloque === -1 && iChat === -1, 'A9 · [v1435] el retorno de inicioView NO rinde el bloque del día en ninguna parte; la grilla sí, y la tarjeta de chat en ninguna parte', `grid=${iGrid} bloque=${iBloque} chat=${iChat}`);
 }
 ok(APP.includes('function pzHoyHoyHTML(p, o)') && APP.includes('function pzHoyCardHTML(p, o)') && APP.includes('function iwpChatCardHTML(en)'), 'A10 · pzHoyHoyHTML, pzHoyCardHTML e iwpChatCardHTML siguen definidos');
 ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: null })"), 'A11 · la pantalla del detalle sigue componiendo su héroe (marco IG) como en v1414');
@@ -150,7 +161,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1434', 'C1 · /api/version sirve v1434', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1435', 'C1 · /api/version sirve v1435', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -200,10 +211,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       db.close();
     }
     const cookie = `${cname}=${cvalue}`;
-    const bundle = await (await fetch(`${BASE}/app.js?v=1015`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1434'") && bundle.includes('pzHoyHoyHTML(hoyPostR1') && !bundle.includes('const chatGeneralHTML'), 'C4 · el bundle servido es el de v1431 (con el bloque del día arriba; la tarjeta de chat sigue afuera)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1016`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1435'") && !bundle.includes('pzHoyHoyHTML(hoyPostR1') && !bundle.includes('const chatGeneralHTML'), 'C4 · el bundle servido es el de v1435 (sin el bloque del día; la tarjeta de chat sigue afuera)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1015'), 'C5 · el index servido (con sesión) apunta a app.js?v=1015');
+    ok(idxHtml.includes('app.js?v=1016'), 'C5 · el index servido (con sesión) apunta a app.js?v=1016');
 
     console.log('\n— D. Chromium táctil: el posteo del día arriba, el feed debajo (verdad v1431) —');
     let pw = null;
@@ -297,7 +308,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const eIni = await estructura();
     ok(eIni.inicioView && eIni.perfilHead && eIni.grilla === 1 && eIni.tiles >= 3 && eIni.tiraSemana, 'D1 · el feed sigue debajo, intacto: tira, perfil y grilla como en INICIO-FEED-PRIMERO', JSON.stringify(eIni));
     ok(eIni.tileHoy && eIni.tileHoyBadge && eIni.tiraDetalleHoy, 'D2 · la casilla de hoy en la grilla y la tarjeta del día en la tira, intactas', JSON.stringify(eIni));
-    ok(eIni.bloque && eIni.marcoEnInicio, 'D3 · [v1431] el bloque del posteo del día ESTÁ en el Inicio, arriba, con su marco (las aserciones de v1429 quedan superadas)', JSON.stringify(eIni));
+    ok(!eIni.bloque && !eIni.marcoEnInicio, 'D3 · [v1435] el bloque del posteo del día NO está en el Inicio: ni bloque ni marco (vuelve la verdad de v1429)', JSON.stringify(eIni));
     ok(!eIni.chat, 'D4 · la tarjeta general de chat sigue SIN estar en el Inicio', JSON.stringify(eIni));
     await page.screenshot({ path: path.join(QA, 'inicio-solo-feed.png'), fullPage: true });
 
@@ -325,13 +336,13 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     const eHoy = await estructura();
     ok(eHoy.marcoEnDetalle && !eHoy.inicioView, 'D6 · la pantalla propia del posteo sigue intacta (v1414): marco sí, Inicio no', JSON.stringify(eHoy));
 
-    // (3) Volver → el Inicio con el bloque del día arriba otra vez.
+    // (3) Volver → el Inicio sin bloque del día (v1435).
     await page.click('.apv-back');
     await esperarEval(page, () => location.hash.startsWith('#/app/inicio'), null, 15000);
     await esperarEval(page, () => !!document.querySelector('#inicioView .hf-grid'), null, 15000);
     await page.waitForTimeout(500);
     const eBack = await estructura();
-    ok(eBack.inicioView && eBack.grilla === 1 && eBack.bloque && !eBack.chat, 'D7 · [v1431] volver cae en el Inicio con el bloque del día arriba y sin tarjeta de chat', JSON.stringify(eBack));
+    ok(eBack.inicioView && eBack.grilla === 1 && !eBack.bloque && !eBack.chat, 'D7 · [v1435] volver cae en el Inicio sin bloque del día y sin tarjeta de chat', JSON.stringify(eBack));
 
     // (4) El chat general sigue accesible por su puerta de siempre
     // (pzChatGeneralAbrir abre la hoja del chat sobre el Inicio; la

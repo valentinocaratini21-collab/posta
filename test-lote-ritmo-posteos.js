@@ -27,7 +27,12 @@
    funciones puras del cliente en VM (mini n/N y detalle neutro de
    la tira) · §E Chromium 390px (la sección en Ajustes ES+EN con el
    freno visible, y el Inicio de una cuenta cuyo hoy es día apagado:
-   la tira dice el neutro, no la promesa de armado). */
+   la tira dice el neutro, no la promesa de armado).
+   (RE-PIN · LOTE INICIO-SIN-BLOQUE-GRANDE · v1435 · 30/11: los pins
+   de sello van a v1435 y app.js?v=1016. El lote saca el bloque
+   grande del posteo del día del Inicio (decisión del dueño del
+   30/11 que revierte v1431); el tema de esta suite no se toca.
+   styles.css no se toca (styles?v=20261433).) */
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -106,9 +111,9 @@ const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'utf8');
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
-ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
-ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
+ok(SRV.includes("const BUILD_ID = '20261105-v1435'"), 'A1 · BUILD de server.js en v1435');
+ok(APP.includes("const PZ_BUILD = '20261105-v1435'"), 'A2 · PZ_BUILD de app.js en v1435 (paridad)');
+ok(IDX.includes('app.js?v=1016'), 'A3 · index ES sirve app.js?v=1016');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261433 en AMBOS index, SIN CAMBIO (el valor es de v1433; este lote no toca styles.css)');
 ok(DBJS.includes("ALTER TABLE users ADD COLUMN ritmo_dias TEXT NOT NULL DEFAULT ''"), 'A5 · db.js suma users.ritmo_dias (default vacío = los 7 días)');
 ok(SRV.includes("app.get('/api/settings/ritmo'") && SRV.includes("app.post('/api/settings/ritmo'"), 'A6 · endpoints GET/POST /api/settings/ritmo');
