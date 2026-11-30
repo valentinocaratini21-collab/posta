@@ -4923,6 +4923,19 @@ body.pz-postchat-open{overflow:hidden}
 .pz-shell-bell-badge.pop{animation:pzCampanaPop .45s cubic-bezier(.2,2.2,.4,1)}
 @keyframes pzCampanaPop{0%{transform:scale(.3)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion: reduce){.pz-shell-bell.tiene-nuevas svg{animation:none}.pz-shell-bell-badge.pop{animation:none}}
+/* (LOTE BOTONES-HEADER-SELECCION · 30/11) El estado seleccionado de
+   los tres botones del encabezado (campana, compartir, ruedita): el
+   que está activo se rellena del celeste exacto de marca y su ícono
+   pasa a blanco — la misma lengua del botón «Cargar». La clase
+   .pz-ic-sel la decide pzShellSelSync (app.js), un solo lugar para
+   las tres fuentes de verdad (ruta actual y hoja de compartir
+   abierta); ningún otro selector marca estos botones. Va DESPUÉS de
+   la campana viva a propósito: si la campana está seleccionada
+   (estás en Notificaciones), el relleno celeste manda sobre el tinte
+   amarillo de «tiene-nuevas». El trazo del ícono nace como atributo
+   del SVG (pzIc) y esta regla CSS lo pisa a blanco. */
+.pz-shell-ic.pz-ic-sel{background:#2793C8;border-color:#2793C8;color:#fff;box-shadow:0 8px 32px rgba(10,30,51,.14),inset 0 1px 0 rgba(255,255,255,.35)}
+.pz-shell-ic.pz-ic-sel svg{stroke:#fff}
 @media(min-width:761px){.app-shell .pz-shell-head{max-width:920px;padding:10px 24px}}
 /* Chat con dock visible: el chat termina sobre el dock (respaldo pre-JS;
    pzChatKbSync ajusta la altura con el dock real medido). */

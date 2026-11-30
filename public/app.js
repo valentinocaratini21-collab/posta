@@ -1283,18 +1283,54 @@ function pzShellHeadHTML(tab) {
   pzShellHeadHTML.modoVolver = '';
   const volverBtn = modoVolver === 'barra' ? pzVolverBarraHTML(tab)
     : modoVolver === 'barra-desk' ? pzVolverBarraDeskHTML(tab) : '';
+  // (LOTE BOTONES-HEADER-SELECCION · 30/11) La marca de «estás acá»
+  // nace pintada desde el tab que compone la cáscara — sin parpadeo
+  // de botón apagado en la pantalla que ya lo tiene activo. Compartir
+  // nunca nace marcado: su hoja se compone cerrada en la misma
+  // pintura. El decider único en vivo es pzShellSelSync (abajo).
+  const selIni = tab === 'notificaciones' ? 'bell' : tab === 'ajustes' ? 'gear' : '';
   return `<header class="pz-shell-head">
     ${volverBtn}<button type="button" class="pz-shell-ident" onclick="bbGo('${(typeof pzIsGuest === 'function' && pzIsGuest()) ? '#/app/chat' : '#/app/inicio'}')" aria-label="${(typeof pzIsGuest === 'function' && pzIsGuest()) ? (en ? 'Talk to us' : 'Hablá con nosotros') : (en ? 'Go to Home' : 'Ir a Inicio')}">
       <span class="pz-shell-ava-wrap"><img src="${agHead && agHead.cara ? esc(agHead.cara) : 'ai-avatar.png'}" alt="${agHead ? agHead.nombre : 'Posty'}" class="pz-shell-ava"><span class="pz-shell-dot" aria-hidden="true"></span></span>
       <span class="pz-shell-who"><b>${agHead ? (agHead.nombre + '<span class="pdot" style="color:' + agHead.punto + '">.</span>') : 'Posty<span class="pdot">.</span>'}</b><small class="pz-shell-state" id="pzShellState">${esc(estadoIni)}</small></span>
     </button>
     <span class="pz-shell-acts">
-      <button type="button" class="pz-shell-ic pz-shell-bell${bellVivaIni}" id="pzShellBell" onclick="pzBarraCampana()" aria-label="${en ? 'Notifications' : 'Notificaciones'}">${pzIc('bell', 18)}${badgeIni}</button>
-      <button type="button" class="pz-shell-ic" onclick="rsShareOpen()" aria-label="${en ? 'Share Posty' : 'Compartir Posty'}">${pzIc('shareUp', 18)}</button>
-      <button type="button" class="pz-shell-ic" onclick="bbGo('#/app/ajustes')" aria-label="${en ? 'Settings' : 'Ajustes'}">${pzIc('gear', 18)}</button>
+      <button type="button" class="pz-shell-ic pz-shell-bell${bellVivaIni}${selIni === 'bell' ? ' pz-ic-sel' : ''}" id="pzShellBell" onclick="pzBarraCampana()" aria-label="${en ? 'Notifications' : 'Notificaciones'}">${pzIc('bell', 18)}${badgeIni}</button>
+      <button type="button" class="pz-shell-ic" id="pzShellShare" onclick="rsShareOpen()" aria-label="${en ? 'Share Posty' : 'Compartir Posty'}">${pzIc('shareUp', 18)}</button>
+      <button type="button" class="pz-shell-ic${selIni === 'gear' ? ' pz-ic-sel' : ''}" id="pzShellGear" onclick="bbGo('#/app/ajustes')" aria-label="${en ? 'Settings' : 'Ajustes'}">${pzIc('gear', 18)}</button>
     </span>
   </header>`;
 }
+// ===== LOTE BOTONES-HEADER-SELECCION · el estado seleccionado =====
+// (Decisión del dueño 30/11 11:42, chat Posty CM: «si tocas alguno de
+// esos 3 botones, tiene que notarse que esta seleccionado».) UN SOLO
+// DECIDER: pzShellSelSync lee las tres fuentes de verdad — la ruta
+// actual (campana = Notificaciones, ruedita = Ajustes) y la hoja de
+// compartir abierta — y marca el botón que corresponde con .pz-ic-sel
+// (círculo relleno celeste #2793C8, ícono blanco; la regla vive en
+// styles.css junto a .pz-shell-ic). Ninguna pantalla decide por su
+// cuenta: el encabezado nace pintado desde el tab (pzShellHeadHTML),
+// la hoja avisa al abrir y al cerrar (rsShareOpen / rsShareClose) y
+// todo cambio de ruta re-sincroniza por hashchange. Al salir de la
+// pantalla o del panel, la marca cae sola: es estado presente, no un
+// resaltado pegado.
+function pzShellSelSync() {
+  try {
+    const hash = (typeof location !== 'undefined' && location.hash) || '';
+    const m = /#\/app\/([a-z0-9_-]+)/i.exec(hash);
+    const tab = m ? m[1] : '';
+    const sheet = document.getElementById('rsShareSheet');
+    const sel = (sheet && !sheet.hidden) ? 'share'
+      : tab === 'notificaciones' ? 'bell'
+      : tab === 'ajustes' ? 'gear' : '';
+    const ids = { bell: 'pzShellBell', share: 'pzShellShare', gear: 'pzShellGear' };
+    for (const k in ids) {
+      const b = document.getElementById(ids[k]);
+      if (b) b.classList.toggle('pz-ic-sel', sel === k);
+    }
+  } catch (e) {}
+}
+try { window.addEventListener('hashchange', pzShellSelSync); } catch (e) {}
 function pzShellDatosHoy() {
   // UN fetch por carga: /api/ritual/hoy. La tarjeta del posteo de hoy
   // vive en Hoy (pzHoyHoyHTML, con sus propios datos) — este fetch ya
@@ -3563,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1436';
+const PZ_BUILD = '20261105-v1439';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -3964,6 +4000,7 @@ async function rsShareOpen() {
   const sheet = document.getElementById('rsShareSheet');
   if (!sheet) return;
   sheet.hidden = false;
+  pzShellSelSync();
   const linkEl = document.getElementById('rsShareLink');
   const msgEl = document.getElementById('rsShareMsg');
   if (msgEl) msgEl.textContent = '';
@@ -3978,6 +4015,7 @@ async function rsShareOpen() {
 function rsShareClose() {
   const sheet = document.getElementById('rsShareSheet');
   if (sheet) sheet.hidden = true;
+  pzShellSelSync();
 }
 function rsShareLinkOk() {
   const linkEl = document.getElementById('rsShareLink');
