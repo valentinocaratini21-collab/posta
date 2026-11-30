@@ -44,7 +44,7 @@ function constructEvent(client, rawBody, signature) {
 const priceIdCache = new Map(); // planId -> priceId (por proceso)
 function lookupKeyFor(planId) { return `posty_us_${planId}_monthly`; }
 function planIdFromLookupKey(lk) {
-  const m = /^posty_us_(esencial|pro|total|posty)_(monthly|founder_\d+|desc_\d+)$/.exec(String(lk || ''));
+  const m = /^posty_us_(esencial|pro|total|posty)_(monthly|founder_\d+|desc_\d+|esp_\d+)$/.exec(String(lk || ''));
   return m ? m[1] : null;
 }
 function founderLookupKeyFor(planId, amountUsd) { return `posty_us_${planId}_founder_${Math.round(Number(amountUsd) * 100)}`; }
@@ -235,6 +235,91 @@ async function ensureDescuentoPrice(client, plan, amountUsd) {
   return price.id;
 }
 
+// (LOTE PRECIO-ESPECIAL) Precio al monto fijado A MANO por el dueño
+// desde el conserje para UN negocio: el espejo de ensureFounderPrice
+// para el precio especial (lookup_key propio esp_<cents>, metadata
+// especial=1). El monto es exacto: no lleva ningún multiplicador.
+const especialPriceCache = new Map(); // lookup_key -> priceId
+function especialLookupKeyFor(planId, amountUsd) { return `posty_us_${planId}_esp_${Math.round(Number(amountUsd) * 100)}`; }
+async function ensureEspecialPrice(client, plan, amountUsd) {
+  client = client || stripeClient();
+  if (!client) throw new Error('Stripe no configurado');
+  const cents = Math.round(Number(amountUsd) * 100);
+  if (!plan || !plan.id || !(cents > 0)) throw new Error('Precio especial inválido');
+  const lk = especialLookupKeyFor(plan.id, amountUsd);
+  if (especialPriceCache.has(lk)) return especialPriceCache.get(lk);
+  const found = await client.prices.list({ lookup_keys: [lk], active: true, limit: 1 });
+  let price = found && found.data && found.data[0];
+  if (!price) {
+    let productId = null;
+    try {
+      const cat = await client.prices.list({ lookup_keys: [lookupKeyFor(plan.id)], active: true, limit: 1 });
+      if (cat && cat.data && cat.data[0]) productId = cat.data[0].product;
+    } catch (e) { /* si falla, se crea el producto abajo */ }
+    if (!productId) {
+      const product = await client.products.create({
+        name: `Posty — ${plan.name}`,
+        description: plan.tagline || undefined,
+        metadata: { plan_id: plan.id, app: 'posty' },
+      });
+      productId = product.id;
+    }
+    price = await client.prices.create({
+      product: productId,
+      unit_amount: cents,
+      currency: 'usd',
+      recurring: { interval: 'month' },
+      lookup_key: lk,
+      metadata: { plan_id: plan.id, especial: '1' },
+    });
+  }
+  especialPriceCache.set(lk, price.id);
+  return price.id;
+}
+
+// (LOTE PRECIO-ESPECIAL) Aplica YA a la suscripción VIVA de un
+// usuario el precio que manda: el especial del dueño si lo hay; si
+// no, la base (fundador o catálogo) por el multiplicador vigente
+// (multDe lo calcula server.js: el MAYOR descuento, sin sumar). El
+// cambio no prorratea: rige desde el próximo ciclo. Devuelve el
+// estado REAL: 'sin_viva' | 'aplicado' | 'pendiente' — nunca promete
+// lo que el riel no confirmó.
+async function aplicarPrecioEspecialVivo(db, uid, multDe) {
+  const client = stripeClient();
+  if (!client) return { estado: 'pendiente', detalle: 'stripe_no_configurado' };
+  const u = db.prepare(`SELECT id, stripe_subscription_id, founder_number, founder_price, founder_currency, founder_plan, founder_price_at, precio_especial, precio_especial_moneda FROM users WHERE id = ?`).get(uid);
+  if (!u || !u.stripe_subscription_id) return { estado: 'sin_viva' };
+  try {
+    const sub = await client.subscriptions.retrieve(u.stripe_subscription_id);
+    if (!sub || sub.status === 'canceled') return { estado: 'pendiente', detalle: 'suscripcion_cancelada' };
+    const item = sub.items && sub.items.data && sub.items.data[0];
+    if (!item || !item.price) return { estado: 'pendiente', detalle: 'sin_item' };
+    const pe = (u.precio_especial != null && Number(u.precio_especial) > 0 && String(u.precio_especial_moneda || '') === 'USD') ? Number(u.precio_especial) : null;
+    let wantCents, priceId = null;
+    if (pe != null) {
+      wantCents = Math.round(pe * 100);
+      if (Number(item.price.unit_amount) === wantCents) return { estado: 'aplicado' };
+      priceId = await ensureEspecialPrice(client, PLAN_UNICO, pe);
+    } else {
+      const founderAplica = u.founder_number && Number(u.founder_price) > 0 && u.founder_plan === PLAN_UNICO.id
+        && String(u.founder_currency || '') === 'USD' && Number(u.founder_price_at) > 0;
+      const base = founderAplica ? Number(u.founder_price) : Number(PLAN_UNICO.price);
+      const mult = Number(typeof multDe === 'function' ? multDe(u.id) : 1) || 1;
+      wantCents = Math.round(base * mult * 100);
+      if (Number(item.price.unit_amount) === wantCents) return { estado: 'aplicado' };
+      if (mult === 1 && !founderAplica) {
+        const catalog = await ensureCatalog(client);
+        priceId = catalog[PLAN_UNICO.id];
+      } else {
+        priceId = await ensureDescuentoPrice(client, PLAN_UNICO, base * mult);
+      }
+    }
+    if (!priceId) return { estado: 'pendiente', detalle: 'sin_precio' };
+    await client.subscriptions.update(u.stripe_subscription_id, { items: [{ id: item.id, price: priceId }], proration_behavior: 'none' });
+    return { estado: 'aplicado' };
+  } catch (e) { return { estado: 'pendiente', detalle: 'error_stripe' }; }
+}
+
 // (LOTE DESCUENTOS-CODIGO) Conciliación de precios Stripe: el precio de
 // cada suscripción activa sigue al descuento vigente del usuario (el
 // multDe lo calcula billing-sync: el MAYOR descuento, sin sumar). Al
@@ -243,10 +328,22 @@ async function ensureDescuentoPrice(client, plan, amountUsd) {
 async function reconcileDiscountPrices(db, multDe) {
   const client = stripeClient();
   if (!client) return;
-  const rows = db.prepare(`SELECT id, stripe_subscription_id, founder_number, founder_price, founder_currency, founder_plan, founder_price_at FROM users WHERE plan_status = 'active' AND stripe_subscription_id IS NOT NULL AND stripe_subscription_id != ''`).all();
+  const rows = db.prepare(`SELECT id, stripe_subscription_id, founder_number, founder_price, founder_currency, founder_plan, founder_price_at, precio_especial, precio_especial_moneda, precio_especial_sync FROM users WHERE plan_status = 'active' AND stripe_subscription_id IS NOT NULL AND stripe_subscription_id != ''`).all();
   let catalog = null;
   for (const u of rows) {
     try {
+      // (LOTE PRECIO-ESPECIAL) Con precio especial en USD vigente, el
+      // precio de la suscripción es el que fijó el dueño A MANO: esta
+      // conciliación automática no lo mueve. Solo atiende una
+      // sincronización pendiente (el especial o su quita todavía no
+      // llegaron a la suscripción viva) y registra el resultado.
+      const peUsd = (u.precio_especial != null && Number(u.precio_especial) > 0 && String(u.precio_especial_moneda || '') === 'USD') ? Number(u.precio_especial) : null;
+      if (peUsd != null || u.precio_especial_sync === 'pendiente') {
+        if (u.precio_especial_sync !== 'pendiente') continue;
+        const rSync = await aplicarPrecioEspecialVivo(db, u.id, multDe);
+        try { db.prepare(`UPDATE users SET precio_especial_sync = ? WHERE id = ?`).run(rSync.estado === 'aplicado' ? (peUsd != null ? 'aplicado' : '') : 'pendiente', u.id); } catch (e) {}
+        continue;
+      }
       const mult = Number(multDe(u.id)) || 1;
       const founderAplica = u.founder_number && Number(u.founder_price) > 0 && u.founder_plan === PLAN_UNICO.id
         && String(u.founder_currency || '') === 'USD' && Number(u.founder_price_at) > 0;
@@ -272,7 +369,7 @@ async function reconcileDiscountPrices(db, multDe) {
 }
 
 // Solo para tests: limpia las cachés de precios del proceso.
-function _clearPriceCache() { priceIdCache.clear(); founderPriceCache.clear(); descuentoPriceCache.clear(); }
+function _clearPriceCache() { priceIdCache.clear(); founderPriceCache.clear(); descuentoPriceCache.clear(); especialPriceCache.clear(); }
 
 async function createCheckout(db, client, { user, plan, baseUrl, trialEndSec, priceId: priceOverride }) {
   client = client || stripeClient();
@@ -609,7 +706,7 @@ async function recuperarTopupIntent(client, paymentIntentId, userId) {
 
 module.exports = {
   stripeConfigured, webhookConfigured, stripeClient, _setClient,
-  constructEvent, ensureCatalog, ensureFounderPrice, founderLookupKeyFor, ensureDescuentoPrice, descuentoLookupKeyFor, reconcileDiscountPrices, _clearPriceCache, getOrCreateCustomer,
+  constructEvent, ensureCatalog, ensureFounderPrice, founderLookupKeyFor, ensureDescuentoPrice, descuentoLookupKeyFor, ensureEspecialPrice, especialLookupKeyFor, aplicarPrecioEspecialVivo, reconcileDiscountPrices, _clearPriceCache, getOrCreateCustomer,
   buildCheckoutParams, createCheckout, createPortalSession,
   buildSetupParams, createSetupSession, fijarTarjetaPorDefecto, adjuntarTarjeta, motivoAdjuntarError,
   processEvent, applySubscription,

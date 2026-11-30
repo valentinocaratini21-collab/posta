@@ -490,6 +490,7 @@
     var nota = '<div class="nota"><input id="notaInput" maxlength="200" placeholder="Nota interna de la ficha (máx. 200)…" value="' + esc((ficha.nota && ficha.nota.texto) || '') + '">'
       + '<button class="btn small" data-act="nota-guardar" type="button">Guardar nota</button></div>';
     var descHtml = mDescHtml(c);
+    var precioHtml = mPrecioHtml(c);
     var week = '<div class="week">' + (c.semana || []).map(function (d) {
       var cls = '', sym = '—', note = '';
       if (d.estado === 'publicado') { cls = 'done'; sym = '✓'; note = 'Publicó'; }
@@ -543,13 +544,14 @@
     var fichaDetalle = '<div class="control-strip">' + progresoHtml
       + '<div class="kpi"><div class="k-label">Próximo posteo</div><div class="k-value">' + (proxPost ? esc(fechaCorta(proxPost.dia_key)) : '—') + '</div><div class="k-sub">' + (proxPost ? esc(proxPost.titulo || '') + (proxPost.status === 'draft' ? ' · borrador por decidir' : '') : 'Nada programado') + '</div></div>'
       + necesita + impulsoKpi + '</div>'
-      + funda + trat + nota + descHtml;
+      + funda + trat + nota + descHtml + precioHtml;
     $('centro').innerHTML = fichaTop
       + '<div id="centroCuerpo">'
       + (centroVista === 'semana' ? fichaDetalle + week + grid : centroVista === 'material' ? materialHTML(c) : '<div class="cargando">Cargando…</div>')
       + '</div>'
       + (centroVista === 'semana' ? boostStrip : '');
     $('centro').classList.remove('fade-swap'); void $('centro').offsetWidth; $('centro').classList.add('fade-swap');
+    pintarPrecio();
     var sel = $('tratSel');
     if (sel) sel.addEventListener('change', onTratamiento);
     if (centroVista === 'feed') renderFeed();
@@ -1128,6 +1130,7 @@
       var el = $('post-' + highlightPostId);
       if (el) el.scrollIntoView({ block: 'center' });
     }
+    pintarPrecio();
   }
   // ---------------- datos de la bandeja (LOTE CONSERJE-DATOS-BANDEJA) --
   // La línea del preflight de la casa y los impulsos activos de la
@@ -1410,6 +1413,7 @@
       + '<div class="hd">@' + esc(c.ig_username || '—') + (c.categoria ? ' · ' + esc(c.categoria) : '') + '</div>'
       + '<div class="st"><span class="dot ' + dot + '"></span>' + esc(fila.estado || '') + '</div></div>'
       + mDescHtml(c)
+      + mPrecioHtml(c)
       + '<div class="sec-t">Su semana</div>' + week
       + '<div class="sec-t">Sus posteos</div>' + grid;
   }
@@ -1777,6 +1781,98 @@
     else { renderDescuentos(); var s = $('descuentosSec'); if (s) s.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   });
 
+  // ---------------- Precio especial (LOTE PRECIO-ESPECIAL) ----------------
+  // La sección «Precio» de la ficha: el precio EFECTIVO del negocio
+  // (especial del dueño si lo hay; si no, su base — fundador o
+  // estándar — con su descuento automático), el control para fijar
+  // el precio especial A MANO (monto en la moneda de cobro del
+  // negocio + nota opcional) o quitarlo, y el registro de cambios.
+  // Vive de su propio endpoint admin; el cliente nunca ve esto.
+  var precioData = null; // { uid, precio }
+  function peFmt(monto, moneda) {
+    var n = Number(monto) || 0;
+    if (moneda === 'ARS') return '$' + Math.round(n).toLocaleString('es-AR');
+    return 'US$ ' + (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  }
+  function precioInner() {
+    if (!precioData || !precioData.precio) return '<div class="desc-line dim">Cargando precio…</div>';
+    var p = precioData.precio;
+    var esp = p.especial;
+    var lineaBase;
+    if (esp && esp.aplica) lineaBase = 'Paga <b>' + peFmt(p.efectivo, p.moneda) + '</b> por mes — <b>precio especial tuyo</b>';
+    else if (p.es_fundador) lineaBase = 'Paga <b>' + peFmt(p.efectivo, p.moneda) + '</b> por mes — precio fundador' + (p.descuento ? ' con ' + p.descuento.percent_off + '% off' : '');
+    else if (p.descuento) lineaBase = 'Paga <b>' + peFmt(p.efectivo, p.moneda) + '</b> por mes — ' + p.descuento.percent_off + '% off por ' + (p.descuento.fuente === 'codigo' ? 'código' : p.descuento.fuente === 'referidos' ? 'referidos' : p.descuento.fuente === 'espacio' ? 'segundo negocio' : 'invitado') + ' (estándar ' + peFmt(p.estandar, p.moneda) + ')';
+    else lineaBase = 'Paga <b>' + peFmt(p.efectivo, p.moneda) + '</b> por mes — precio estándar';
+    var out = '<div style="flex:1 1 100%"><div class="desc-line">💲 ' + lineaBase + '</div>';
+    if (esp && !esp.aplica) out += '<div class="desc-line warn">⚠ Hay un precio especial en ' + esc(esp.moneda) + ', pero este negocio cobra en ' + esc(p.moneda) + ': no se aplica.</div>';
+    if (esp && esp.aplica) out += '<div class="desc-line dim">Especial: ' + peFmt(esp.monto, esp.moneda) + (esp.en ? ' · fijado el ' + dcFecha(esp.en) : '') + (esp.nota ? ' · «' + esc(esp.nota) + '»' : '') + '</div>';
+    if (p.pagando && p.sync === 'pendiente') out += '<div class="desc-line warn">⚠ Este negocio ya está pagando: el precio especial aplica cuando se re-suscriba.</div>';
+    if (p.pagando && esp && esp.aplica && p.sync === 'aplicado') out += '<div class="desc-line dim">Su suscripción ya cobra este precio.</div>';
+    out += '<div class="pe-form">'
+      + '<label>Precio especial (' + (p.moneda === 'ARS' ? '$' : 'US$') + ')<input class="pe-monto" type="number" min="0" step="' + (p.moneda === 'ARS' ? '1' : '0.01') + '" value="' + (esp && esp.aplica ? esp.monto : '') + '" placeholder="' + peFmt(p.estandar, p.moneda) + '"></label>'
+      + '<label>Motivo (opcional)<input class="pe-nota" type="text" maxlength="200" value="' + esc((esp && esp.aplica && esp.nota) || '') + '" placeholder="Queda en el registro"></label>'
+      + '<button class="btn primary" data-pe-guardar type="button">Guardar precio especial</button>'
+      + (esp ? '<button class="btn" data-pe-quitar type="button">Volver al precio estándar</button>' : '')
+      + '</div><div class="pe-msg"></div>';
+    var hist = (p.historial || []).slice(0, 5).map(function (h) {
+      var txt = h.nuevo == null ? 'volvió al precio estándar (estaba en ' + peFmt(h.anterior, h.moneda || p.moneda) + ')'
+        : h.anterior == null ? 'precio especial fijado en ' + peFmt(h.nuevo, h.moneda || p.moneda)
+        : 'precio especial: ' + peFmt(h.anterior, h.moneda || p.moneda) + ' → ' + peFmt(h.nuevo, h.moneda || p.moneda);
+      return '<div class="pe-hist">' + dcFecha(h.en) + ' · ' + txt + (h.nota ? ' · «' + esc(h.nota) + '»' : '') + '</div>';
+    }).join('');
+    if (hist) out += '<div class="pe-hist-wrap">' + hist + '</div>';
+    return out + '</div>';
+  }
+  function mPrecioHtml(c) {
+    var inner = (precioData && Number(precioData.uid) === Number(c.user_id)) ? precioInner() : '<div class="desc-line dim">Cargando precio…</div>';
+    return '<div class="desc-box precio-box" data-pe-uid="' + c.user_id + '">' + inner + '</div>';
+  }
+  function pintarPrecio() {
+    var boxes = document.querySelectorAll('.precio-box');
+    for (var i = 0; i < boxes.length; i++) {
+      var box = boxes[i];
+      if (precioData && Number(box.getAttribute('data-pe-uid')) !== Number(precioData.uid)) continue;
+      box.innerHTML = precioInner();
+      bindPrecio(box);
+    }
+  }
+  function bindPrecio(root) {
+    if (!root || !precioData) return;
+    var uid = Number(precioData.uid);
+    var msg = root.querySelector('.pe-msg');
+    var g = root.querySelector('[data-pe-guardar]');
+    if (g) g.onclick = function () {
+      var monto = Number((root.querySelector('.pe-monto') || {}).value || 0);
+      var nota = (root.querySelector('.pe-nota') || {}).value || '';
+      g.disabled = true;
+      api('/api/admin/conserje/precio-especial', { method: 'POST', body: { user_id: uid, monto: monto, nota: nota } }).then(function (j) {
+        g.disabled = false;
+        if (j && j.ok) {
+          precioData = { uid: uid, precio: j.precio };
+          pintarPrecio();
+          toast(j.sync === 'pendiente' ? 'Precio guardado. Ya está pagando: aplica cuando se re-suscriba.' : 'Precio especial guardado ✓');
+        } else if (msg) msg.textContent = (j && j.texto) || 'No se pudo guardar el precio.';
+      }).catch(function () { g.disabled = false; if (msg) msg.textContent = 'No se pudo guardar el precio.'; });
+    };
+    var q = root.querySelector('[data-pe-quitar]');
+    if (q) q.onclick = function () {
+      q.disabled = true;
+      api('/api/admin/conserje/precio-especial', { method: 'POST', body: { user_id: uid, quitar: true } }).then(function (j) {
+        q.disabled = false;
+        if (j && j.ok) { precioData = { uid: uid, precio: j.precio }; pintarPrecio(); toast('Volvió a su precio de siempre ✓'); }
+        else toast('No se pudo quitar el precio especial.', 'err');
+      }).catch(function () { q.disabled = false; toast('No se pudo quitar el precio especial.', 'err'); });
+    };
+  }
+  function cargarPrecio(uid) {
+    if (!uid) return;
+    if (precioData && Number(precioData.uid) === Number(uid) && precioData.precio) { pintarPrecio(); return; }
+    precioData = { uid: Number(uid), precio: null };
+    api('/api/admin/conserje/precio-especial?user_id=' + Number(uid)).then(function (j) {
+      if (j && j.ok && precioData && Number(precioData.uid) === Number(uid)) { precioData.precio = j.precio; pintarPrecio(); }
+    }).catch(function () { /* la sección reintenta en la próxima carga */ });
+  }
+
   // ---------------- carga ----------------
   function cargar(recargarCliente, silencioso) {
     return api('/api/admin/conserje/vista').then(function (j) {
@@ -1855,7 +1951,7 @@
     // (LOTE CENSO-CONSERJE-2 · F3) El posteo referido viaja en el
     // pedido: la ficha lo incluye aunque no esté entre los 12 últimos.
     return api('/api/admin/conserje/vista/cliente?user_id=' + uid + (postId ? '&post_id=' + Number(postId) : '')).then(function (j) {
-      if (j && j.ok) { cliente = j; try { renderRoster(); renderCentro(); renderMovil(); } catch (e) { toast('La ficha se cargó pero no se pudo mostrar.', 'err'); } return; }
+      if (j && j.ok) { cliente = j; try { renderRoster(); renderCentro(); renderMovil(); } catch (e) { toast('La ficha se cargó pero no se pudo mostrar.', 'err'); } cargarPrecio(uid); return; }
       // (LOTE CONSERJE-BOTONES · F5) La ficha que no carga AVISA —
       // nunca más el silencio que dejaba la ficha vieja (o ninguna)
       // como si el toque no hubiera hecho nada: con el token vencido

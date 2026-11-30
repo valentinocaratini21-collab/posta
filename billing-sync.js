@@ -84,8 +84,38 @@ async function backfillBase(db, user) {
 }
 
 async function reconcileUser(db, userId) {
-  const u = db.prepare(`SELECT id, plan_status, mp_preapproval_id, mp_base_amount, mp_mult FROM users WHERE id = ?`).get(userId);
+  const u = db.prepare(`SELECT id, plan_status, mp_preapproval_id, mp_base_amount, mp_mult, precio_especial, precio_especial_moneda, precio_especial_sync FROM users WHERE id = ?`).get(userId);
   if (!u || u.plan_status !== 'active' || !u.mp_preapproval_id) return { ok: false, reason: 'skip' };
+  // (LOTE PRECIO-ESPECIAL) Con precio especial en pesos vigente, el
+  // monto de MP es el que fijó el dueño A MANO: la conciliación
+  // automática NO lo mueve. Solo atiende una sincronización
+  // pendiente (el especial recién fijado, o su quita, todavía no
+  // llegaron a la suscripción viva): el destino es el especial — o,
+  // si ya se quitó, la base × multiplicador objetivo de siempre.
+  const peArs = (u.precio_especial != null && Number(u.precio_especial) > 0 && String(u.precio_especial_moneda || '') === 'ARS') ? Number(u.precio_especial) : null;
+  if (peArs != null || u.precio_especial_sync === 'pendiente') {
+    if (u.precio_especial_sync !== 'pendiente') return { ok: true, reason: 'precio-especial' };
+    if (peArs == null && !(Number(u.mp_base_amount) > 0)) return { ok: false, reason: 'sync-sin-base' };
+    let subPe;
+    try { subPe = await mp.getSubscription(u.mp_preapproval_id); }
+    catch (e) { return { ok: false, reason: 'mp-read-fail' }; }
+    if (!subPe || subPe.status !== 'authorized') return { ok: false, reason: 'not-authorized' };
+    const destino = peArs != null ? Math.round(peArs) : Math.round(Number(u.mp_base_amount) * targetMult(db, userId));
+    const actualPe = Number(subPe.auto_recurring && subPe.auto_recurring.transaction_amount) || 0;
+    if (actualPe === destino) {
+      db.prepare(`UPDATE users SET precio_especial_sync = ? WHERE id = ?`).run(peArs != null ? 'aplicado' : '', userId);
+      return { ok: true, reason: 'sync-aplicada' };
+    }
+    try { await mp.updateSubscriptionAmount(u.mp_preapproval_id, destino); }
+    catch (e) { return { ok: false, reason: 'mp-update-fail' }; }
+    let verPe = null;
+    try { verPe = await mp.getSubscription(u.mp_preapproval_id); } catch (e) {}
+    const aplicadoPe = Number(verPe && verPe.auto_recurring && verPe.auto_recurring.transaction_amount) || 0;
+    if (aplicadoPe !== destino) return { ok: false, reason: 'mp-verify-mismatch' };
+    db.prepare(`UPDATE users SET precio_especial_sync = ? WHERE id = ?`).run(peArs != null ? 'aplicado' : '', userId);
+    console.log(`[billing-sync] ✅ user ${userId}: sincronización de precio especial aplicada ($${destino}/mes en MP)`);
+    return { ok: true, reason: 'sync-aplicada', amount: destino };
+  }
   if (!u.mp_base_amount || u.mp_base_amount <= 0) {
     const ok = await backfillBase(db, u);
     if (!ok) return { ok: false, reason: 'backfill-fail' };

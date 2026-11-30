@@ -14280,6 +14280,67 @@ app.post('/api/admin/conserje/descuentos/activar', requireAdminToken, express.js
   } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
 });
 
+// (LOTE PRECIO-ESPECIAL) El precio especial por negocio, desde el
+// Conserje: el dueño lo fija A MANO (monto en la moneda de cobro del
+// negocio + nota opcional) o lo quita («volver al precio estándar»).
+// Solo admin: el cliente nunca ve este control ni la nota. Al fijar
+// o quitar, si el negocio YA está pagando, se intenta mover la
+// suscripción viva en el acto (MP: PUT + relectura; Stripe: cambio
+// de precio sin prorrateo) y el estado real queda en
+// precio_especial_sync — si el riel no lo aplica, la ficha lo dice
+// en humano y NO se promete lo contrario.
+app.get('/api/admin/conserje/precio-especial', requireAdminToken, (req, res) => {
+  try {
+    if (!/^\d+$/.test(String(req.query.user_id || ''))) return res.status(400).json({ ok: false, error: 'sin_usuario' });
+    const uid = Number(req.query.user_id);
+    if (!db.prepare('SELECT id FROM users WHERE id = ?').get(uid)) return res.status(404).json({ ok: false, error: 'sin_usuario' });
+    res.json({ ok: true, precio: precioFichaDe(uid) });
+  } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
+});
+app.post('/api/admin/conserje/precio-especial', requireAdminToken, express.json(), async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!/^\d+$/.test(String(b.user_id || ''))) return res.status(400).json({ ok: false, error: 'sin_usuario' });
+    const uid = Number(b.user_id);
+    if (!db.prepare('SELECT id FROM users WHERE id = ?').get(uid)) return res.status(404).json({ ok: false, error: 'sin_usuario' });
+    const moneda = monedaCobroDe(uid);
+    const estandar = moneda === 'ARS' ? getPlanUnico('AR').price : Number(PLAN_UNICO.price);
+    const anterior = precioEspecialDe(uid);
+    const quitar = b.quitar === true || b.monto == null || b.monto === '';
+    if (quitar) {
+      if (!anterior) return res.json({ ok: true, precio: precioFichaDe(uid), sync: 'sin_cambios' });
+      db.prepare("UPDATE users SET precio_especial = NULL, precio_especial_moneda = '', precio_especial_nota = '', precio_especial_por = '', precio_especial_en = '' WHERE id = ?").run(uid);
+      db.prepare('INSERT INTO precio_especial_historial (user_id, monto_anterior, monto_nuevo, moneda, nota, por) VALUES (?,?,?,?,?,?)')
+        .run(uid, anterior.monto, null, anterior.moneda, String(b.nota || '').slice(0, 200), 'dueno');
+    } else {
+      const monto = Number(b.monto);
+      if (!Number.isFinite(monto) || !(monto > 0)) {
+        return res.status(400).json({ ok: false, error: 'monto_invalido', texto: 'El precio tiene que ser mayor a cero.' });
+      }
+      if (moneda === 'ARS' && Math.round(monto) !== monto) {
+        return res.status(400).json({ ok: false, error: 'monto_decimales', texto: 'En pesos el precio va sin centavos: escribí un número entero.' });
+      }
+      if (moneda === 'USD' && Math.abs(monto * 100 - Math.round(monto * 100)) > 1e-9) {
+        return res.status(400).json({ ok: false, error: 'monto_decimales', texto: 'En dólares el precio va con hasta dos decimales.' });
+      }
+      if (monto > estandar * 10) {
+        return res.status(400).json({ ok: false, error: 'monto_tope', texto: 'Ese precio supera 10 veces el precio estándar (' + (moneda === 'ARS' ? '$' + (estandar * 10).toLocaleString('es-AR') : 'US$ ' + (estandar * 10).toLocaleString('en-US')) + '). Revisá el monto.' });
+      }
+      const nota = String(b.nota || '').slice(0, 200);
+      db.prepare('UPDATE users SET precio_especial = ?, precio_especial_moneda = ?, precio_especial_nota = ?, precio_especial_por = ?, precio_especial_en = ? WHERE id = ?')
+        .run(monto, moneda, nota, 'dueno', new Date().toISOString(), uid);
+      db.prepare('INSERT INTO precio_especial_historial (user_id, monto_anterior, monto_nuevo, moneda, nota, por) VALUES (?,?,?,?,?,?)')
+        .run(uid, anterior ? anterior.monto : null, monto, moneda, nota, 'dueno');
+    }
+    // La suscripción viva (si está pagando) se sincroniza en el acto;
+    // el estado real manda en la respuesta y en la ficha.
+    const sync = await sincronizarPrecioVivo(uid);
+    const syncVal = sync.estado === 'sin_viva' ? '' : sync.estado;
+    try { db.prepare('UPDATE users SET precio_especial_sync = ? WHERE id = ?').run(syncVal, uid); } catch (e) {}
+    res.json({ ok: true, precio: precioFichaDe(uid), sync: sync.estado });
+  } catch (e) { res.status(500).json({ ok: false, error: 'soporte' }); }
+});
+
 app.post('/api/admin/conserje/vista/tratamiento', requireAdminToken, express.json(), (req, res) => {
   try {
     const b = req.body || {};
@@ -31776,9 +31837,15 @@ const fmtPesos = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR')
 // Si MP rechaza, NO se toca la DB y el próximo evento reintenta.
 async function revalidateReferralDiscount(referrerId) {
   try {
-    const u = db.prepare(`SELECT id, email, lang, plan, plan_status, mp_preapproval_id, mp_base_amount, referral_discount FROM users WHERE id = ?`).get(referrerId);
+    const u = db.prepare(`SELECT id, email, lang, plan, plan_status, mp_preapproval_id, mp_base_amount, referral_discount, precio_especial, precio_especial_moneda FROM users WHERE id = ?`).get(referrerId);
     if (!u) return { ok: false, reason: 'no-user' };
     if (u.plan_status !== 'active' || !u.mp_preapproval_id) return { ok: false, reason: 'no-preapproval' };
+    // (LOTE PRECIO-ESPECIAL) Con precio especial en pesos vigente, el
+    // monto de MP es el que fijó el dueño a mano: esta revalidación
+    // automática no lo toca.
+    if (u.precio_especial != null && Number(u.precio_especial) > 0 && String(u.precio_especial_moneda || '') === 'ARS') {
+      return { ok: true, changed: false, reason: 'precio-especial' };
+    }
     const st = referralStats(u.id);
     const want = st.referred_count >= REFERRALS_NEEDED ? 1 : 0;
     const cur = u.referral_discount ? 1 : 0;
@@ -32064,6 +32131,117 @@ try {
   if (nPais) console.log(`[riel-pais] país del negocio inferido al boot en ${nPais} cuenta(s)`);
 } catch (e) {}
 
+// ---------- (LOTE PRECIO-ESPECIAL) El precio fijado a mano por el dueño ----------
+// Valentino vende en persona y a algunos negocios les deja el plan
+// más barato: el monto lo fija ÉL desde el conserje, por negocio, y
+// ese monto es EXACTAMENTE lo que el negocio paga (reemplaza la base
+// fundador/estándar y suprime los multiplicadores automáticos en el
+// cobro). La moneda es la de cobro del negocio: AR → ARS por Mercado
+// Pago; todo el resto → USD por Stripe (el único de UY ya se cobra en
+// USD por Stripe en este código). El especial solo manda si la
+// moneda guardada coincide con la moneda de cobro vigente.
+function monedaCobroDe(uid, countryOverride) {
+  const bc = uid ? businessCountryDe(uid) : '';
+  const c = bc || String(countryOverride || '').toUpperCase();
+  return c === 'AR' ? 'ARS' : 'USD';
+}
+function precioEspecialDe(uid) {
+  try {
+    const u = db.prepare('SELECT precio_especial, precio_especial_moneda, precio_especial_nota, precio_especial_por, precio_especial_en, precio_especial_sync FROM users WHERE id = ?').get(uid);
+    if (!u || u.precio_especial == null || !(Number(u.precio_especial) > 0)) return null;
+    return {
+      monto: Number(u.precio_especial), moneda: String(u.precio_especial_moneda || ''),
+      nota: u.precio_especial_nota || '', por: u.precio_especial_por || '',
+      en: u.precio_especial_en || '', sync: u.precio_especial_sync || '',
+    };
+  } catch (e) { return null; }
+}
+function precioEspecialPara(uid, moneda) {
+  const pe = precioEspecialDe(uid);
+  return pe && pe.moneda === moneda ? pe : null;
+}
+// La base SIN especial de un plan: el precio fundador congelado si
+// aplica (mismo plan y misma moneda, como en los dos checkout), si
+// no el de catálogo. Es el precio al que el negocio vuelve cuando el
+// dueño quita el especial.
+function baseSinEspecialDe(u, plan) {
+  if (u && u.founder_number && Number(u.founder_price) > 0 && u.founder_plan === plan.id
+      && String(u.founder_currency || '') === String(plan.currency || '') && Number(u.founder_price_at) > 0) {
+    return Number(u.founder_price);
+  }
+  return Number(plan.price);
+}
+// Lo que la ficha del conserje muestra en su sección «Precio»: el
+// efectivo real del negocio (especial si lo hay; si no, base por el
+// mayor descuento automático), el especial con su registro y si está
+// pagando (su suscripción viva y el estado de sincronización).
+function precioFichaDe(uid) {
+  const u = db.prepare('SELECT id, plan_status, mp_preapproval_id, stripe_subscription_id, founder_number, founder_price, founder_currency, founder_plan, founder_price_at, precio_especial_sync FROM users WHERE id = ?').get(uid);
+  if (!u) return null;
+  const moneda = monedaCobroDe(uid);
+  const planStd = moneda === 'ARS' ? getPlanUnico('AR') : { ...PLAN_UNICO };
+  const base = baseSinEspecialDe(u, planStd);
+  const desc = descuentoEfectivoInfo(uid);
+  const efectivoSin = Math.round(base * desc.mult);
+  const pe = precioEspecialDe(uid);
+  const aplica = !!(pe && pe.moneda === moneda);
+  let historial = [];
+  try {
+    historial = db.prepare('SELECT monto_anterior, monto_nuevo, moneda, nota, por, creado_en FROM precio_especial_historial WHERE user_id = ? ORDER BY id DESC LIMIT 10').all(uid)
+      .map((h) => ({ anterior: h.monto_anterior == null ? null : Number(h.monto_anterior), nuevo: h.monto_nuevo == null ? null : Number(h.monto_nuevo), moneda: h.moneda || '', nota: h.nota || '', por: h.por || '', en: h.creado_en || '' }));
+  } catch (e) {}
+  return {
+    moneda, pais: businessCountryDe(uid) || '',
+    estandar: Number(planStd.price), base,
+    es_fundador: base !== Number(planStd.price),
+    descuento: desc.mult < 1 ? { percent_off: desc.percent_off, fuente: desc.fuente } : null,
+    efectivo_sin_especial: efectivoSin,
+    efectivo: aplica ? pe.monto : efectivoSin,
+    especial: pe ? { monto: pe.monto, moneda: pe.moneda, nota: pe.nota, por: pe.por, en: pe.en, sync: pe.sync, aplica } : null,
+    sync: u.precio_especial_sync || '',
+    pagando: u.plan_status === 'active' && (moneda === 'ARS' ? !!u.mp_preapproval_id : !!u.stripe_subscription_id),
+    historial,
+  };
+}
+// Sincroniza el precio que manda con la suscripción VIVA del negocio
+// (si está pagando): MP mueve el monto del preapproval con PUT +
+// relectura de verificación (el patrón de revalidateReferralDiscount:
+// un 200 no basta, la DB solo refleja lo que el riel confirma);
+// Stripe cambia el precio de la suscripción sin prorrateo (lo hace
+// stripe-billing, dueño del cliente). Devuelve el estado REAL:
+// 'sin_viva' (no está pagando: el precio manda desde el próximo
+// cobro/suscripción) · 'aplicado' · 'pendiente' (el riel no lo
+// aplicó: la ficha lo dice en humano, no se promete lo contrario).
+async function sincronizarPrecioVivo(uid) {
+  const u = db.prepare('SELECT id, plan_status, mp_preapproval_id, mp_base_amount FROM users WHERE id = ?').get(uid);
+  if (!u) return { estado: 'sin_viva' };
+  const moneda = monedaCobroDe(uid);
+  if (moneda === 'USD') {
+    try { return await stripeBilling.aplicarPrecioEspecialVivo(db, uid, (id) => descuentoEfectivoInfo(id).mult); }
+    catch (e) { return { estado: 'pendiente', detalle: 'error_stripe' }; }
+  }
+  if (u.plan_status !== 'active' || !u.mp_preapproval_id) return { estado: 'sin_viva' };
+  if (!mp.mpConfigured()) return { estado: 'pendiente', detalle: 'mp_no_configurado' };
+  const pe = precioEspecialPara(uid, 'ARS');
+  let target;
+  if (pe) target = Math.round(pe.monto);
+  else {
+    const uu = db.prepare('SELECT founder_number, founder_price, founder_currency, founder_plan, founder_price_at FROM users WHERE id = ?').get(uid);
+    target = Math.round(baseSinEspecialDe(uu, getPlanUnico('AR')) * descuentoEfectivoInfo(uid).mult);
+  }
+  if (!(target > 0)) return { estado: 'pendiente', detalle: 'sin_destino' };
+  try {
+    const sub = await mp.getSubscription(u.mp_preapproval_id);
+    if (!sub || sub.status !== 'authorized') return { estado: 'pendiente', detalle: 'suscripcion_no_autorizada' };
+    const actual = Number(sub.auto_recurring && sub.auto_recurring.transaction_amount) || 0;
+    if (actual === target) return { estado: 'aplicado' };
+    await mp.updateSubscriptionAmount(u.mp_preapproval_id, target);
+    const ver = await mp.getSubscription(u.mp_preapproval_id);
+    const aplicado = Number(ver && ver.auto_recurring && ver.auto_recurring.transaction_amount) || 0;
+    return aplicado === target ? { estado: 'aplicado' } : { estado: 'pendiente', detalle: 'mp_no_confirmo' };
+  } catch (e) { return { estado: 'pendiente', detalle: 'error_mp' }; }
+}
+
 app.get('/api/billing/plans', (req, res) => {
   // (Tablero 2026-10-25) 10 países del selector + CA solo-API (no se toca).
   // Default intacto: sin código válido, AR. EC/VE no existen acá: no se publican.
@@ -32089,11 +32267,36 @@ app.get('/api/billing/plans', (req, res) => {
     // países, USD 199 por Stripe, como siempre.
     const unico = getPlanUnico(country);
     const p = { ...unico, price_label: formatPrice(unico) };
+    // (LOTE PRECIO-ESPECIAL) Con sesión y precio especial vigente en
+    // la moneda de cobro del negocio, «Mi plan» muestra ESE monto —
+    // el que va a pagar de verdad (regla de oro: jamás mostrar un
+    // monto distinto del cobrado). Solo cambia para negocios CON
+    // especial; el país efectivo pasa a ser el del negocio, como en
+    // los dos checkout. Sin especial, la respuesta es la de siempre.
+    let effCountry = country, effCurrency = unico.currency, effRail = meta.rail;
+    try {
+      const uidP = req.session && req.session.userId;
+      if (uidP) {
+        const bcP = businessCountryDe(uidP);
+        const monedaP = monedaCobroDe(uidP, country);
+        const peP = precioEspecialPara(uidP, monedaP);
+        if (peP) {
+          effCountry = bcP || country;
+          const planEff = getPlanUnico(effCountry);
+          p.price = peP.monto;
+          p.currency = planEff.currency;
+          p.price_label = formatPrice(p);
+          p.precio_especial = true;
+          effCurrency = planEff.currency;
+          effRail = (COUNTRY_META[effCountry] || meta).rail;
+        }
+      }
+    } catch (e) {}
     const anchorU = PLAN_ANCHOR[country] ? { cm: PLAN_ANCHOR[country].cm, desde: country === 'AR' ? formatPrice(unico) : 'USD 199' } : null;
     return res.json({
-      country,
-      currency: unico.currency,
-      rail: meta.rail,
+      country: effCountry,
+      currency: effCurrency,
+      rail: effRail,
       local_price_pending: false,
       countries: SELECTOR_COUNTRIES.map((c) => ({ code: c, ...COUNTRY_META[c] })),
       plans: [p],
@@ -32383,6 +32586,22 @@ app.post('/api/billing/subscribe', requireAuth, async (req, res) => {
       finalPlan = comp != null ? { ...plan, price: comp } : plan;
       discount = false; mult = 1;
     }
+    // (LOTE PRECIO-ESPECIAL) El precio fijado a mano por el dueño
+    // manda sobre la base (fundador/estándar) y sobre los descuentos
+    // automáticos: la preaprobación nace por ESE monto exacto. La
+    // base guardada para la conciliación (mp_base_amount, abajo)
+    // sigue siendo la base SIN especial con su multiplicador
+    // objetivo: la conciliación automática no corre con especial
+    // activo (guarda en billing-sync) y, si el dueño lo quita, la
+    // sincronización de la quita restaura base × descuento vigente.
+    let especialMp = null;
+    if (agente === 'posty' && esUnico) {
+      especialMp = precioEspecialPara(user.id, 'ARS');
+      if (especialMp) {
+        finalPlan = { ...plan, price: especialMp.monto, name: `${plan.name} (precio especial)` };
+        discount = false;
+      }
+    }
     const { init_point, preapproval_id } = await mp.createSubscription({
       plan: finalPlan,
       userId: user.id,
@@ -32413,7 +32632,7 @@ app.post('/api/billing/subscribe', requireAuth, async (req, res) => {
     if (agente === 'posty') {
       try { db.prepare(`UPDATE users SET mp_base_amount = ?, mp_mult = ? WHERE id = ?`).run(basePlan.price, mult, user.id); } catch (e) {}
     }
-    res.json({ init_point, discount_applied: discount, discount_source: efecMp.fuente });
+    res.json({ init_point, discount_applied: discount, discount_source: especialMp ? null : efecMp.fuente, precio_especial: especialMp ? especialMp.monto : null });
   } catch (e) {
     console.error('[posta] Error creando suscripción MP:', e.message);
     res.status(500).json({ error: (dcLangDe(req.session.userId) === 'en' ? 'Could not start the payment: ' : 'No se pudo iniciar el pago: ') + e.message });
@@ -32683,8 +32902,26 @@ app.post('/api/billing/stripe/checkout', requireAuth, async (req, res) => {
         }
       } catch (e) { console.error('[stripe] descuento:', e.message); }
     }
+    // (LOTE PRECIO-ESPECIAL) El precio fijado a mano por el dueño
+    // manda sobre fundador y descuentos: el checkout cobra
+    // EXACTAMENTE ese monto, con un precio de Stripe propio por
+    // monto (ensureEspecialPrice). Si hay especial y su precio no se
+    // pudo resolver, el checkout FALLA: jamás cobra otro monto que
+    // el mostrado.
+    let especialPriceId = null;
+    let especialStripe = null;
+    if (agenteStripe === 'posty') {
+      especialStripe = precioEspecialPara(user.id, 'USD');
+      if (especialStripe) {
+        try { especialPriceId = await stripeBilling.ensureEspecialPrice(null, plan, especialStripe.monto); }
+        catch (e) { console.error('[stripe] precio especial:', e.message); }
+        if (!especialPriceId) {
+          return res.status(500).json({ error: errPagoTxt + (user.lang === 'en' ? 'your special price could not be prepared.' : 'no se pudo preparar tu precio especial.') });
+        }
+      }
+    }
     guardarCheckoutIntent(db, user.id, agenteStripe, plan.id);
-    const out = await stripeBilling.createCheckout(db, null, { user, plan, baseUrl, trialEndSec, ...(completoPriceId ? { priceId: completoPriceId } : descuentoPriceId ? { priceId: descuentoPriceId } : founderPriceId ? { priceId: founderPriceId } : {}) });
+    const out = await stripeBilling.createCheckout(db, null, { user, plan, baseUrl, trialEndSec, ...(completoPriceId ? { priceId: completoPriceId } : especialPriceId ? { priceId: especialPriceId } : descuentoPriceId ? { priceId: descuentoPriceId } : founderPriceId ? { priceId: founderPriceId } : {}) });
     track(user.id, 'checkout_start', plan.id);
     res.json({ url: out.url });
   } catch (e) {
@@ -50989,7 +51226,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1444';
+const BUILD_ID = '20261105-v1445';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

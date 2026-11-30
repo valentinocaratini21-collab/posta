@@ -2031,6 +2031,34 @@ try { db.exec(`ALTER TABLE users ADD COLUMN week_share_on INTEGER DEFAULT 0`); }
 // el riel de cobro cae al respaldo de siempre (país del aparato). Cuando
 // existe, MANDA sobre el aparato para el precio y el riel del plan único.
 try { db.exec(`ALTER TABLE users ADD COLUMN business_country TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+// (LOTE PRECIO-ESPECIAL) Precio especial fijado A MANO por el dueño
+// desde el conserje, por negocio: reemplaza la base (fundador o
+// estándar) del plan único de Posty y suprime los multiplicadores
+// automáticos en el cobro — el monto fijado es EXACTAMENTE lo que se
+// cobra. NULL = sin precio especial. La moneda guardada es la de
+// cobro del negocio al fijarlo (AR → ARS por MP; el resto → USD por
+// Stripe) y el especial solo manda si coincide con la moneda de
+// cobro vigente. precio_especial_sync: '' = nada que sincronizar ·
+// 'aplicado' = la suscripción viva ya cobra el especial ·
+// 'pendiente' = hay suscripción viva y el cambio (o su quita)
+// todavía no llegó al riel — aplica al re-suscribir.
+try { db.exec(`ALTER TABLE users ADD COLUMN precio_especial REAL`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE users ADD COLUMN precio_especial_moneda TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE users ADD COLUMN precio_especial_nota TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE users ADD COLUMN precio_especial_por TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE users ADD COLUMN precio_especial_en TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE users ADD COLUMN precio_especial_sync TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+db.exec(`CREATE TABLE IF NOT EXISTS precio_especial_historial (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  monto_anterior REAL,
+  monto_nuevo REAL,
+  moneda TEXT DEFAULT '',
+  nota TEXT DEFAULT '',
+  por TEXT DEFAULT '',
+  creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+)`);
+try { db.exec(`CREATE INDEX IF NOT EXISTS idx_precio_especial_hist_user ON precio_especial_historial(user_id, id)`); } catch (e) {}
 try { db.exec(`ALTER TABLE users ADD COLUMN welcome_seen_at INTEGER DEFAULT 0`); } catch (e) { /* ya existe */ }
 // Backfill idempotente (corre en cada boot, solo sube de nivel): nadie regresa
 // de nivel por la migración — conserva lo ganado con los mecanismos viejos.
