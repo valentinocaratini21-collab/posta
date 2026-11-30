@@ -357,7 +357,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
         grilla: qa('.hf-grid').length,
         tiles: qa('.hf-tile[data-post-id]').length,
         tileHoy: !!tileHoy,
-        tileHoyBadge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-badge')),
+        tileHoyBadge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-bar')), // (re-pin MARCA-HOY-BARRA v1440)
         tileHoyTexto: tileHoy ? tileHoy.textContent.replace(/\s+/g, ' ').slice(0, 60) : '',
         tiraSemana: !!q('#pzHoyTira'),
         tiraDetalleHoy: !!(detTira && detTira.getAttribute('data-pz-hoy-detalle') === String(ids.hoy)),

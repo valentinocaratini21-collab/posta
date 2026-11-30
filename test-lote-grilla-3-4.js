@@ -225,7 +225,7 @@ const idxEn = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
         count: tiles.length, tiles: info,
         reel: bySrc('film-push-dia-v3-cover-a'), carrusel: bySrc('carrusel-8-es-1'), equipo: bySrc('equipo-es'),
         hoyChip: [...document.querySelectorAll('#inicioView .hf-chip')].map(e => e.textContent.trim()),
-        hoyBadge: !!document.querySelector('#inicioView .hf-tile .hf-hoy-badge'),
+        hoyBadge: !!document.querySelector('#inicioView .hf-tile .hf-hoy-bar'), // (re-pin MARCA-HOY-BARRA v1440: la marca del día es la barra marino al pie)
         glyphs: document.querySelectorAll('#inicioView .hf-grid .hf-glyph').length,
       };
     });

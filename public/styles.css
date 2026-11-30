@@ -3352,7 +3352,13 @@ button.scf-cell-free.add{background:none;border:none;font-family:inherit;font-si
    (amarilla). Solo la lleva el posteo de hoy; los publicados nunca.
    La regla del dock ≤400px (10px) del lote original NO va: con
    dock-5 (v722) «Estrategia» a 11px entra a 360 con ~16px de sobra. */
-.hf-hoy-badge{position:absolute;top:6px;left:6px;z-index:3;background:#2793C8;color:#fff;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;box-shadow:0 2px 8px rgba(10,30,51,.25);pointer-events:none;white-space:nowrap}
+/* (MARCA-HOY-BARRA · 30/11 · opción 1 del dueño) La marca del
+   posteo del día es una barra marino al pie de la casilla: de
+   borde a borde (left:0;right:0) y adentro de la tile, que corta
+   con overflow:hidden — no puede sangrar ni quedar recortada
+   como la píldora celeste que reemplaza. Texto blanco centrado,
+   entero, con su margen lateral. */
+.hf-hoy-bar{position:absolute;left:0;right:0;bottom:0;z-index:3;background:#0A1E33;color:#fff;font-size:11px;font-weight:800;letter-spacing:.05em;text-align:center;line-height:1;padding:6px 4px;pointer-events:none;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.hf-tile.hf-justpub{animation:none}}
 /* Ítem 5: peek (mantener apretado) */
 .hf-peek-back{position:fixed;inset:0;z-index:1200;background:rgba(10,30,51,.45);display:flex;align-items:center;justify-content:center;padding:18px}
@@ -6813,7 +6819,6 @@ body:has(.bb-app),body:has(.app-shell){background:linear-gradient(165deg,#FCF8EF
 .pz-voz-semana{background:#fff;border:1px solid #EDF1F4;border-radius:20px;padding:14px;box-shadow:0 10px 20px rgba(10,30,51,.07)}
 /* ---------- Grilla: marca «Nuevo» de Subir ---------- */
 .hf-nuevo-badge{position:absolute;top:6px;left:6px;z-index:3;background:#FEC14D;color:#0A1E33;font-size:10px;font-weight:800;padding:3px 8px;border-radius:999px;box-shadow:0 2px 8px rgba(10,30,51,.25);pointer-events:none;white-space:nowrap}
-.hf-hoy-badge + .hf-nuevo-badge{top:26px}
 
 /* ---------- LOTE EVENTO + PEDIDO DE CERO: evento con fecha + pedido
    de cero en el tab Subir. Tarjetas en el lenguaje visual de la

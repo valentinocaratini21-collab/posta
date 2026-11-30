@@ -198,8 +198,8 @@ t(htmlHoy.includes('Se postea hoy · 19:30') && htmlHoy.includes('data-pz-cuenta
   '§1: pill «Se postea hoy · 19:30» + cuenta hasta que SALE (sale en …)');
 t(htmlHoy.includes('hf-tile-cap') && htmlHoy.includes('hf-carta-magia') && htmlHoy.includes('hf-carta-destellos'),
   '§1: banda de caption debajo de la foto + borde dorado con destellos (magia del borde intacta)');
-t(htmlHoy.includes('hf-hoy-badge') && htmlHoy.includes('>HOY<'),
-  '§1: la carta de hoy lleva la marca HOY');
+t(htmlHoy.includes('hf-hoy-bar') && />HOY · \d/.test(htmlHoy),
+  '§1: la carta de hoy lleva la marca HOY (desde v1440: la barra marino al pie con «HOY · HH:MM»)');
 t(!htmlHoy.includes('hf-cell-velada') && !htmlHoy.includes('hf-carta-velo') && !htmlHoy.includes('hf-carta-oculta')
   && !htmlHoy.includes('Se destapa') && !htmlHoy.includes('Posty lo está cuidando')
   && !htmlHoy.includes('data-pz-cuenta-abre') && !htmlHoy.includes('data-pz-abrir-ritual')

@@ -211,7 +211,7 @@ ok(tB.includes('✦ Se postea hoy · 19:00'), 'rama B ES: la banda trae la píld
 ok(tB.includes('data-pz-cuenta-sale'), 'rama B ES: la cuenta viaja con la banda (data-pz-cuenta-sale)');
 ok(tB.includes('sale en'), 'rama B ES: la cuenta dice «sale en …»');
 ok(!tB.includes('hf-chip-day'), 'rama B ES: sin chip «Hoy» en la banda (la pill ya dice el día y la hora)');
-ok(tB.includes('hf-hoy-badge'), 'rama B ES: la píldora azul HOY sigue arriba a la izquierda');
+ok(tB.includes('hf-hoy-bar'), 'rama B ES: la marca HOY sigue en la tile (desde v1440 MARCA-HOY-BARRA: la barra marino al pie, ya no la píldora azul de arriba a la izquierda)');
 ok(tB.includes('hf-carta-destellos'), 'rama B ES: los destellos siguen');
 
 // (c) Rama A y B en EN.

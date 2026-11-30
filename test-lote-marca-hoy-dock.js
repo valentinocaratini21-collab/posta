@@ -14,6 +14,13 @@
 //    y esta suite lo afirma en NEGATIVO. El ítem 3 de la propuesta
 //    (jardín era por era) NO va: SUPERSEDED por la decisión 3/11 —
 //    la pantalla es Premios, no hay jardín.
+// RE-PIN MARCA-HOY-BARRA (v1440 · 30/11): la FORMA de la marca
+// cambió por decisión del dueño (mock de 5 opciones, eligió la 1):
+// ya no es la píldora celeste arriba a la izquierda (.hf-hoy-badge)
+// sino la BARRA MARINO #0A1E33 al pie de la casilla con «HOY · HH:MM»
+// (la hora real del scheduled_at). Qué tiles la llevan y cuáles no
+// — el corazón de esta suite — NO cambió. Los asserts de forma se
+// re-pinan a la barra; los de pertenencia quedan idénticos.
 // RE-BASE sobre v724 (sacar-corazón, en vivo): homeTileHTML ya no
 // tiene slots del like (hfLikeOn/likeBtn fuera en v724) — la marca
 // HOY se aplica sobre ese homeTileHTML. El assert del corazón se
@@ -152,38 +159,38 @@ t(!!ocultaMan && ocultaMan.hoy === false, 'compose: carta de MAÑANA lleva hoy=f
 ME.lang = 'es';
 ritualPendiente = true; // carta de hoy (antes velada; LOTE SACAR-CARTA-VELADA 9/11: ahora abierta siempre)
 const htmlVelada = tileHTML(oculta, 0);
-t(htmlVelada.includes('hf-hoy-badge') && htmlVelada.includes('>HOY<'), 'tile ES: carta de hoy (abierta) lleva HOY');
+t(htmlVelada.includes('hf-hoy-bar') && />HOY · \d/.test(htmlVelada), 'tile ES: carta de hoy (abierta) lleva la barra HOY con su hora');
 t(!htmlVelada.includes('>TODAY<'), 'tile ES: carta de hoy no lleva TODAY');
-t(cnt(htmlVelada, 'hf-hoy-badge') === 1, 'tile ES: carta de hoy lleva UNA sola marca HOY');
+t(cnt(htmlVelada, 'hf-hoy-bar') === 1, 'tile ES: carta de hoy lleva UNA sola marca HOY');
 ritualPendiente = false; // carta abierta (ya se eligió)
 const ocultaAbierta = Object.assign({}, oculta, { openHoy: true });
 const htmlAbierta = tileHTML(ocultaAbierta, 0);
-t(htmlAbierta.includes('hf-hoy-badge') && htmlAbierta.includes('>HOY<'), 'tile ES: carta abierta de hoy lleva HOY');
+t(htmlAbierta.includes('hf-hoy-bar') && />HOY · \d/.test(htmlAbierta), 'tile ES: carta abierta de hoy lleva la barra HOY');
 const htmlHoy = tileHTML(hoyTile, 1);
-t(htmlHoy.includes('hf-hoy-badge') && htmlHoy.includes('>HOY<'), 'tile ES: programado de hoy lleva HOY');
-t(cnt(htmlHoy, 'hf-hoy-badge') === 1, 'tile ES: programado de hoy lleva UNA sola marca HOY');
+t(htmlHoy.includes('hf-hoy-bar') && />HOY · \d/.test(htmlHoy), 'tile ES: programado de hoy lleva la barra HOY');
+t(cnt(htmlHoy, 'hf-hoy-bar') === 1, 'tile ES: programado de hoy lleva UNA sola marca HOY');
 const htmlPub = tileHTML(pubTile, 2);
-t(!htmlPub.includes('hf-hoy-badge') && !htmlPub.includes('>HOY<'), 'tile ES: publicado NO lleva HOY');
+t(!htmlPub.includes('hf-hoy-bar') && !htmlPub.includes('>HOY'), 'tile ES: publicado NO lleva HOY');
 const htmlManana = tileHTML(ocultaMan, 0);
-t(!htmlManana.includes('hf-hoy-badge'), 'tile ES: carta de mañana NO lleva HOY');
+t(!htmlManana.includes('hf-hoy-bar'), 'tile ES: carta de mañana NO lleva HOY');
 // El corazón/aprobar NO está en la tile: lo sacó v724 (sacar-corazón)
 // y este lote no lo reintroduce. El tik verde de aprobada sigue.
 t(!htmlHoy.includes('hf-like') && !htmlHoy.includes('likeBtn'), 'tile: sin corazón (v724 lo sacó del feed; este lote no lo reintroduce)');
 // Sin hoy y sin justPub no hay badge ni solape con «Recién publicado».
 const htmlJust = tileHTML(Object.assign({}, hoyTile, { hoy: true, justPub: true }), 1);
-t(!htmlJust.includes('hf-hoy-badge') && htmlJust.includes('hf-just-chip'), 'tile: con justPub manda «Recién publicado», HOY no se solapa');
+t(!htmlJust.includes('hf-hoy-bar') && htmlJust.includes('hf-just-chip'), 'tile: con justPub manda «Recién publicado», HOY no se solapa');
 
 // ---------- 4. Render EN ----------
 ME.lang = 'en';
 const htmlEn = tileHTML(oculta, 0);
-t(htmlEn.includes('hf-hoy-badge') && htmlEn.includes('>TODAY<'), 'tile EN: carta de hoy lleva TODAY');
+t(htmlEn.includes('hf-hoy-bar') && />TODAY · \d/.test(htmlEn), 'tile EN: carta de hoy lleva la barra TODAY con su hora');
 t(!htmlEn.includes('>HOY<'), 'tile EN: carta de hoy no lleva HOY');
 ME.lang = 'es';
 
 // ---------- 5. CSS: badge + dock-5 intacto (sin regla 10px) ----------
-const badgeRule = sliceFn(css, '.hf-hoy-badge{', '}');
-t(badgeRule.includes('position:absolute') && badgeRule.includes('top:6px') && badgeRule.includes('left:6px'), 'css: .hf-hoy-badge arriba a la izquierda (familia just-chip)');
-t(badgeRule.includes('background:#2793C8') && badgeRule.includes('color:#fff'), 'css: .hf-hoy-badge azul Posty con texto blanco (≠ just-chip amarilla)');
+const badgeRule = sliceFn(css, '.hf-hoy-bar{', '}');
+t(badgeRule.includes('position:absolute') && badgeRule.includes('left:0') && badgeRule.includes('right:0') && badgeRule.includes('bottom:0'), 'css: la barra va al pie de la casilla, de borde a borde (left:0;right:0;bottom:0)');
+t(badgeRule.includes('background:#0A1E33') && badgeRule.includes('color:#fff'), 'css: la barra es marino #0A1E33 con texto blanco');
 t(css.includes('.hf-just-chip{position:absolute;top:6px;left:6px;z-index:3;background:#FEC14D'), 'css: .hf-just-chip intacta (amarilla, Recién publicado)');
 // La regla del dock ≤400px a 10px NO existe: con dock-5 (v722) no hace
 // falta («Estrategia» a 11px entra a 360 con ~16px de sobra).
@@ -201,7 +208,7 @@ t(!mzNav.includes("t('ajustes'"), 'mzTabsHTML: Ajustes NO está en el dock (vive
 const bbNav = (app.split('\n').find((l) => l.includes('<nav class="bb-bar"')) || '');
 t(bbNav.includes("tabBtn('inicio'") && bbNav.includes("tabBtn('analisis'") && bbNav.includes("tabBtn('impulsar'") && bbNav.includes("tabBtn('estrategia'") && bbNav.includes("tabBtn('jardin'") && bbNav.includes("tabBtn('chat'") && !bbNav.includes("pzDockMasBtn"), 'bbBar: dock en 6 en la shell nativa (mismo orden)');
 // Sin números inventados ni cambios de contenido del feed.
-t(cnt(app, 'hf-hoy-badge') === 1, 'app: literal hf-hoy-badge en 1 punto (la const; los 3 renders usan ${hoyBadge})');
+t(cnt(app, 'hf-hoy-bar') === 1 && cnt(app, 'hf-hoy-badge') === 0, 'app: literal de la barra en 1 punto (la const; los renders usan ${hoyBadge}) y la píldora no existe más');
 
 console.log(`\ntest-lote-marca-hoy-dock: ${ok} ok, ${bad} mal`);
 process.exit(bad ? 1 : 0);

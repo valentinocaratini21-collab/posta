@@ -94,7 +94,7 @@ t('S10: pzHoyHoyHTML pasa hero:true al posteo de hoy', sliceFn(SRC, 'function pz
 t('S11: el héroe usa el binder genérico data-pz-hoy-detalle (foto + link al detalle)', hoyCardSrc.includes('data-pz-hoy-detalle') && cnt(hoyCardSrc, 'data-pz-hoy-detalle') >= 2);
 
 // ---------- grilla 3×3 intacta + orden ----------
-t('S12: la grilla 3×3 sigue intacta (.hf-grid repeat(3) + homeTileHTML + badge HOY del posteo de hoy)', CSS.includes('.hf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))') && SRC.includes('function homeTileHTML(') && SRC.includes('hf-hoy-badge') && SRC.includes("'HOY'"));
+t('S12: la grilla 3×3 sigue intacta (.hf-grid repeat(3) + homeTileHTML + badge HOY del posteo de hoy)', CSS.includes('.hf-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))') && SRC.includes('function homeTileHTML(') && SRC.includes('hf-hoy-bar') && SRC.includes("'HOY'"));
 t('S13: en inicioView el héroe (hoyAprobarHTML) va ANTES de la grilla (gridHTML)', (() => {
   const iv = sliceFn(SRC, 'async function inicioView() {', '/* ===== LOTE REDISENO-R2');
   const ret = iv.slice(iv.indexOf('return `<div id="inicioView"'));

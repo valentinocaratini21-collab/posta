@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1439';
+const PZ_BUILD = '20261105-v1440';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -30203,14 +30203,46 @@ function homeTileHTML(t, i) {
   // el justPub transitorio comparte la esquina, pero se limpia en
   // el render siguiente y no hay colisión en estado estable.
   const despChip = t.pzDespegue ? `<span class="pz-despegue-chip">${pzIc('flame', 14)} ${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Breakout' : 'despegando'}</span>` : '';
-  // (LOTE MARCA-HOY-DOCK · 6/11 · re-base sobre v728) Marca HOY del
-  // posteo del día: la lleva SOLO el posteo de hoy (t.hoy lo pone
-  // homeGridCompose: la carta del próximo si cae hoy, o el programado
-  // de hoy). Los publicados nunca. Arriba a la izquierda, misma
-  // familia de chapitas que .hf-just-chip (amarilla): esta es azul
-  // Posty para no confundirlas. Si por algún camino coincidieran, el
-  // «Recién publicado» manda y HOY no se pinta (no se solapan).
-  const hoyBadge = (t.hoy && !t.justPub) ? `<span class="hf-hoy-badge">${phEn ? 'TODAY' : 'HOY'}</span>` : '';
+  // (LOTE MARCA-HOY-DOCK · 6/11 · re-base sobre v728 — SUPERSEDED
+  // por MARCA-HOY-BARRA · 30/11) Marca del posteo del día: la lleva
+  // SOLO el posteo de hoy (t.hoy lo pone homeGridCompose: la carta
+  // del próximo si cae hoy, o el programado de hoy). Los publicados
+  // nunca. Si por algún camino coincidieran, el «Recién publicado»
+  // manda y la marca no se pinta (no se solapan).
+  // (LOTE MARCA-HOY-BARRA · 30/11 · decisión del dueño en el chat
+  // Posty CM, opción 1 del mock sobre la portada real del 832) La
+  // marca deja de ser la píldora celeste de arriba a la izquierda
+  // (sangraba por el borde izquierdo de la casilla y quedaba
+  // cortada; el color tampoco le gustaba) y pasa a ser una BARRA
+  // MARINO al pie de la casilla, de borde a borde y ADENTRO de la
+  // casilla (la tile corta con overflow:hidden: la barra no puede
+  // sangrar por ningún borde), con el texto en blanco «HOY · HH:MM»
+  // (EN: «TODAY · HH:MM»). La hora sale del scheduled_at REAL del
+  // posteo formateada en la zona de la cuenta — la misma fuente
+  // que la píldora del detalle («Se postea hoy · HH:MM») — nunca un
+  // literal fijo: el día que la cuenta configure otra hora de
+  // posteo (lote HORA-DEL-NEGOCIO), la barra dice esa hora sin que
+  // nadie vuelva a tocar este código. Sin scheduled_at válido, la
+  // barra dice solo «HOY»/«TODAY» (jamás una hora inventada). La
+  // variable conserva su nombre: los caminos de abajo la usan como
+  // bandera de «es la de hoy» y la interpolan en la tile.
+  let hoyBadge = '';
+  if (t.hoy && !t.justPub) {
+    let hhBar = '';
+    try {
+      let dBar = null;
+      if (p && p.scheduled_at) {
+        if (typeof pcParseDate === 'function') dBar = pcParseDate(p.scheduled_at);
+        if (!dBar) { const sBar = String(p.scheduled_at).replace(' ', 'T'); dBar = new Date(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(sBar) ? sBar : sBar + 'Z'); }
+      }
+      if (dBar && !isNaN(dBar)) {
+        const tzBar = (typeof pcTz === 'function') ? pcTz() : undefined;
+        hhBar = dBar.toLocaleTimeString('en-GB', Object.assign({ hour: 'numeric', minute: '2-digit', hour12: false }, tzBar ? { timeZone: tzBar } : {}));
+        if (hhBar) hhBar = hhBar.replace(/^24/, '0');
+      }
+    } catch (e) { hhBar = ''; }
+    hoyBadge = `<span class="hf-hoy-bar">${phEn ? 'TODAY' : 'HOY'}${hhBar ? ' · ' + esc(hhBar) : ''}</span>`;
+  }
   // (LOTE TAB-SUBIR-VOZ · addendum 14:25) Marca «Nuevo» de las celdas
   // nacidas de Subir: vive sobre la celda hasta que el cliente la VE
   // (la apaga el observador de la grilla vía /visto, no el tiempo).
@@ -30247,7 +30279,13 @@ function homeTileHTML(t, i) {
   // La chapita ya no recorta nada: el día va entero (flex-none, sin
   // ellipsis) y la hora va en su tramo fijo.
   const chipParts = saleTxt ? null : hfTileChipParts(chipTxt, phEn);
-  const chip = chipTxt ? (chipParts
+  // (MARCA-HOY-BARRA · 30/11) En la casilla del posteo de hoy la
+  // chapita de día+hora de la franja NO se pinta: ese dato ya vive
+  // en la barra marino al pie de la misma casilla, con la misma
+  // hora real — dos marcas con el mismo dato en una casilla es
+  // ruido. La franja sigue existiendo para sus otras marcas
+  // (archivado / tik de aprobado).
+  const chip = (chipTxt && !hoyBadge) ? (chipParts
     ? `<span class="hf-chip"><span class="hf-chip-ico">${pzIc('clock', 12)}</span><span class="hf-chip-day">${esc(chipParts.day)}</span><span class="hf-chip-hm"> · ${esc(chipParts.hm)}</span></span>`
     : `<span class="hf-chip${saleTxt ? ' hf-chip-sale' : ''}">${pzIc('clock', 12)} ${esc(chipTxt)}</span>`) : '';
   // (Corrección grilla 2026-10-25, Valentino — «sacar el icono del

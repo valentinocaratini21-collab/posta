@@ -335,7 +335,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
         tiles: tiles.length,
         primeraId: primera ? primera.getAttribute('data-post-id') : '',
         tileHoy: !!tileHoy,
-        tileHoyBadge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-badge')),
+        tileHoyBadge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-bar')), // (re-pin MARCA-HOY-BARRA v1440)
         tiraSemana: !!tira,
         tiraDetalleHoy: !!(detTira && detTira.getAttribute('data-pz-hoy-detalle') === String(ids.hoy)),
         chatCard: !!q('#inicioView .iwp-chat'),
@@ -472,7 +472,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
         tira: !!document.querySelector('#pzHoyTira'),
         head: !!document.querySelector('.hf-head'),
         primeraId: primera ? primera.getAttribute('data-post-id') : '',
-        badge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-badge')),
+        badge: !!(tileHoy && tileHoy.querySelector('.hf-hoy-bar')), // (re-pin MARCA-HOY-BARRA v1440)
         chat: !!document.querySelector('#inicioView .iwp-chat'),
       };
     }, hoyIdEn);
