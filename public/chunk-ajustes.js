@@ -47,6 +47,7 @@ function ajustesView() {
   const ajInitSec = q.get('plan') || q.get('plan_sel') ? 'plan'
     : (q.get('ig') || q.get('tiktok') || q.get('google') || q.get('tn') || q.get('conex')) ? 'conex'
     : q.get('auto') ? 'auto'
+    : q.get('ritmo') ? 'ritmo'
     : (q.get('avisos') || q.get('notif')) ? 'notif'
     : q.get('pagina') ? 'pagina'
     : (q.get('estilos') || q.get('marca')) ? 'marca'
@@ -141,6 +142,7 @@ function ajustesView() {
     <div class="sec-head"><h2>${ajEn ? 'How Posty works' : 'Cómo trabaja Posty'}</h2></div>
     <div class="know">
       <div class="row" data-ajnav="auto"><span class="k">${ajEn ? 'Autopilot' : 'Automático'}</span><span class="v" id="ajStAutoMenu"></span><span class="chev">›</span></div>
+      <div class="row" data-ajnav="ritmo"><span class="k">${ajEn ? 'Posting rhythm' : 'Ritmo de posteos'}</span><span class="v" id="ajStRitmoMenu"></span><span class="chev">›</span></div>
       <div class="row" data-ajnav="notif"><span class="k">${ajEn ? 'Alerts' : 'Avisos'}</span><span class="v">${ajEn ? 'Before every post' : 'Antes de cada posteo'}</span><span class="st st-ok" id="rsAvisosChip">…</span><span class="chev">›</span></div>
     </div>
     <div class="sec-head"><h2>${ajEn ? 'Connections' : 'Conexiones'}</h2></div>
@@ -229,6 +231,12 @@ function ajustesView() {
       <button class="btn btn-ghost" id="btnBilingualWeekToggle">Cargando...</button>
       <span id="bilingualWeekStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
+  </div></div>
+<div class="card ajsec ajflat"${ajHid('ritmo')} id="ajsec-ritmo"><div class="ajsec-h"><h3>${pzIc('calendar', 20)} ${ajEn ? 'Posting rhythm' : 'Ritmo de posteos'}</h3><span class="ajsec-st" id="ajStRitmo"></span></div><div class="ajsec-b">
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Choose the days Posty posts for your business. Your week is built only on those days — a day that is off is simply not a posting day.' : 'Elegí los días en que Posty postea para tu negocio. Tu semana se arma solo en esos días: un día apagado simplemente no es día de posteo.'}</p>
+    <div id="ritmoDias"><p style="color:var(--dim);font-size:12.5px">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
+    <div id="ritmoAviso" style="display:none;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--navy)"></div>
+    <p style="font-size:12.5px;color:var(--mut);margin-top:14px">${ajEn ? 'Posting every day is what works best.' : 'Postear todos los días es lo que mejor funciona.'}</p>
   </div></div>
 <div class="card ajsec ajflat"${ajHid('conex')} id="ajsec-conex"><div class="ajsec-h"><h3>${pzIc('plug', 20)} Conexiones</h3>${stIg}</div><div class="ajsec-b">
     <div style="font-weight:800;margin-bottom:8px">${pzIc('camera', 16)} Instagram</div>
@@ -658,7 +666,7 @@ function ajPushNativeOn(r) {
 // Las filas del menú navegan por hash
 // (#/app/ajustes?plan=1, ...) y ajustesView ya nace en la pantalla destino
 // cuando la URL trae el deep-link, sin flash.
-const AJ_SECCIONES = ['notif', 'plan', 'auto', 'conex', 'marca', 'pagina', 'contacto', 'avanzado'];
+const AJ_SECCIONES = ['notif', 'plan', 'auto', 'ritmo', 'conex', 'marca', 'pagina', 'contacto', 'avanzado'];
 function ajNav(id) {
   if (!id || AJ_SECCIONES.indexOf(id) === -1) return;
   const menu = document.getElementById('ajMenu');
@@ -699,6 +707,7 @@ function bindSettings() {
       if (pq.get('ig') || pq.get('tiktok') || pq.get('google') || pq.get('tn')) return 'conex';
       if (pq.get('conex')) return 'conex';
       if (pq.get('auto')) return 'auto';
+      if (pq.get('ritmo')) return 'ritmo';
       if (pq.get('avisos')) return 'notif';
       if (pq.get('notif')) return 'notif';
       if (pq.get('pagina')) return 'pagina';
@@ -1156,6 +1165,66 @@ function bindSettings() {
     loadBw();
   }
   // --- SEMANA-DOS-IDIOMAS:END ---
+  // --- 🎵 RITMO DE POSTEOS (LOTE RITMO-DE-POSTEOS · 2026-11-29) ---
+  // Los días de la semana en que el negocio postea, con interruptores.
+  // Todos prendidos por defecto (7 = máximo y predeterminado). Mínimo 2:
+  // apagar el penúltimo día activo NO aplica el cambio y avisa en
+  // humano («El mínimo es 2 días por semana») — el servidor exige lo
+  // mismo como red. Sin confirmaciones ni trabas: tocar y guardar.
+  const ritmoBox = document.getElementById('ritmoDias');
+  if (ritmoBox) {
+    const enR = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+    const NOMBRES_R = enR ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    let ritmoDias = [true, true, true, true, true, true, true];
+    const ritmoAvisoEl = document.getElementById('ritmoAviso');
+    const ritmoAviso = (txt) => { if (ritmoAvisoEl) { ritmoAvisoEl.textContent = txt || ''; ritmoAvisoEl.style.display = txt ? '' : 'none'; } };
+    const ritmoResumen = () => {
+      const n = ritmoDias.filter(Boolean).length;
+      return n >= 7 ? (enR ? 'Every day' : 'Todos los días') : (enR ? (n + ' days a week') : (n + ' días por semana'));
+    };
+    const paintRitmo = () => {
+      ritmoBox.innerHTML = ritmoDias.map((on, i) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;${i < 6 ? 'border-bottom:1px solid var(--line);' : ''}">
+          <span style="font-size:14px;font-weight:700">${NOMBRES_R[i]}</span>
+          <button type="button" class="toggle${on ? ' on' : ''}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${NOMBRES_R[i]}" data-ritmo-dia="${i}"></button>
+        </div>`).join('');
+      ritmoBox.querySelectorAll('[data-ritmo-dia]').forEach((b) => { b.onclick = () => ritmoToggle(Number(b.dataset.ritmoDia)); });
+      const st = document.getElementById('ajStRitmo'); if (st) st.textContent = ritmoResumen();
+      const stm = document.getElementById('ajStRitmoMenu'); if (stm) stm.textContent = ritmoResumen();
+    };
+    const ritmoToggle = async (idx) => {
+      const next = ritmoDias.slice();
+      next[idx] = !next[idx];
+      if (!next[idx] && next.filter(Boolean).length < 2) {
+        // El freno del mínimo: no se aplica y se avisa en humano.
+        ritmoAviso(enR ? 'The minimum is 2 days a week' : 'El mínimo es 2 días por semana');
+        return;
+      }
+      ritmoAviso('');
+      try {
+        const r = await api.post('/api/settings/ritmo', { dias: next });
+        if (r && r.ok && Array.isArray(r.dias)) {
+          ritmoDias = r.dias.map(Boolean);
+          try { if (typeof ME !== 'undefined' && ME) ME.ritmo_dias = ritmoDias.slice(); } catch (e) {}
+          paintRitmo();
+        } else if (r && r.error === 'minimo_2_dias') {
+          ritmoAviso(enR ? 'The minimum is 2 days a week' : 'El mínimo es 2 días por semana');
+        } else {
+          ritmoAviso(enR ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
+        }
+      } catch (e) {
+        if (e && e.data && e.data.error === 'minimo_2_dias') ritmoAviso(enR ? 'The minimum is 2 days a week' : 'El mínimo es 2 días por semana');
+        else ritmoAviso(enR ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
+      }
+    };
+    (async () => {
+      try {
+        const r = await api.get('/api/settings/ritmo');
+        if (r && r.ok && Array.isArray(r.dias) && r.dias.length === 7) ritmoDias = r.dias.map(Boolean);
+      } catch (e) { /* sin lectura: queda el predeterminado (los 7 días) */ }
+      paintRitmo();
+    })();
+  }
   // ⭐ Los Primeros 50 (growth ola 2): distintivo de fundador + captura del
   // permiso de aparición pública. Vive en Mi plan (la superficie post-pago) y
   // solo aparece para cuentas pagas con número de fundador asignado.

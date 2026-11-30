@@ -38,8 +38,13 @@
    390px).    (RE-PIN LOTE CARRUSEL-CON-DESLIZAR · v1433 · 29/11: los carruseles
    del producto pierden las flechitas y pasan a deslizamiento nativo
    con snap; la composición que esta suite verifica no cambia. Los
-   pins de sello van a v1433 / app.js?v=1014 / styles?v=20261433 —
+   pins de sello van a v1433 / app.js?v=1015 / styles?v=20261433 —
    este lote SÍ toca styles.css: salen las reglas de flechas.)
+   (RE-PIN · LOTE RITMO-DE-POSTEOS-EN-AJUSTES · v1434 · 29/11: los pins
+   de sello van a v1434 y app.js?v=1015. El lote suma la sección «Ritmo
+   de posteos» en Ajustes y el respeto del ritmo en agenda/día/conserje;
+   styles.css no se toca (styles?v=20261433 es el de v1433). Las verdades
+   de fondo de esta suite no cambian.)
 */
 'use strict';
 const fs = require('fs');
@@ -63,9 +68,9 @@ const IDXEN = fs.readFileSync(path.join(ROOT, 'public', 'en', 'index.html'), 'ut
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1433'"), 'A1 · BUILD de server.js en v1433');
-ok(APP.includes("const PZ_BUILD = '20261105-v1433'"), 'A2 · PZ_BUILD de app.js en v1433 (paridad)');
-ok(IDX.includes('app.js?v=1014'), 'A3 · index ES sirve app.js?v=1014');
+ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
+ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
+ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261410 en AMBOS index (v1433 toca styles.css: salen las flechas)');
 ok(APP.includes('const hoyBloqueHTML = (!HF_VISITOR && hoyPostR1)') && APP.includes('pzHoyHoyHTML(hoyPostR1'), 'A5 · inicioView vuelve a componer el bloque del posteo del día (pzHoyHoyHTML con los datos de siempre)');
 {
@@ -86,7 +91,7 @@ ok(APP.includes("pzHoyCardHTML(p, { hero: true, sinCuando: true, en, tz, prop: n
 {
   const fns = new Set();
   for (const m of APP.matchAll(/function ([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g)) fns.add(m[1]);
-  ok(fns.size === 1826, 'A11 · censo de funciones de app.js: 1826 (M78 · ACTUALIZADO por CARRUSEL-CON-DESLIZAR v1433: salen pzCarArrow* ×5 + pzCarGest* ×3 y entra pzCarDragEnd — el deslizamiento pasa a ser nativo)', 'conteo=' + fns.size);
+  ok(fns.size === 1828, 'A11 · censo de funciones de app.js: 1828 (M78 · RE-PIN RITMO v1434: 1826 de v1433 + pzRitmoDias + pzRitmoActivos)', 'conteo=' + fns.size);
 }
 
 // ---------- §C/D: boot real + API + Chromium ----------
@@ -129,7 +134,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1433', 'C1 · /api/version sirve v1433', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1434', 'C1 · /api/version sirve v1434', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -196,10 +201,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       db.close();
     }
     const cookie = `${cname}=${cvalue}`;
-    const bundle = await (await fetch(`${BASE}/app.js?v=1014`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1433'") && bundle.includes('const hoyBloqueHTML') && !bundle.includes('const chatGeneralHTML'), 'C5 · el bundle servido es el del lote (bloque del día compuesto, tarjeta de chat fuera)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1015`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1434'") && bundle.includes('const hoyBloqueHTML') && !bundle.includes('const chatGeneralHTML'), 'C5 · el bundle servido es el del lote (bloque del día compuesto, tarjeta de chat fuera)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: cookie } })).text();
-    ok(idxHtml.includes('app.js?v=1014'), 'C6 · el index servido (con sesión) apunta a app.js?v=1014');
+    ok(idxHtml.includes('app.js?v=1015'), 'C6 · el index servido (con sesión) apunta a app.js?v=1015');
 
     console.log('\n— D. Chromium táctil: el posteo del día PRIMERO, el feed debajo —');
     let pw = null;

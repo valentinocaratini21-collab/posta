@@ -38,7 +38,10 @@
    por lámina, puntitos que siguen, cero flechitas en el DOM, el
    deslizamiento no abre nada ni filtra scroll vertical, el gesto
    vertical sobre el carrusel scrollea la página, el toque abre el
-   detalle y el arrastre con mouse no abre nada. */
+   detalle y el arrastre con mouse no abre nada.    (RE-PIN · LOTE RITMO-DE-POSTEOS-EN-AJUSTES · v1434 · 29/11: los pins
+   de sello van a v1434 y app.js?v=1015; el censo sube a 1828 porque el
+   lote suma pzRitmoDias y pzRitmoActivos. El carrusel no se toca.)
+*/
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -64,9 +67,9 @@ const cnt = (s, sub) => s.split(sub).length - 1;
 const TZ = 'America/Los_Angeles';
 
 console.log('\n— A. Estáticos: sellos, bajas y forma nativa —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1433'"), 'A1 · BUILD de server.js en v1433');
-ok(APP.includes("const PZ_BUILD = '20261105-v1433'"), 'A2 · PZ_BUILD de app.js en v1433 (paridad)');
-ok(IDX.includes('app.js?v=1014'), 'A3 · index ES sirve app.js?v=1014');
+ok(SRV.includes("const BUILD_ID = '20261105-v1434'"), 'A1 · BUILD de server.js en v1434');
+ok(APP.includes("const PZ_BUILD = '20261105-v1434'"), 'A2 · PZ_BUILD de app.js en v1434 (paridad)');
+ok(IDX.includes('app.js?v=1015'), 'A3 · index ES sirve app.js?v=1015');
 ok(IDX.includes('styles.css?v=20261433') && IDXEN.includes('styles.css?v=20261433'), 'A4 · styles?v=20261433 en AMBOS index');
 ok(!APP.includes('data-hf-car-arrow') && !APP.includes('hf-d-arrow'), 'A5 · app.js sin flechas del marco (ni botón ni clase)');
 ok(!APP.includes('pzCarArrow') && !APP.includes('pzCarGest') && !APP.includes('PZ_CAR_GEST'), 'A6 · afuera la maquinaria de flechas y el gesto casero por JS');
@@ -84,7 +87,7 @@ ok(cnt(SRV, 'catsMatch') === 3 && cnt(SRV, 'week-redo') === 16 && cnt(SRV, 'firs
 ok(cnt(APP, 'pzGoBack') === 9 && cnt(APP, 'pz-detalle-setup') === 1 && cnt(APP, 'autofetch') === 0 && cnt(APP, 'pcDayKeyShift') === 9, 'A18 · censo app de frentes ajenos intacto (9/1/0/9)');
 {
   const fns = new Set([...APP.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]));
-  ok(fns.size === 1826 && fns.has('pzCarDragEnd') && !fns.has('pzCarArrowSync') && !fns.has('pzCarGestFinish'), 'A19 · censo de funciones: 1826 únicas (salen 8 del gesto/flechas, entra pzCarDragEnd)', 'size=' + fns.size);
+  ok(fns.size === 1828 && fns.has('pzCarDragEnd') && !fns.has('pzCarArrowSync') && !fns.has('pzCarGestFinish'), 'A19 · censo de funciones: 1828 únicas (1826 de v1433 + pzRitmoDias y pzRitmoActivos de RITMO v1434; el set del carrusel no cambia)', 'size=' + fns.size);
 }
 
 // ---------- §B: VM — el marco EN compone sin flechas ----------
@@ -174,7 +177,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1433', 'C1 · /api/version sirve v1433', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1434', 'C1 · /api/version sirve v1434', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -211,8 +214,8 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       ins({ user_id: uid, image_path: '/media/es-2.jpg', caption: 'El posteo de mañana', status: 'scheduled', media_type: 'image', scheduled_at: zonedWallToUtc(shiftYmd(hoy, 1), '19:00', TZ), approval: 'auto' });
       db.close();
     }
-    const bundle = await (await fetch(`${BASE}/app.js?v=1014`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1433'") && !bundle.includes('data-hf-car-arrow') && bundle.includes('PZ_CAR_DRAG'), 'C3 · el bundle servido es el del lote (sin flechas, con arrastre mouse)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1015`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1434'") && !bundle.includes('data-hf-car-arrow') && bundle.includes('PZ_CAR_DRAG'), 'C3 · el bundle servido es el del lote (sin flechas, con arrastre mouse)');
 
     // ---------- §D: Chromium con swipe táctil real ----------
     console.log('\n— D. Chromium 390px: deslizar de verdad —');

@@ -63,6 +63,26 @@ function normIg(s) { return String(s || '').trim().replace(/^@/, '').toLowerCase
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
+// (LOTE RITMO-DE-POSTEOS) ¿El día key (YYYY-MM-DD) es día de posteo en
+// el ritmo que el dueño eligió en Ajustes? users.ritmo_dias es la
+// cadena de 7 caracteres '0'/'1' (índice 0 = lunes ISO 1 … 6 = domingo
+// ISO 7). Sin elección guardada, con un dato ilegible o con menos de 2
+// activos, mandan los 7 días (el predeterminado). Ante cualquier error
+// de lectura: es día de posteo (la deuda se sigue viendo; el ritmo
+// nunca esconde un problema por un fallo de lectura).
+function esDiaDeRitmoDe(db, uid, key) {
+  try {
+    const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!mm) return true;
+    const row = db.prepare('SELECT ritmo_dias FROM users WHERE id = ?').get(uid);
+    const raw = String((row && row.ritmo_dias) || '');
+    if (!/^[01]{7}$/.test(raw)) return true;
+    if (raw.split('').filter((c) => c === '1').length < 2) return true;
+    const wd = new Date(Date.UTC(+mm[1], +mm[2] - 1, +mm[3])).getUTCDay();
+    return raw[(wd === 0 ? 7 : wd) - 1] === '1';
+  } catch (e) { return true; }
+}
+
 function shiftDayKey(key, n) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
   if (!m) return '';
@@ -519,6 +539,9 @@ function filaRoster(db, u, opts, nowMs) {
     // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba completa no debe el
     // día: su mini no dice «falta» ni hoy ni mañana.
     if (pcInfo && pcInfo.completa) return 'nada';
+    // (LOTE RITMO-DE-POSTEOS) Un día fuera del ritmo de una cuenta
+    // paga no es una falta: ese día no es de posteo para su negocio.
+    if (claseInfo.clase === 'pago' && !esDiaDeRitmoDe(db, uid, key)) return 'nada';
     return (claseInfo.clase === 'pago' || claseInfo.clase === 'prueba_corriendo') ? 'falta' : 'nada';
   };
   const pedidosNuevosMini = safe(() => db.prepare(
@@ -763,6 +786,11 @@ function produccionManana(db, filas, opts, nowMs) {
     // vista le gritaba «Mañana sin posteo» (y decisiones() le abría
     // la tarjeta pieza_falta) a cuentas que ya dieron todo.
     if (f.prueba_completa && f.prueba_completa.completa) continue;
+    // (LOTE RITMO-DE-POSTEOS) Si mañana no es día de posteo en el
+    // ritmo de una cuenta paga, su mañana no se le exige: fuera de la
+    // producción, como la prueba completa. (La prueba no pasa por el
+    // ritmo; la casa y los espacios ya tienen su propio tratamiento.)
+    if (f.clase === 'pago' && !esDiaDeRitmoDe(db, f.user_id, fecha)) continue;
     const uid = f.user_id;
     const it = porId[uid] || null;
     const post = it ? (it.post || null) : null;
@@ -2245,6 +2273,12 @@ function urgenciaDe(db, uid, clase, o, nowMs) {
   const tz = conserjeRevision.accountTz(db, uid);
   const hoyKey = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
   if (!hoyKey) return RESTO;
+  // (LOTE RITMO-DE-POSTEOS) Los días fuera del ritmo del dueño no son
+  // deuda: un día apagado no es día de posteo de ese negocio y no
+  // genera ni «sin posteo hoy» ni «semana incompleta». La PRUEBA no
+  // pasa por el ritmo (su secuencia es seguida): para cuentas en
+  // prueba todo día cuenta como día de posteo, como siempre.
+  const esDiaDeRitmo = (key) => (u.plan_status === 'trial' ? true : esDiaDeRitmoDe(db, uid, key));
   // (LOTE CONSERJE-PRUEBA-COMPLETA) La prueba que ya publicó sus
   // posteos no debe ni el de hoy ni el de la semana: su urgencia no
   // nace de la falta. El pedido vencido de arriba sigue mandando —
@@ -2252,7 +2286,7 @@ function urgenciaDe(db, uid, clase, o, nowMs) {
   const planInfoU = u.plan_status === 'trial' ? planDePrueba(db, u) : null;
   const pcU = u.plan_status === 'trial' ? pruebaCompletaDe(db, uid, planInfoU ? planInfoU.plan : null) : null;
   const completaU = !!(pcU && pcU.completa);
-  if (!completaU && !postVisibleEn(db, uid, tz, hoyKey)) return { nivel: 1, motivo: 'sin_posteo_hoy', detalle: 'Hoy sin posteo a la vista', espera_min: 0 };
+  if (!completaU && esDiaDeRitmo(hoyKey) && !postVisibleEn(db, uid, tz, hoyKey)) return { nivel: 1, motivo: 'sin_posteo_hoy', detalle: 'Hoy sin posteo a la vista', espera_min: 0 };
   if (u.plan_status === 'trial') {
     const planInfo = planInfoU;
     const inicio = Number(u.trial_started_at) || 0;
@@ -2271,6 +2305,7 @@ function urgenciaDe(db, uid, clase, o, nowMs) {
       for (let k = lunes; k < hoyKey; k = shiftDayKey(k, 1)) {
         if (creadaKey && k < creadaKey) continue;
         if (stops.has(k)) continue;
+        if (!esDiaDeRitmo(k)) continue; // 🎵 día fuera del ritmo: no es deuda
         if (!postVisibleEn(db, uid, tz, k)) return { nivel: 2, motivo: 'semana_incompleta', detalle: 'Le falta un posteo esta semana', espera_min: 0 };
       }
     }

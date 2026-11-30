@@ -5659,7 +5659,7 @@ app.post('/api/welcome/seen', requireAuth, (req, res) => {
 });
 app.get('/api/auth/me', (req, res) => {
   if (!req.session.userId) return res.json({ user: null });
-  const user = db.prepare('SELECT id, email, created_at, plan, plan_status, mp_preapproval_id, mp_payer_email, stripe_customer_id, stripe_subscription_id, trial_ends_at, trial_extended_until, trial_started_at, email_verified, lang, founder_number, founder_public, founder_price, founder_currency, founder_plan, founder_price_at, bambooty_shell, is_guest, guest_ig, welcome_seen_at FROM users WHERE id = ?').get(req.session.userId);
+  const user = db.prepare('SELECT id, email, created_at, plan, plan_status, mp_preapproval_id, mp_payer_email, stripe_customer_id, stripe_subscription_id, trial_ends_at, trial_extended_until, trial_started_at, email_verified, lang, founder_number, founder_public, founder_price, founder_currency, founder_plan, founder_price_at, bambooty_shell, is_guest, guest_ig, welcome_seen_at, ritmo_dias FROM users WHERE id = ?').get(req.session.userId);
   if (!user) return res.json({ user: null });
   // Sello de fundador (red de seguridad): cualquier alta paga real —MP, Stripe
   // o manual— recibe su número al primer /me, en orden, hasta 200.
@@ -5712,6 +5712,7 @@ app.get('/api/auth/me', (req, res) => {
       notify_email: notifyEmail,
       billing_provider: user.stripe_subscription_id ? 'stripe' : (user.mp_preapproval_id ? 'mp' : null), // (v285) qué riel cobra esta cuenta
       business_country: businessCountryDe(user.id), // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) país DEL NEGOCIO persistido ('' = sin país conocido: el cliente cae al respaldo del aparato)
+      ritmo_dias: ritmoDiasArrayDe(user.id), // (LOTE RITMO-DE-POSTEOS) días de posteo elegidos por el dueño (Lun..Dom; sin elección: los 7) — Inicio/Semana cuentan la semana contra ESTE total, nunca contra 7 fijo
       founder_number: user.founder_number || 0, // (growth ola 2) Los Primeros 50: 0 = todavía no
       founder_public: !!user.founder_public, // permiso registrado para la página pública de fundadores
       founder_price: user.founder_price || 0, // (v317) precio de alta congelado para siempre (0 = sin precio fundador)
@@ -7594,6 +7595,32 @@ app.post('/api/settings/auto-week', requireAuth, express.json(), (req, res) => {
   db.prepare('UPDATE users SET auto_week = ? WHERE id = ?').run(on ? 1 : 0, req.session.userId);
   console.log(`[auto-week] usuario ${req.session.userId} ${on ? 'ACTIVÓ' : 'apagó'} el armado automático`);
   res.json({ ok: true, enabled: on });
+});
+
+// 🎵 (LOTE RITMO-DE-POSTEOS) Ritmo de posteos de Ajustes: los días de la
+// semana en que el negocio postea (Lun..Dom), elegidos por el dueño.
+// GET devuelve el ritmo vigente (sin elección guardada: los 7 días).
+// POST guarda el ritmo nuevo y EXIGE el mínimo del dueño: menos de 2
+// días activos no se guarda (la app además frena en el toque, con el
+// mismo aviso humano; esto es la red del servidor). Guardar no toca el
+// plan ni el precio: es una preferencia. Lo ya programado no se mueve:
+// el ritmo manda sobre lo que se arma y se programa de acá en adelante.
+app.get('/api/settings/ritmo', requireAuth, (req, res) => {
+  const dias = ritmoDiasArrayDe(req.session.userId);
+  res.json({ ok: true, dias, activos: dias.filter(Boolean).length });
+});
+app.post('/api/settings/ritmo', requireAuth, express.json(), (req, res) => {
+  const uid = req.session.userId;
+  const body = (req.body || {});
+  const inp = Array.isArray(body.dias) ? body.dias : null;
+  if (!inp || inp.length !== 7) return res.status(400).json({ ok: false, error: 'ritmo_invalido' });
+  const dias = inp.map((d) => !!d);
+  const activos = dias.filter(Boolean).length;
+  if (activos < 2) return res.status(400).json({ ok: false, error: 'minimo_2_dias', message: 'El mínimo es 2 días por semana' });
+  const raw = dias.map((d) => (d ? '1' : '0')).join('');
+  db.prepare('UPDATE users SET ritmo_dias = ? WHERE id = ?').run(raw, uid);
+  console.log(`[ritmo] usuario ${uid} eligió ${activos} día(s) de posteo por semana (${raw})`);
+  res.json({ ok: true, dias, activos });
 });
 
 // SEMANA-DOS-IDIOMAS:START — Toggle "semana en dos idiomas" (opt-in, default 0).
@@ -24855,6 +24882,21 @@ async function ensureTodayPost(uid, tz, now) {
     try {
       if (!planOrTrialOk(uid)) return { ok: false, reason: 'no_plan' };
       if (closedDaysOf(uid).has(weekdayOfYmd(hoy))) return { ok: false, reason: 'dia_cerrado' };
+      // (LOTE RITMO-DE-POSTEOS) Día fuera del ritmo del dueño: hoy no es
+      // día de posteo de este negocio — no se genera, no se promueve un
+      // borrador y no se agenda nada. El día vacío ES su elección (como
+      // el día frenado): ni deuda ni hueco. La PRUEBA queda fuera del
+      // freno (su secuencia de 3 posteos es seguida y no cambia: el
+      // ritmo manda desde la primera semana paga), por eso la puerta
+      // solo corre para cuentas que no están en prueba. Lo ya
+      // programado no se desprograma: el scheduler publica lo agendado
+      // como siempre; el ritmo gobierna lo que se arma y se agenda.
+      try {
+        const uRit = db.prepare('SELECT plan_status FROM users WHERE id = ?').get(uid);
+        if (!uRit || uRit.plan_status !== 'trial') {
+          if (!ritmoSetDe(uid).has(weekdayOfYmd(hoy))) return { ok: false, reason: 'dia_sin_ritmo' };
+        }
+      } catch (e) { /* sin lectura de estado: el ritmo no frena por error */ }
       // (LOTE PAUSA-DURABLE) Cuenta frenada: el embudo semanal ya
       // respetaba users.publishing_stopped; el ensure del día ni la
       // leía (una cuenta con freno administrativo recibía igual un
@@ -28077,6 +28119,33 @@ function closedDaysOf(uid) {
   } catch (e) { return new Set(); }
 }
 
+// 🎵 (LOTE RITMO-DE-POSTEOS · 2026-11-29 · orden del dueño) El ritmo de
+// posteos que el dueño elige en Ajustes: qué días de la semana postea su
+// negocio. users.ritmo_dias es una cadena de 7 caracteres '0'/'1'
+// (índice 0 = lunes ISO 1 … índice 6 = domingo ISO 7). Sin elección
+// guardada (o con un dato ilegible, o con menos de 2 activos — el mínimo
+// que la ruta de guardado exige) manda el predeterminado: los 7 días.
+// Es una preferencia del dueño, no un nivel: el precio no cambia y la
+// prueba de 3 días NO pasa por acá (su secuencia es seguida, como
+// siempre; el ritmo manda desde la primera semana paga).
+function ritmoDiasArrayDe(uid) {
+  const TODOS = [true, true, true, true, true, true, true];
+  try {
+    const u = db.prepare('SELECT ritmo_dias FROM users WHERE id = ?').get(uid);
+    const raw = String((u && u.ritmo_dias) || '');
+    if (!/^[01]{7}$/.test(raw)) return TODOS;
+    const arr = raw.split('').map((c) => c === '1');
+    if (arr.filter(Boolean).length < 2) return TODOS;
+    return arr;
+  } catch (e) { return TODOS; }
+}
+function ritmoSetDe(uid) {
+  const arr = ritmoDiasArrayDe(uid);
+  const s = new Set();
+  for (let i = 0; i < 7; i++) if (arr[i]) s.add(i + 1); // ISO 1=Lun..7=Dom
+  return s;
+}
+
 function assignScheduleSlots(uid, drafts) {
   const tz = userTz(uid);
   let bestHour = 19;
@@ -28100,6 +28169,13 @@ function assignScheduleSlots(uid, drafts) {
   };
   const out = new Map();
   const closedSet = closedDaysOf(uid);
+  // (LOTE RITMO-DE-POSTEOS) Los días fuera del ritmo del dueño tampoco
+  // reciben slots: la semana se arma SOLO en sus días elegidos. El
+  // asignador solo corre cuando no hay fecha explícita del dueño (su
+  // fecha a mano manda y no pasa por acá), igual que con los cierres.
+  const ritmoSet = ritmoSetDe(uid);
+  const sinSlotSet = new Set([...closedSet]);
+  for (let wd = 1; wd <= 7; wd++) if (!ritmoSet.has(wd)) sinSlotSet.add(wd);
   let off = 0, offStory = 0, guard = 0;
   for (const d of drafts) {
     const isStory = d.media_type === 'story';
@@ -28112,12 +28188,15 @@ function assignScheduleSlots(uid, drafts) {
       if (!cand) break;
       const k = ymdInTz(cand, tz);
       if (k && closedSet.has(weekdayOfYmd(k))) continue; // 🚪 día de cierre: no se programa
+      if (k && !ritmoSet.has(weekdayOfYmd(k))) continue; // 🎵 día fuera del ritmo del dueño: no se programa
       if (k && !tset.has(k)) { tset.add(k); iso = cand; break; }
     }
     if (isStory) offStory = o; else off = o;
     // Sin slot: si cierra TODOS los días no hay fallback posible (el de
-    // siempre podría caer en un día cerrado); queda sin asignar.
-    if (!iso && closedSet.size < 7) iso = slotAt(o++, hour);
+    // siempre podría caer en un día cerrado); queda sin asignar. Con el
+    // ritmo vale lo mismo: si entre cierres y días fuera de ritmo no
+    // queda ningún día posible, no hay fallback honesto.
+    if (!iso && sinSlotSet.size < 7) iso = slotAt(o++, hour);
     if (iso) out.set(d.id, iso);
     // (Si no hay slot —tz inválida—, se saltea: nunca scheduled_at=NULL.)
   }
@@ -28138,6 +28217,7 @@ function armarNextFeedSlot(uid) {
   let iso = slots.get(-1) || null;
   if (!iso) return null;
   const closedSet = closedDaysOf(uid);
+  const ritmoSetAF = ritmoSetDe(uid); // (LOTE RITMO-DE-POSTEOS) el avance salta también los días fuera del ritmo
   // (LOTE A · fix slot, hallazgo test-lote-a) El avance también tiene
   // que respetar los días con posteo PROGRAMADO: assignScheduleSlots
   // devuelve el primer día libre según programados, pero si ese día lo
@@ -28155,6 +28235,7 @@ function armarNextFeedSlot(uid) {
     if (!k) return iso;
     const hh = (wallInTz(iso, tz) || '').slice(11, 13) || '19';
     if (closedSet.has(weekdayOfYmd(k))) { iso = zonedWallToUtc(`${shiftDays(k, 1)} ${hh}:00`, tz); continue; }
+    if (!ritmoSetAF.has(weekdayOfYmd(k))) { iso = zonedWallToUtc(`${shiftDays(k, 1)} ${hh}:00`, tz); continue; } // 🎵 fuera del ritmo
     if (taken.has(k)) { iso = zonedWallToUtc(`${shiftDays(k, 1)} ${hh}:00`, tz); continue; }
     let clash = false;
     try {
@@ -28184,11 +28265,13 @@ function nextFreeReelSlot(uid) {
     for (const s of rows) { const k = ymdInTz(s.scheduled_at, tz); if (k) taken.add(k); }
   } catch (e) { /* sin bloqueos: el slot se busca igual */ }
   const closedSet = closedDaysOf(uid);
+  const ritmoSetReel = ritmoSetDe(uid); // (LOTE RITMO-DE-POSTEOS) el reel cae en un día de ritmo (mar/jue ∩ ritmo)
   for (let i = 1; i <= 60; i++) {
     const k = shiftDays(tzToday(tz), i);
     const wd = weekdayOfYmd(k);
     if (wd !== 2 && wd !== 4) continue;
     if (closedSet.has(wd)) continue;
+    if (!ritmoSetReel.has(wd)) continue;
     if (taken.has(k)) continue;
     return zonedWallToUtc(`${k} ${String(bestHour).padStart(2, '0')}:00`, tz);
   }
@@ -28230,6 +28313,7 @@ function proximosDiasLibres(uid, kind, excludePostId, n) {
   let bestHour = 19;
   try { const u = db.prepare('SELECT best_hour FROM users WHERE id = ?').get(uid); if (u && u.best_hour >= 9 && u.best_hour <= 21) bestHour = u.best_hour; } catch (e) { /* respaldo 19:00 */ }
   const closedSet = closedDaysOf(uid);
+  const ritmoSetDL = ritmoSetDe(uid); // (LOTE RITMO-DE-POSTEOS) las píldoras de cambio de día no ofrecen días fuera del ritmo
   const taken = diasLibresTomados(uid, kind, excludePostId);
   let curMonday = '';
   let curDia = '';
@@ -28247,6 +28331,7 @@ function proximosDiasLibres(uid, kind, excludePostId, n) {
     const wd = weekdayOfYmd(k);
     if (k === curDia) continue; // el día actual del posteo no es un cambio
     if (closedSet.has(wd)) continue;
+    if (!ritmoSetDL.has(wd)) continue; // 🎵 fuera del ritmo del dueño
     if (kind === 'video' && wd !== 2 && wd !== 4) continue;
     if (taken.has(k)) continue;
     const mon = mondayKeyOf(k);
@@ -50586,7 +50671,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1433';
+const BUILD_ID = '20261105-v1434';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

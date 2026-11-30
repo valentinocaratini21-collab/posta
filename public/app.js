@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1433';
+const PZ_BUILD = '20261105-v1434';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -31340,6 +31340,16 @@ function pzHoyPostDiaKey(p, tz) {
 // (lunes–domingo en la zona). n = días distintos con al menos un
 // publicado. La tira marca cada día: pub (salió), hoy (hoy sin salir),
 // fut (falta), vacio (pasó sin salir). Nunca inventa días.
+// días elegidos se completa con 3, y un día apagado no es deuda.
+function pzRitmoDias() {
+  try {
+    const r = (typeof ME !== 'undefined' && ME && Array.isArray(ME.ritmo_dias)) ? ME.ritmo_dias : null;
+    if (r && r.length === 7) return r.map((d) => !!d);
+  } catch (e) {}
+  return [true, true, true, true, true, true, true];
+}
+function pzRitmoActivos() { return pzRitmoDias().filter(Boolean).length; }
+
 function pzHoySemana(publicados, tz, ahora) {
   const dias = [];
   try {
@@ -31393,23 +31403,27 @@ function pzHoySemanaMiniHTML(sem, en, pendProg) {
     }).join('');
     const hoyIdx = dias.findIndex((d) => d && d.estado === 'hoy');
     const esDomingo = hoyIdx === 6;
-    // (n=0 gana al domingo: una semana vacía no «cumple 0/7» — recién arranca.)
-    const titulo = n >= 7 ? (en ? 'Week complete! 🎉' : '¡Semana completa! 🎉')
+    // (LOTE RITMO-DE-POSTEOS) El total de la semana es el ritmo del
+    // dueño (sus días elegidos), no 7 fijo: con 3 días elegidos, 3
+    // publicados ES la semana completa — nunca «3/7» como deuda.
+    const totalRitmo = Math.max(1, (typeof pzRitmoActivos === 'function') ? pzRitmoActivos() : 7);
+    // (n=0 gana al domingo: una semana vacía no «cumple 0/N» — recién arranca.)
+    const titulo = n >= totalRitmo ? (en ? 'Week complete! 🎉' : '¡Semana completa! 🎉')
       : n === 0 ? (en ? 'Your week is just starting' : 'Tu semana recién arranca')
-      : esDomingo ? (en ? `This week we hit ${n}/7 posts` : `esta semana cumplimos ${n}/7 posteos`)
-      : (en ? `${n}/7 posts, your week is on its way` : `${n}/7 posteos, tu semana viene en camino`);
+      : esDomingo ? (en ? `This week we hit ${n}/${totalRitmo} posts` : `esta semana cumplimos ${n}/${totalRitmo} posteos`)
+      : (en ? `${n}/${totalRitmo} posts, your week is on its way` : `${n}/${totalRitmo} posteos, tu semana viene en camino`);
     // (LOTE SIN-CHAT-REUBICACIÓN · 13/11 + LOTE VERDAD-INVITADO ·
     // Blind Barber P8) Sin nada programado: «Que Posty lo arme» para
     // TODOS. La preservación del chat del invitado de v1025 quedó
     // SUPERADA por este lote: la mini lo mandaba a un chat que no
     // arma la semana; el botón dispara el ensure con su propia
     // sesión (verificado con boot en la suite del lote).
-    const accion = n >= 7
-      ? (en ? 'We hit 7/7 — tomorrow a new week starts.' : 'cumplimos 7/7 — mañana arranca una nueva semana.')
+    const accion = n >= totalRitmo
+      ? (en ? `We hit ${n}/${totalRitmo} — tomorrow a new week starts.` : `cumplimos ${n}/${totalRitmo} — mañana arranca una nueva semana.`)
       : (Number(pendProg || 0) > 0)
         ? (en ? 'The next ones are in your feed, with their day and time.' : 'Los próximos están en tu feed, con su día y su hora.')
         : (en ? 'Nothing scheduled yet — Posty can build it.' : 'Todavía no hay nada programado — que lo arme Posty.');
-    const btnChat = (Number(pendProg || 0) > 0 || n >= 7) ? ''
+    const btnChat = (Number(pendProg || 0) > 0 || n >= totalRitmo) ? ''
       : `<button type="button" class="btn btn-primary btn-sm" data-pz-hoy-armar="1">${en ? 'Have Posty build it' : 'Que Posty lo arme'}</button>`;
     return `<div class="pz-semana-mini" aria-label="${en ? 'Week summary' : 'Resumen de la semana'}">${balls}</div>`
       + `<div class="pz-semana-insight">${pzIc('chartUp', 20)}<div><p><b>${titulo}</b> — ${accion}</p>${btnChat}</div></div>`;
@@ -31597,6 +31611,19 @@ function pzHoyTiraDetalleHTML(d, o) {
     const tz = (o && o.tz) || undefined;
     const labelsFull = en ? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] : ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
     const nombre = (labelsFull[d.idx] || '') + (d.esHoy ? (en ? ' · today' : ' · hoy') : d.esManana ? (en ? ' · tomorrow' : ' · mañana') : '');
+    // (LOTE RITMO-DE-POSTEOS) Día fuera del ritmo del dueño y sin
+    // posteo: no es un día vacío ni una falta — simplemente no es día
+    // de posteo de este negocio. La tarjeta lo dice en neutro (sin la
+    // promesa de las 9:00, que sería falsa, y sin «no salió ningún
+    // posteo», que lo presentaría como deuda). Si el día SÍ tiene un
+    // posteo (el dueño lo programó a mano), manda el posteo: esta
+    // rama solo corre sin posteo.
+    try {
+      const rdRitmo = (typeof pzRitmoDias === 'function') ? pzRitmoDias() : null;
+      if (rdRitmo && typeof d.idx === 'number' && d.idx >= 0 && d.idx < 7 && !rdRitmo[d.idx] && !d.post) {
+        return `<div class="pz-hoy-tira-detalle locked"><div class="t"><b>${esc(nombre)}</b><small>${en ? 'No post this day: it is not one of your posting days.' : 'Sin posteo: este día no es uno de tus días de posteo.'}</small></div></div>`;
+      }
+    } catch (e) {}
     if (!d.revelado) {
       const msg = d.esManana
         ? (en ? 'You’ll see its post as soon as today’s goes out.' : 'Su posteo se ve apenas salga el de hoy.')

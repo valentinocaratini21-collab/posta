@@ -508,6 +508,12 @@ try { db.exec(`ALTER TABLE posts ADD COLUMN caption_en TEXT DEFAULT ''`); } catc
 try { db.exec(`ALTER TABLE posts ADD COLUMN headline_en TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
 try { db.exec(`ALTER TABLE posts ADD COLUMN bilingual_status TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
 // SEMANA-DOS-IDIOMAS:END
+// LOTE RITMO-DE-POSTEOS (2026-11-29, orden del dueño): los días de la
+// semana en que Posty postea para el negocio, elegidos por el dueño en
+// Ajustes. Cadena de 7 caracteres '0'/'1' (índice 0 = lunes … 6 =
+// domingo). '' = sin elección guardada = los 7 días (máximo y
+// predeterminado). El mínimo de 2 días lo exige la ruta que guarda.
+try { db.exec(`ALTER TABLE users ADD COLUMN ritmo_dias TEXT NOT NULL DEFAULT ''`); } catch (e) { /* ya existe */ }
 db.exec(`CREATE TABLE IF NOT EXISTS hook_usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
