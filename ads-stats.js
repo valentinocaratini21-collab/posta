@@ -84,20 +84,36 @@ function diaDe(boost, ahoraMs) {
 // corriendo: meta_estado ACTIVE (leído del aviso real y persistido
 // por el refresco del panel), o el impulso recién creado con ids
 // (createBoost ya verificó los tres ACTIVE al crearlo, dentro de la
-// hora). Todo lo demás es «no sale», con su motivo:
+// hora). Cada estado de Meta tiene SU verdad, con su motivo:
+//  · en_revision — IN_PROCESS / PENDING_REVIEW / PENDING_PROCESSING
+//    / PREAPPROVED: Meta está revisando el aviso (el paso normal de
+//    todo aviso nuevo). NO es un error, NO está pausado y todavía
+//    no se puede afirmar que sale: sale=null y la tarjeta lo pinta
+//    con su estado propio, sin rojo. (LOTE ADS-PERFECTO: hasta este
+//    lote IN_PROCESS caía en «pausado» y la tarjeta gritaba «NO
+//    ESTÁ SALIENDO · tu aviso está pausado en Meta» — copia falsa
+//    sobre los boosts 26/27 del 30/11.)
 //  · sin_confirmar — la fila no tiene ids de Meta (la zombi) o
 //    todavía no hay lectura que la respalde: no se puede afirmar.
-//  · rechazado — Meta dejó el aviso WITH_ISSUES.
-//  · pausado — Meta lo tiene en cualquier otro estado no activo.
+//  · rechazado — Meta dejó el aviso WITH_ISSUES o DISAPPROVED.
+//  · pausado — Meta lo tiene pausado DE VERDAD (PAUSED /
+//    CAMPAIGN_PAUSED / ADSET_PAUSED): solo esos tres estados.
+//  · terminado — la campaña ya no existe (DELETED / ARCHIVED).
 // Para filas que no son 'active' no hay verdad que computar (null):
 // no son la tarjeta del impulso en curso.
+const ESTADOS_EN_REVISION = ['IN_PROCESS', 'PENDING_REVIEW', 'PENDING_PROCESSING', 'PREAPPROVED'];
+const ESTADOS_PAUSADOS = ['PAUSED', 'CAMPAIGN_PAUSED', 'ADSET_PAUSED'];
+const ESTADOS_TERMINADOS = ['DELETED', 'ARCHIVED'];
 function verdadDe(boost) {
   if (!boost || boost.status !== 'active') return null;
   if (!boost.meta_campaign_id) return { sale: false, motivo: 'sin_confirmar' };
   const est = String(boost.meta_estado || '');
   if (est === 'ACTIVE') return { sale: true, motivo: null };
-  if (est === 'WITH_ISSUES') return { sale: false, motivo: 'rechazado' };
-  if (est) return { sale: false, motivo: 'pausado' };
+  if (ESTADOS_EN_REVISION.includes(est)) return { sale: null, motivo: 'en_revision' };
+  if (est === 'WITH_ISSUES' || est === 'DISAPPROVED') return { sale: false, motivo: 'rechazado' };
+  if (ESTADOS_PAUSADOS.includes(est)) return { sale: false, motivo: 'pausado' };
+  if (ESTADOS_TERMINADOS.includes(est)) return { sale: false, motivo: 'terminado' };
+  if (est) return { sale: false, motivo: 'sin_confirmar' };
   const iniTxt = String(boost.created_at || '');
   const ini = Date.parse(iniTxt.replace(' ', 'T') + (/Z|[+-]\d{2}:?\d{2}$/.test(iniTxt) ? '' : 'Z'));
   if (Number.isFinite(ini) && (Date.now() - ini) < 3600000) return { sale: true, motivo: null };
@@ -196,4 +212,4 @@ function resultadosDe(boost, ahoraMs) {
   };
 }
 
-module.exports = { tarjetaDe, diaDe, statDelObjetivo, verdadDe, actualizadoHaceMin, resultadosDe };
+module.exports = { tarjetaDe, diaDe, statDelObjetivo, verdadDe, actualizadoHaceMin, ESTADOS_EN_REVISION, ESTADOS_PAUSADOS, ESTADOS_TERMINADOS, resultadosDe };

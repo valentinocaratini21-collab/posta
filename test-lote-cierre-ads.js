@@ -181,6 +181,11 @@ check('A19 · sellos del lote: BUILD v1189 ×1 en server.js (v1188 ×0), PZ_BUIL
   check('B7b · reembolsarImpulso: fallo de Stripe o sin cliente → ok:false (la urgencia la registra el llamador)',
     rf2.ok === false && rf2.motivo === 'reembolso_fallido' && rf3.ok === false);
   // B8 · el asiento sin_dato de la billetera: sin débito, tipo propio.
+  // (RE-PIN ADS-PERFECTO · 30/11) El motivo EXTERNO de la activación
+  // con ids pasa de 'anuncio_fallido' a 'creado_en_revision': la
+  // campaña SÍ quedó creada y la copia «no se pudo / no se gastó
+  // nada» era el defecto de los boosts 26/27. El asiento conserva
+  // su tipo activacion_* y sigue SIN débito (regla de oro).
   for (const motivoAct of ['activacion_sin_dato', 'activacion_fallida']) {
     const regs = [];
     let debito = false;
@@ -197,8 +202,8 @@ check('A19 · sellos del lote: BUILD v1189 ×1 en server.js (v1188 ×0), PZ_BUIL
         registrar: async (rec) => { regs.push(rec); },
       });
     } catch (e) { r = null; }
-    check(`B8 · impulsarConSaldo con ${motivoAct}: asiento tipo '${motivoAct}', SIN débito, motivo externo anuncio_fallido`,
-      r.ok === false && r.motivo === 'anuncio_fallido' && debito === false && regs.length === 1 && regs[0].tipo === motivoAct && regs[0].campaignId === 'C1');
+    check(`B8 · impulsarConSaldo con ${motivoAct}: asiento tipo '${motivoAct}', SIN débito, motivo externo creado_en_revision (RE-PIN ADS-PERFECTO)`,
+      r.ok === false && r.motivo === 'creado_en_revision' && debito === false && regs.length === 1 && regs[0].tipo === motivoAct && regs[0].campaignId === 'C1');
   }
   try { fs.rmSync(TMPB, { recursive: true, force: true }); } catch (e) {}
 

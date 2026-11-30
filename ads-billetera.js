@@ -234,7 +234,9 @@ async function cargarBilleteraARS(input) {
 // Si la creación devolvió { ok: false, motivo: 'activacion_fallida',
 // campaignId, adsetId, adId, error }, el ad SÍ existe en Meta pero quedó
 // pausado: se asienta como error con los ids (tipo 'activacion_fallida')
-// y hacia afuera el motivo sigue siendo 'anuncio_fallido' (SIN débito).
+// SIN débito. (LOTE ADS-PERFECTO: hacia afuera el motivo pasó a ser
+// 'creado_en_revision' — la campaña existe y decir «no se pudo» era
+// falso; supersede la redacción de CIERRE-ADS en este punto.)
 // Con motivo 'activacion_sin_dato' (LOTE CIERRE-ADS) el asiento es el
 // mismo pero con su tipo propio: Meta no devolvió ninguna lectura y la
 // campaña puede estar corriendo — el barrido la re-verifica.
@@ -354,16 +356,19 @@ async function impulsarConSaldo(input) {
   // El ad NO se creó (o se creó pero NO quedó activo): NO se debita nada.
   // (LOTE ADS-HARDENING-ACTIVACION) Si la activación falló, el ad SÍ
   // existe en Meta (pausado): queda asentado como error con los ids
-  // para revisión manual — mismo patrón que 'debito_fallido'. Hacia
-  // afuera el motivo sigue siendo 'anuncio_fallido' (sin débito ni cobro).
+  // para revisión manual — mismo patrón que 'debito_fallido'.
+  // (LOTE ADS-PERFECTO) Hacia afuera, la activación fallida sale como
+  // 'creado_en_revision' (la campaña existe); 'anuncio_fallido' queda
+  // solo para el rechazo de creación, donde el ad nunca existió.
   if (!anuncio || !anuncio.ok) {
     if (anuncio && (anuncio.motivo === 'activacion_fallida' || anuncio.motivo === 'activacion_sin_dato') && typeof registrar === 'function') {
       // (LOTE CIERRE-ADS · FIX 1) 'activacion_sin_dato' es la hermana
       // distinguible: el ad existe pero Meta no devolvió NINGUNA
       // lectura de estado — puede estar corriendo. Se asienta con su
       // propio tipo (y los ids) para que el barrido de reparación lo
-      // re-verifique; hacia afuera el motivo es el mismo
-      // 'anuncio_fallido' y tampoco se debita nada.
+      // re-verifique; tampoco se debita nada. (LOTE ADS-PERFECTO:
+      // hacia afuera ambos motivos de activación salen como
+      // 'creado_en_revision' — ver el return de abajo.)
       try {
         await registrar({
           tipo: anuncio.motivo, posteoId, ...(esARS ? { montoARS, feeCents } : { montoUSD, feeCents }), ref,
@@ -386,7 +391,18 @@ async function impulsarConSaldo(input) {
         });
       } catch (e) { /* el registro nunca tapa el motivo real */ }
     }
-    return no('anuncio_fallido', {
+    // (LOTE ADS-PERFECTO) Si la falla fue de ACTIVACIÓN, la campaña
+    // SÍ quedó creada en Meta (está en revisión o pausada a la
+    // espera del barrido): el motivo externo ya NO es
+    // 'anuncio_fallido' — esa copia («no se pudo / no se gastó
+    // nada») era falsa y habilitó el reintento que duplicó la
+    // campaña (boosts 26/27, 30/11). El motivo es
+    // 'creado_en_revision': el cliente lo trata como creado y la
+    // guarda del servidor reconoce la fila en el próximo toque.
+    // El rechazo de creación de verdad (el ad nunca existió)
+    // sigue siendo 'anuncio_fallido', sin débito, como siempre.
+    const esActivacion = !!(anuncio && (anuncio.motivo === 'activacion_fallida' || anuncio.motivo === 'activacion_sin_dato'));
+    return no(esActivacion ? 'creado_en_revision' : 'anuncio_fallido', {
       ...(anuncio && anuncio.campaignId ? { campaignId: anuncio.campaignId } : {}),
       ...(anuncio && anuncio.adsetId ? { adsetId: anuncio.adsetId } : {}),
       ...(anuncio && anuncio.adId ? { adId: anuncio.adId } : {}),
@@ -589,37 +605,64 @@ function setAutoTopup(db, userId, on) {
 //   el impulso activo con débito PARCIAL — el caso del impulso 25:
 //   la reparación le debitó la gestión y su pauta quedó
 //   comprometida en la billetera por decisión del dueño.
-function comprometidoEnActivos(db, userId) {
-  let boosts = [];
-  try {
-    boosts = db.prepare(`SELECT id, post_id, budget_cents, fee_cents, currency, created_at FROM ad_boosts WHERE user_id = ? AND status = 'active'`).all(userId);
-  } catch (e) { return 0; }
-  if (!boosts.length) return 0;
+// Los débitos de billetera asociados a UNA fila de ad_boosts (la
+// misma asociación por ref que usa comprometidoEnActivos: el fee por
+// 'boost_fee:<id>' y la pauta por '<kind>:u<uid>:p<post>:<monto>:<día>').
+// Devuelve centavos positivos (lo efectivamente debitado).
+function debitosDeBoost(db, userId, boost) {
+  if (!db || !boost) return 0;
   let txs = [];
   try {
     txs = db.prepare(`SELECT kind, amount_cents, ref FROM ad_transactions WHERE user_id = ? AND amount_cents < 0 AND kind IN ('boost_usd', 'boost_ars', 'boost_fee')`).all(userId);
-  } catch (e) { txs = []; }
-  const porBoost = new Map();
-  const sumar = (bid, cents) => porBoost.set(bid, (porBoost.get(bid) || 0) + cents);
-  for (const b of boosts) {
-    const dia = String(b.created_at || '').slice(0, 10);
-    for (const tx of txs) {
-      const ref = String(tx.ref || '');
-      if (tx.kind === 'boost_fee') {
-        if (ref === `boost_fee:${b.id}`) sumar(b.id, -Number(tx.amount_cents || 0));
-      } else if (dia && ref.startsWith(`${tx.kind}:u${userId}:p${b.post_id}:`) && ref.endsWith(`:${dia}`)) {
-        sumar(b.id, -Number(tx.amount_cents || 0));
-      }
+  } catch (e) { return 0; }
+  const dia = String(boost.created_at || '').slice(0, 10);
+  let deb = 0;
+  for (const tx of txs) {
+    const ref = String(tx.ref || '');
+    if (tx.kind === 'boost_fee') {
+      if (ref === `boost_fee:${boost.id}`) deb += -Number(tx.amount_cents || 0);
+    } else if (dia && ref.startsWith(`${tx.kind}:u${userId}:p${boost.post_id}:`) && ref.endsWith(`:${dia}`)) {
+      deb += -Number(tx.amount_cents || 0);
     }
   }
+  return deb;
+}
+
+// Lo comprometido de un boost: lo que su pauta (+ gestión) debe
+// contar como apartado. Con débito parcial, el resto; sin débito
+// pero CON campaña real en Meta, el total — la pauta ya quedó
+// comprometida en Meta aunque la billetera no se haya movido
+// (riel del cliente, o la activación que el barrido reparó).
+function comprometidoDeBoost(db, userId, boost) {
+  const debido = boost.currency === 'ARS'
+    ? Number(boost.budget_cents || 0)
+    : Number(boost.budget_cents || 0) + Number(boost.fee_cents || 0);
+  const deb = debitosDeBoost(db, userId, boost);
+  if (deb > 0) return Math.max(0, debido - deb);
+  if (boost.meta_campaign_id) return debido;
+  return 0;
+}
+
+function comprometidoEnActivos(db, userId) {
+  let boosts = [];
+  try {
+    // (LOTE ADS-PERFECTO) El universo es active + pending (antes
+    // solo 'active'): un boost pendiente ya comprometió su pauta.
+    boosts = db.prepare(`SELECT id, post_id, budget_cents, fee_cents, currency, created_at, meta_campaign_id FROM ad_boosts WHERE user_id = ? AND status IN ('active', 'pending')`).all(userId);
+  } catch (e) { return 0; }
+  if (!boosts.length) return 0;
   let total = 0;
   for (const b of boosts) {
-    const deb = porBoost.get(b.id) || 0;
-    if (!(deb > 0)) continue; // sin débito asociado: no es plata de la billetera
-    const debido = b.currency === 'ARS'
-      ? Number(b.budget_cents || 0)
-      : Number(b.budget_cents || 0) + Number(b.fee_cents || 0);
-    total += Math.max(0, debido - deb);
+    // (LOTE ADS-PERFECTO) Ya no se saltea la fila sin débito: si la
+    // campaña existe en Meta (meta_campaign_id), su pauta está
+    // comprometida sea cual sea su estado de revisión (IN_PROCESS
+    // incluido) — es el mismo universo que el admin suma en
+    // active_spend_cents. El caso 30/11: los boosts 26/27 (IN_PROCESS,
+    // sin débito de billetera) no contaban y la billetera ofrecía
+    // como disponible plata ya comprometida en dos campañas.
+    // Sin campaña (la zombi o el pendiente manual sin ids) y sin
+    // débito, no hay plata comprometida en ningún lado: 0, como antes.
+    total += comprometidoDeBoost(db, userId, b);
   }
   return total;
 }
@@ -736,6 +779,8 @@ module.exports = {
   getAutoTopup,
   setAutoTopup,
   comprometidoEnActivos,
+  comprometidoDeBoost,
+  debitosDeBoost,
   saldoDisponibleCents,
   repararFeeImpulso25,
 };

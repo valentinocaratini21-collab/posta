@@ -1206,6 +1206,10 @@ function anaBoostRecMotivo(motivo, monto, cobroId) {
       return anaT('El anuncio se creó en Meta pero no se pudo debitar de tu billetera. Quedó registrado para revisión manual — no se te cobró dos veces.', "The ad was created on Meta but couldn't be debited from your wallet. It was recorded for manual review — you weren't charged twice.");
     case 'ya_impulsado':
       return anaT('Ese posteo ya tiene una pauta activa. Elegí otro posteo.', "That post already has an active boost. Pick another post.");
+    case 'creado_en_revision':
+      return anaT('¡Listo! Tu aviso ya quedó creado y Meta lo está revisando. Cuando lo apruebe empieza a salir solo — no tenés que hacer nada más.', "Done! Your ad was created and Meta is reviewing it. Once approved it starts running on its own — nothing else to do.");
+    case 'ya_en_revision':
+      return anaT('Este posteo ya tiene un aviso creado en Meta y está en revisión. Cuando Meta lo confirme lo vas a ver corriendo acá.', "This post already has an ad created on Meta, currently in review. Once Meta confirms it, you will see it running here.");
     case 'sin_posteo':
       return anaT('Elegí primero el posteo al que le querés meter ads.', "First pick the post you want to boost.");
     case 'demo':
@@ -1634,7 +1638,28 @@ async function anaBilleteraImpulsar(btn) {
     // (LOTE RIEL-SUSCRIPCION v878) En MP el impulso se pide en pesos.
     const railMPi = anaEsMP();
     try { j = await api.post('/api/ads/billetera/impulsar', railMPi ? { posteoId, montoARS: monto } : { posteoId, montoUSD: monto }); } catch (e) { j = (e && e.data) || null; }
-    if (j && j.ok) {
+    // (LOTE ADS-PERFECTO) Sin respuesta (timeout/red): se re-lee la
+    // lista de impulsos antes de declarar un fracaso que puede ser
+    // falso — si el posteo ya tiene un boost creado, ese ES el
+    // resultado.
+    if (!j) {
+      try {
+        const rbA = await api.get('/api/ads/boosts');
+        const listaA = (rbA && Array.isArray(rbA.boosts)) ? rbA.boosts : [];
+        const halladoA = listaA.find((b) => Number(b.post_id) === Number(posteoId) && (b.status === 'active' || b.status === 'pending' || (b.status === 'error' && b.meta_campaign_id)));
+        if (halladoA) j = { ok: false, motivo: 'creado_en_revision', anuncioId: halladoA.meta_campaign_id || null };
+      } catch (e) {}
+    }
+    if (j && j.motivo === 'creado_en_revision') {
+      // (LOTE ADS-PERFECTO) La campaña SÍ se creó y Meta la revisa:
+      // se recarga todo y el mensaje es el verdadero, jamás el
+      // «no se pudo / no se gastó nada» del default.
+      if (anaBilleteraDatos) { anaBilleteraDatos.selId = 0; anaBilleteraDatos.selPost = null; }
+      await anaBoostRecLoad(true);
+      await anaBilleteraTabLoad();
+      const msgC = document.getElementById('anaBoostRecMsg');
+      if (msgC) msgC.textContent = anaBoostRecMotivo('creado_en_revision', monto);
+    } else if (j && j.ok) {
       const nuevoSaldo = Math.floor(Number(j.balance_cents || 0) / 100);
       // (LOTE ADS-PANTALLA) El posteo recién impulsado ya no se puede
       // volver a impulsar: sale de la selección antes de recargar, para

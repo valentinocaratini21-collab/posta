@@ -15589,7 +15589,7 @@ app.get('/api/ads/billetera/feed', requireAuth, async (req, res) => {
     rows = filtrarPosteosVivos(rows, await idsVivosEnFeed(db, uid));
     let impulsados = new Set();
     try {
-      impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND status IN ('pending','active')`).all(uid).map((r) => r.post_id));
+      impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND (status IN ('pending','active') OR (status = 'error' AND COALESCE(meta_campaign_id, '') != '' AND created_at >= datetime('now', '-48 hours')))`).all(uid).map((r) => r.post_id));
     } catch (e) { impulsados = new Set(); }
     // (LOTE VIDEO-VIVO) La miniatura del selector de Ads: un posteo de
     // video se ofrece por su PORTADA, nunca por el .mp4 — la grilla del
@@ -15890,7 +15890,7 @@ app.get('/api/ads/billetera/elegibles', requireAuth, async (req, res) => {
     const extra = soloIg.filter((r) => r.ig_media_id && !idsLocales.has(String(r.ig_media_id)));
     const todos = rows.concat(extra).sort((a, b) => String(b.published_at || '').localeCompare(String(a.published_at || '')));
     let impulsados = new Set();
-    try { impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND status IN ('pending','active')`).all(uid).map((r) => r.post_id)); } catch (e) { impulsados = new Set(); }
+    try { impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND (status IN ('pending','active') OR (status = 'error' AND COALESCE(meta_campaign_id, '') != '' AND created_at >= datetime('now', '-48 hours')))`).all(uid).map((r) => r.post_id)); } catch (e) { impulsados = new Set(); }
     // (LOTE REDISEÑO SIMPLE RS-4 · 9/11) ?incluir_impulsados=1: la hoja
     // «¿Cuál querés impulsar?» ve los ya impulsados (deshabilitados, no
     // ausentes) + el día de publicación. Sin el flag, la respuesta es
@@ -15960,7 +15960,7 @@ app.get('/api/ads/billetera/buscar', requireAuth, async (req, res) => {
       }
     } catch (e) { /* la portada nunca frena la búsqueda */ }
     let impulsados = new Set();
-    try { impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND status IN ('pending','active')`).all(uid).map((r) => r.post_id)); } catch (e) { impulsados = new Set(); }
+    try { impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND (status IN ('pending','active') OR (status = 'error' AND COALESCE(meta_campaign_id, '') != '' AND created_at >= datetime('now', '-48 hours')))`).all(uid).map((r) => r.post_id)); } catch (e) { impulsados = new Set(); }
     // (v846) El buscador también ve el feed entero: los medios de IG
     // sin fila local cuya caption trae la palabra se suman (mismo dedup
     // por ig_media_id que el picker).
@@ -16533,6 +16533,20 @@ app.post('/api/ads/billetera/impulsar', requireAuth, requireTrialValid, express.
     let yaActivo = null;
     try { yaActivo = db.prepare(`SELECT id FROM ad_boosts WHERE user_id = ? AND post_id = ? AND status IN ('pending','active') LIMIT 1`).get(uid, posteoId); } catch (e) { yaActivo = null; }
     if (yaActivo) return res.status(409).json({ ok: false, motivo: 'ya_impulsado' });
+    // (LOTE ADS-PERFECTO) La guarda cubre también lo CREADO NO
+    // CONFIRMADO: una fila 'error' CON los ids de Meta de las
+    // últimas 48 h es una campaña que SÍ existe (quedó en revisión
+    // o a la espera del barrido de reparación) — un segundo toque,
+    // otro dispositivo o un reintento tras timeout la RECONOCE en
+    // vez de crear otra. Es el hueco exacto de los boosts 26/27
+    // (30/11): la primera quedó 'error' con campaña creada y el
+    // reintento creó la segunda. Va ANTES del gate del fee, como
+    // ya_impulsado: re-tocar lo creado muestra su estado, no cobra
+    // ni frena por otra cosa. Pasadas las 48 h la ventana de
+    // reparación ya corrió y la decisión es del equipo (vía admin).
+    let creadoPrevio = null;
+    try { creadoPrevio = db.prepare(`SELECT id, meta_campaign_id FROM ad_boosts WHERE user_id = ? AND post_id = ? AND status = 'error' AND COALESCE(meta_campaign_id, '') != '' AND created_at >= datetime('now', '-48 hours') ORDER BY id DESC LIMIT 1`).get(uid, posteoId); } catch (e) { creadoPrevio = null; }
+    if (creadoPrevio) return res.status(409).json({ ok: false, motivo: 'ya_en_revision', anuncioId: creadoPrevio.meta_campaign_id || null });
     // (LOTE CIERRE-ADS · FIX 3b) Fee pendiente: frena acá — después
     // del ya_impulsado (re-tocar la campaña que corre muestra su
     // estado, no el gate) y antes de readiness/elegibilidad/creación:
@@ -16700,6 +16714,15 @@ app.post('/api/ads/billetera/impulsar', requireAuth, requireTrialValid, express.
           ? String(crError.metaError.user_msg || crError.metaError.user_title || '').slice(0, 300)
           : ((crError && (crError.code === 'ig_no_resuelto' || crError.code === 'ig_conflicto'))
             ? String(crError.message || '').slice(0, 300) : '');
+        // (LOTE ADS-PERFECTO) Si el error trae los ids, la campaña
+        // SÍ quedó creada (la activación no se pudo confirmar: es
+        // el caso del boost 26 — Meta la tenía IN_PROCESS). La fila
+        // 'error' con ids ya quedó asentada arriba para el barrido;
+        // hacia el cliente el resultado es el verdadero: creado y
+        // en revisión, jamás «anuncio fallido / no se gastó nada».
+        if (crError && crError.campaignId) {
+          return res.status(409).json({ ok: false, motivo: 'creado_en_revision', anuncioId: crError.campaignId, posteoId, montoUSD, dias: diasFinal, riel: 'cliente' });
+        }
         return res.status(409).json({ ok: false, motivo: motivoFreno, ...(metaMsg ? { meta_msg: metaMsg } : {}), ...(crError && crError.code === 'ig_fuera_de_conexion' ? { ig_duena: crError.igDuena || null, ig_conexion: Array.isArray(crError.igConexion) ? crError.igConexion : [] } : {}) });
       }
       db.prepare(`INSERT INTO ad_boosts
@@ -17217,6 +17240,18 @@ app.post('/api/ads/boost', requireAuth, requireTrialValid, async (req, res) => {
   if (!post || !post.ig_media_id) {
     return res.status(400).json({ error: 'Primero publiquemos ese posteo en Instagram, después lo potenciamos 🚀' });
   }
+  // (LOTE ADS-PERFECTO) Guarda anti-duplicado también en este
+  // endpoint (no tenía ninguna): un posteo con un impulso activo o
+  // pendiente no crea otro, y uno CREADO en Meta cuya confirmación
+  // quedó pendiente (fila 'error' con ids, últimas 48 h) se
+  // RECONOCE — la misma guarda del endpoint de billetera, para que
+  // ningún camino (botón, recomendación, reintento) duplique.
+  {
+    const yaB = db.prepare(`SELECT id FROM ad_boosts WHERE user_id = ? AND post_id = ? AND status IN ('pending','active') LIMIT 1`).get(req.session.userId, postId);
+    if (yaB) return res.status(409).json({ error: 'Este posteo ya está impulsado. Cuando termine este impulso vas a poder lanzar otro.' });
+    const creadoB = db.prepare(`SELECT id FROM ad_boosts WHERE user_id = ? AND post_id = ? AND status = 'error' AND COALESCE(meta_campaign_id, '') != '' AND created_at >= datetime('now', '-48 hours') LIMIT 1`).get(req.session.userId, postId);
+    if (creadoB) return res.status(409).json({ error: 'Este posteo ya tiene un aviso creado en Meta y está en revisión. Cuando Meta lo confirme lo vas a ver corriendo acá.', creado_en_revision: true });
+  }
   // COMPUERTA (2026-10-21): pre-flight ANTES de tocar la billetera. Si el posteo no
   // se puede pautar (sin IG, sin Página autorizada o no elegible en Meta), se rechaza
   // acá: sin débito, sin boost creado, sin plata retenida.
@@ -17287,6 +17322,20 @@ app.post('/api/ads/boost', requireAuth, requireTrialValid, async (req, res) => {
         ctx: { token: gate.suat, adAccountId: gate.adAccountId, igAccountIds: gate.igAccountIds || [], igAccounts: gate.igAccounts || [], publicadaUsername: gate.publicadaUsername || '', businessId: gate.businessId || '' },
       });
     } catch (e) {
+      // (LOTE ADS-PERFECTO) Error CON ids = la campaña SÍ quedó
+      // creada (la activación no se confirmó: Meta la revisa). Se
+      // asienta la fila 'error' con los ids — la guarda la reconoce
+      // y el barrido la repara — y la copia es la verdadera: jamás
+      // «no se pudo» sobre un aviso que existe.
+      if (e && e.campaignId) {
+        try {
+          const beC = db.prepare(`INSERT INTO ad_boosts
+            (user_id, post_id, ig_media_id, budget_cents, fee_cents, spend_cents, currency, status, meta_campaign_id, meta_adset_id, meta_ad_id, objective, duration_days, error)
+            VALUES (?,?,?,0,0,0,?,'error',?,?,?,'engagement',?,'activación sin confirmar en Meta (ADS-PERFECTO): la campaña quedó creada y en revisión')`)
+            .run(req.session.userId, postId, post.ig_media_id, monedaCuentaBoost || 'USD', e.campaignId, e.adsetId || '', e.adId || '', AD_DEFAULT_DAYS);
+          return res.status(409).json({ error: 'Tu aviso ya quedó creado y Meta lo está revisando. En un rato lo vas a ver corriendo acá.', creado_en_revision: true, launched: true, boost_id: beC.lastInsertRowid });
+        } catch (e2) {}
+      }
       return res.status(409).json({ error: 'No se pudo lanzar la pauta en Meta. No se debitó nada.', launch_error: String(e.message || e).slice(0, 300) });
     }
     const brC = db.prepare(`INSERT INTO ad_boosts
@@ -17333,6 +17382,19 @@ app.post('/api/ads/boost', requireAuth, requireTrialValid, async (req, res) => {
         ctx: gate.via === 'cliente' ? { token: gate.suat, adAccountId: gate.adAccountId, igAccountIds: gate.igAccountIds || [], igAccounts: gate.igAccounts || [], publicadaUsername: gate.publicadaUsername || '', businessId: gate.businessId || '' } : null,
       });
     } catch (e) {
+      // (LOTE ADS-PERFECTO) Error CON ids = campaña creada en
+      // revisión, igual que en el riel cliente: fila 'error' con
+      // ids + copia verdadera (sin débito: el débito de este flujo
+      // va DESPUÉS de crear, y no se llega a él).
+      if (e && e.campaignId) {
+        try {
+          const beH = db.prepare(`INSERT INTO ad_boosts
+            (user_id, post_id, ig_media_id, budget_cents, fee_cents, spend_cents, currency, status, meta_campaign_id, meta_adset_id, meta_ad_id, objective, duration_days, error)
+            VALUES (?,?,?,?,?,?,?,'error',?,?,?,'engagement',?,'activación sin confirmar en Meta (ADS-PERFECTO): la campaña quedó creada y en revisión')`)
+            .run(req.session.userId, postId, post.ig_media_id, budgetCents, fee_cents, spendCents, monedaCuentaBoost, e.campaignId, e.adsetId || '', e.adId || '', AD_DEFAULT_DAYS);
+          return res.status(409).json({ error: 'Tu aviso ya quedó creado y Meta lo está revisando. En un rato lo vas a ver corriendo acá.', creado_en_revision: true, launched: true, boost_id: beH.lastInsertRowid });
+        } catch (e2) {}
+      }
       return res.status(409).json({ error: 'No se pudo lanzar la pauta en Meta. No se debitó nada.', launch_error: String(e.message || e).slice(0, 300) });
     }
     try {
@@ -17543,6 +17605,127 @@ app.get('/api/admin/ads', (req, res) => {
   } catch (e) {}
   res.json({ ok: true, pending, ads_configured: metaAds.adsConfigured(),
     earned_cents: earned, wallets_total_cents: walletsTotal, active_spend_cents: spent });
+});
+
+// ---------- (LOTE ADS-PERFECTO) Pausa / degradación de UN impulso ----------
+// POST /api/admin/ads/pausar-impulso { boost_id } — la operación de
+// «solo pausar» que el producto no tenía: las demás acciones admin
+// recrean (reparar-impulso) o reactivan (reconciliar-huerfanas), y
+// no había forma de cortar UN impulso sin efectos colaterales.
+// Lee el estado REAL en Meta por los dos rieles (cliente primero,
+// casa después — leer en la cuenta equivocada devuelve vacío,
+// nunca un estado ajeno) y:
+//  · Campaña ARCHIVED/DELETED o ilegible en ambos rieles →
+//    DEGRADACIÓN sin recreación: la fila pasa a su estado terminal
+//    honesto ('error', «campaña eliminada en Meta»), sin crear
+//    nada. Es el caso del boost 26: el dueño archivó la campaña en
+//    Ads Manager y la fila seguía 'active', con su tarjeta gemela
+//    en la pantalla y sus US$20 sumando en active_spend_cents.
+//  · Campaña viva → se pausa en Meta (pausarCampanaAds) y la fila
+//    queda 'finished' con meta_estado PAUSED: su estado verdadero.
+// Lo económico, por la REGLA DE ORO (si no corre, no se cobra),
+// con el gasto real persistido en la fila (last_spend_cents):
+//  · Gasto US$0 y hubo débito de billetera asociado → re-crédito
+//    del débito (tope: lo debido) como asiento 'boost_reintegro'
+//    con ref pausa_boost:<id> — idempotente: si el asiento ya
+//    existe no se acredita dos veces. Es el caso del boost 27:
+//    US$22 debitados (pauta + gestión) y US$0 gastados en Meta →
+//    vuelven enteros a la billetera.
+//  · Fee cobrado por la costura (ad_fees 'cobrado' con
+//    stripe_payment_intent) y gasto US$0 → reembolso a la fuente
+//    con destacadoCobro.reembolsarImpulso (idempotente por
+//    cobroId; el gatillo admin que le faltaba) y la fila del fee
+//    queda 'reembolsado'. Un fee 'pendiente_fallo'/'sin_medio'
+//    queda 'anulado': nunca se cobró y el impulso ya no corre —
+//    no se le cobra gestión a nadie por un aviso muerto. Con
+//    gasto > 0 el fee queda como está: el aviso corrió y la
+//    gestión se hizo.
+//  · Gasto > 0 → la pauta no vuelve (se gastó de verdad) y el
+//    endpoint lo reporta en gasto_cents.
+// NUNCA crea campañas ni anuncios: es la vía de cierre.
+app.post('/api/admin/ads/pausar-impulso', async (req, res) => {
+  const token = process.env.ADMIN_TOKEN || '';
+  if (!token || req.query.token !== token) return res.status(403).json({ error: 'no autorizado' });
+  const boostId = Number((req.body || {}).boost_id || 0);
+  if (!boostId) return res.status(400).json({ ok: false, motivo: 'sin_boost_id' });
+  let fila = null;
+  try { fila = db.prepare('SELECT * FROM ad_boosts WHERE id = ?').get(boostId); } catch (e) {}
+  if (!fila) return res.status(404).json({ ok: false, motivo: 'sin_fila' });
+  if (fila.status === 'finished' || fila.status === 'error') {
+    return res.json({ ok: true, boost_id: boostId, accion: 'ya_cerrado', fila_status: fila.status });
+  }
+  const uid = fila.user_id;
+  const campaignId = String(fila.meta_campaign_id || '');
+  const connP = getAdsConnection(uid);
+  const ctxCliP = (connP && connP.suat && connP.primary_ad_account_id)
+    ? { token: connP.suat, adAccountId: connP.primary_ad_account_id, igAccountIds: connP.ig_account_ids || [], igAccounts: connP.ig_accounts || [] } : null;
+  let estadoMeta = null;
+  if (campaignId) {
+    for (const ctx of [ctxCliP, null]) {
+      try { const l = await metaAds.leerEstadoRealBoost({ campaignId, adsetId: fila.meta_adset_id || '', adId: fila.meta_ad_id || '', ctx }); if (l && l.estado) { estadoMeta = l.estado; break; } } catch (e) {}
+    }
+  }
+  const muerta = !estadoMeta || estadoMeta === 'ARCHIVED' || estadoMeta === 'DELETED';
+  let accion = '';
+  if (muerta) {
+    const motivoTxt = campaignId
+      ? 'campaña eliminada en Meta — la fila se degradó sin recrear nada (pausa/degradación ADS-PERFECTO)'
+      : 'impulso sin campaña en Meta — la fila se degradó sin recrear nada (pausa/degradación ADS-PERFECTO)';
+    try { db.prepare(`UPDATE ad_boosts SET status = 'error', error = ?, meta_estado = ? WHERE id = ?`)
+      .run(motivoTxt, estadoMeta || 'ARCHIVED', boostId); } catch (e) {}
+    accion = 'degradado';
+  } else {
+    let pausa = { ok: false };
+    for (const ctx of [ctxCliP, null]) {
+      try { pausa = await metaAds.pausarCampanaAds(campaignId, ctx); } catch (e) { pausa = { ok: false }; }
+      if (pausa && pausa.ok) break;
+    }
+    if (!pausa || !pausa.ok) return res.status(502).json({ ok: false, motivo: 'pausa_fallida', estado_meta: estadoMeta });
+    try { db.prepare(`UPDATE ad_boosts SET status = 'finished', error = ?, meta_estado = 'PAUSED' WHERE id = ?`)
+      .run('pausado por el equipo — pausa admin ADS-PERFECTO (sin recreación)', boostId); } catch (e) {}
+    accion = 'pausado';
+  }
+  // ── Lo económico (regla de oro), idempotente ──
+  const gastoCents = Number(fila.last_spend_cents || 0);
+  let reintegroCents = 0;
+  if (gastoCents <= 0) {
+    try {
+      const deb = adsBilletera.debitosDeBoost(db, uid, fila);
+      if (deb > 0) {
+        const debido = Number(fila.budget_cents || 0) + Number(fila.fee_cents || 0);
+        const monto = Math.min(deb, debido > 0 ? debido : deb);
+        const refR = `pausa_boost:${boostId}`;
+        const yaR = db.prepare(`SELECT id FROM ad_transactions WHERE user_id = ? AND ref = ? LIMIT 1`).get(uid, refR);
+        if (!yaR && monto > 0) {
+          await adWalletMove(uid, monto, 'boost_reintegro', refR);
+          reintegroCents = monto;
+        }
+      }
+    } catch (e) { console.error('[ads] pausar-impulso: re-crédito falló', boostId, String((e && e.message) || e)); }
+  }
+  let feeInfo = { estado: null, accion: 'sin_fee' };
+  try {
+    const feeRow = campaignId ? db.prepare(`SELECT * FROM ad_fees WHERE user_id = ? AND campana_ref = ? ORDER BY id DESC LIMIT 1`).get(uid, `meta:${campaignId}`) : null;
+    if (feeRow) {
+      feeInfo.estado = String(feeRow.estado || '');
+      if (gastoCents > 0) feeInfo.accion = 'queda (el aviso gastó)';
+      else if (feeRow.estado === 'cobrado' && feeRow.stripe_payment_intent) {
+        const rf = await destacadoCobro.reembolsarImpulso({ client: stripeBilling.stripeClient(), cobroId: feeRow.stripe_payment_intent });
+        if (rf && rf.ok) {
+          try { db.prepare(`UPDATE ad_fees SET estado = 'reembolsado', detalle = ? WHERE id = ?`).run(`reembolso por pausa/degradación ADS-PERFECTO · refund ${rf.refundId || ''}`, feeRow.id); } catch (e) {}
+          feeInfo = { estado: 'cobrado', accion: 'reembolsado', refund_id: rf.refundId || null };
+        } else {
+          feeInfo = { estado: 'cobrado', accion: 'reembolso_fallido', motivo: (rf && rf.motivo) || '' };
+        }
+      } else if (feeRow.estado === 'pendiente_fallo' || feeRow.estado === 'sin_medio') {
+        try { db.prepare(`UPDATE ad_fees SET estado = 'anulado', detalle = ? WHERE id = ?`).run('anulado por pausa/degradación ADS-PERFECTO: el impulso no corre y el fee nunca se cobró', feeRow.id); } catch (e) {}
+        feeInfo.accion = 'anulado';
+      } else feeInfo.accion = 'sin_cambio';
+    }
+  } catch (e) { feeInfo = { estado: null, accion: 'error_lectura' }; }
+  let filaPost = null;
+  try { filaPost = db.prepare('SELECT status FROM ad_boosts WHERE id = ?').get(boostId); } catch (e) {}
+  res.json({ ok: true, boost_id: boostId, accion, estado_meta: estadoMeta, fila_status: filaPost ? filaPost.status : null, gasto_cents: gastoCents, reintegro_cents: reintegroCents, fee: feeInfo });
 });
 
 // ---------- (LOTE ADS-DESTRABE-VERDAD) Reparación de un impulso ----------
@@ -50671,7 +50854,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1435';
+const BUILD_ID = '20261105-v1436';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

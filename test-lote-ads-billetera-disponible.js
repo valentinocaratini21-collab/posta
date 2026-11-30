@@ -90,7 +90,11 @@ console.log('— §B: neteo y reparación (node:sqlite, módulo real)');
 function nuevaDB() {
   const db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE ad_wallets (user_id INTEGER PRIMARY KEY, balance_cents INTEGER NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD');
-  CREATE TABLE ad_boosts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, post_id INTEGER, ig_media_id TEXT DEFAULT '', budget_cents INTEGER NOT NULL DEFAULT 0, fee_cents INTEGER NOT NULL DEFAULT 0, spend_cents INTEGER NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD', status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL DEFAULT (datetime('now')));
+  -- RE-PIN ADS-PERFECTO (30/11): el esquema mínimo suma meta_campaign_id — la columna existe en
+  -- producción desde siempre y comprometidoEnActivos ahora la lee (un boost sin débito pero CON
+  -- campaña compromete su pauta entera: la regla de los boosts 26/27). Las filas de esta suite no
+  -- cargan campaña, así que §B1/§B4/§B5/§E conservan sus valores por el camino debido − débito.
+  CREATE TABLE ad_boosts (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, post_id INTEGER, ig_media_id TEXT DEFAULT '', budget_cents INTEGER NOT NULL DEFAULT 0, fee_cents INTEGER NOT NULL DEFAULT 0, spend_cents INTEGER NOT NULL DEFAULT 0, currency TEXT NOT NULL DEFAULT 'USD', status TEXT NOT NULL DEFAULT 'pending', meta_campaign_id TEXT DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));
   CREATE TABLE ad_transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'topup', amount_cents INTEGER NOT NULL DEFAULT 0, balance_after INTEGER NOT NULL DEFAULT 0, ref TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')));`);
   return db;
 }

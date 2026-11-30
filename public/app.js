@@ -3563,7 +3563,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1435';
+const PZ_BUILD = '20261105-v1436';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -23571,7 +23571,15 @@ function pzAdsHistorialHTML(boosts) {
     if (b.status === 'active') return chip('#E6F7EE', '#1FA855', en ? 'Active' : 'Activo');
     if (b.status === 'pending') return chip('#FFF3D6', '#8A6D00', en ? 'Pending' : 'Pendiente');
     if (b.status === 'finished') return chip('#EDF1F5', '#47617A', en ? 'Finished' : 'Terminado');
+    if (b.status === 'error' && b.meta_campaign_id) {
+      const meAds = String(b.meta_estado || '');
+      if (meAds === 'IN_PROCESS' || meAds === 'PENDING_REVIEW' || meAds === 'PENDING_PROCESSING' || meAds === 'PREAPPROVED') return chip('#E8F1FA', '#1B6FA0', en ? 'In review' : 'En revisión');
+      if (meAds === 'ARCHIVED' || meAds === 'DELETED') return chip('#EDF1F5', '#47617A', en ? 'Ended' : 'Terminado');
+      return chip('#FDECEC', '#B3261E', en ? 'Needs review' : 'Revisar');
+    }
     if (b.status === 'error') return chip('#FDECEC', '#B3261E', en ? 'Needs review' : 'Revisar');
+    if (b.status === 'active' && (b.meta_estado === 'PAUSED' || b.meta_estado === 'CAMPAIGN_PAUSED' || b.meta_estado === 'ADSET_PAUSED')) return chip('#FFF3D6', '#8A6D00', en ? 'Paused' : 'Pausado');
+    if (b.status === 'active' && (b.meta_estado === 'WITH_ISSUES' || b.meta_estado === 'DISAPPROVED')) return chip('#FDECEC', '#B3261E', en ? 'Rejected' : 'Rechazado');
     return chip('#EDF1F5', '#47617A', String(b.status || ''));
   };
   return list.slice(0, 5).map((b) => {
@@ -23646,6 +23654,25 @@ function pzAdsImpulsoTarjetaHTML(b) {
   // Meta no confirma que el aviso está corriendo, la tarjeta lo dice
   // («Tu aviso no está saliendo» + el motivo) — nunca IMPULSANDO ni
   // conteo de días sobre un aviso que no corre.
+  // (LOTE ADS-PERFECTO) EN REVISIÓN es un estado propio y honesto:
+  // Meta revisa todo aviso nuevo (IN_PROCESS) — no es un error, no
+  // está pausado y no va en rojo. La tarjeta lo dice en neutro,
+  // sobre el mismo vidrio de la tarjeta que corre.
+  if (t.verdad && t.verdad.motivo === 'en_revision') {
+    return `<div style="background:linear-gradient(168deg,#3EA6DB 0%,#2793C8 34%,#1B6FA0 68%,#0A1E33 100%);border:1.5px solid rgba(255,255,255,.35);border-radius:18px;padding:13px 14px;box-shadow:0 6px 18px rgba(10,30,51,.28);margin-top:12px;color:#fff">`
+      + `<div style="display:flex;align-items:center;gap:10px">${thumb}<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700;line-height:1.3">${esc(titulo)}</div><div style="font-size:11.5px;color:rgba(255,255,255,.78)">${esc(en ? 'Post' : 'Posteo')} #${esc(String(b.post_id || '?'))}</div></div>`
+      + `<span style="display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:10.5px;font-weight:700;border-radius:20px;padding:2px 8px;flex:none">${esc(en ? 'IN REVIEW' : 'EN REVISIÓN')}</span></div>`
+      + `<p style="margin:12px 0 0;font-size:13px;font-weight:600">${esc(en ? 'Meta is reviewing your ad.' : 'Meta está revisando tu aviso.')}</p>`
+      + `<p style="margin:4px 0 0;font-size:12px;color:rgba(255,255,255,.85)">${esc(en ? 'It is the normal check for every new ad. Once approved it starts running on its own — you do not need to do anything else.' : 'Es el control normal de todo aviso nuevo. Cuando lo apruebe, empieza a salir solo — no tenés que hacer nada más.')}</p></div>`;
+  }
+  // (LOTE ADS-PERFECTO) TERMINADO: la campaña ya no existe en Meta
+  // (archivada o eliminada) — se dice en neutro, sin rojo de error.
+  if (t.verdad && t.verdad.motivo === 'terminado') {
+    return `<div style="background:#fff;border:1.5px solid #d7dee5;border-radius:18px;padding:13px 14px;box-shadow:0 2px 10px rgba(90,70,20,.07);margin-top:12px">`
+      + `<div style="display:flex;align-items:center;gap:10px">${thumb}<div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700;line-height:1.3">${esc(titulo)}</div><div style="font-size:11.5px;color:#7c8fa3">${esc(en ? 'Post' : 'Posteo')} #${esc(String(b.post_id || '?'))}</div></div>`
+      + `<span style="display:inline-block;background:#EDF1F5;color:#47617A;font-size:10.5px;font-weight:700;border-radius:20px;padding:2px 8px;flex:none">${esc(en ? 'ENDED' : 'TERMINADO')}</span></div>`
+      + `<p style="margin:12px 0 0;font-size:12.5px;color:#47617A">${esc(en ? 'This boost already ended on Meta.' : 'Este impulso ya terminó en Meta.')}</p></div>`;
+  }
   if (t.verdad && t.verdad.sale === false) {
     const motivos = {
       sin_confirmar: en ? "We couldn't confirm your ad on Meta." : 'No pudimos confirmar tu aviso en Meta.',
@@ -23739,7 +23766,22 @@ function pzAdsResultadosHTML(b) {
 // armada. Sin activos (o sin datos cargados), no pinta nada — la
 // pantalla queda como siempre.
 function pzAdsImpulsosActivosHTML() {
-  const list = (Array.isArray(pzAdsBoosts) ? pzAdsBoosts : []).filter((b) => b && (b.status === 'active' || b.zombi) && b.tarjeta);
+  const activosAds = (Array.isArray(pzAdsBoosts) ? pzAdsBoosts : []).filter((b) => b && (b.status === 'active' || b.zombi) && b.tarjeta);
+  // (LOTE ADS-PERFECTO) UNA tarjeta por posteo: si un posteo tiene
+  // más de un boost en la lista (el duplicado histórico 26/27), la
+  // tarjeta muestra el VIGENTE — el que está saliendo de verdad;
+  // si ninguno sale, el más nuevo — y el resto queda como
+  // historial interno, no como tarjetas gemelas.
+  const porPosteoAds = new Map();
+  for (const b of activosAds) {
+    const kAds = Number(b.post_id || 0);
+    const prevAds = porPosteoAds.get(kAds);
+    if (!prevAds) { porPosteoAds.set(kAds, b); continue; }
+    const saleBAds = !!(b.tarjeta && b.tarjeta.verdad && b.tarjeta.verdad.sale === true);
+    const salePAds = !!(prevAds.tarjeta && prevAds.tarjeta.verdad && prevAds.tarjeta.verdad.sale === true);
+    if ((saleBAds && !salePAds) || (saleBAds === salePAds && Number(b.id) > Number(prevAds.id))) porPosteoAds.set(kAds, b);
+  }
+  const list = [...porPosteoAds.values()];
   if (!list.length) return '';
   return `<section>${list.map(pzAdsImpulsoTarjetaHTML).join('')}</section>`;
 }
@@ -24560,7 +24602,7 @@ async function pzAdsImpulsar(monto, btn) {
   let j = null;
   try { j = await pzBoostConfirmar(btn, true); } catch (e) { j = null; }
   if (btn) { btn.disabled = false; if (txt0) btn.textContent = txt0; }
-  if (j && j.ok) {
+  if (j && (j.ok || j.motivo === 'creado_en_revision')) {
     try { await pzAdsRefrescar(); } catch (e) {}
   } else if (!j) {
   } else if (j && j.motivo === 'audiencia_pendiente') {
@@ -25054,6 +25096,10 @@ function pzBoostMotivo(motivo, monto, cobroId) {
       return gzT('El impulso todavía no está habilitado en tu cuenta.', 'Boosting isn’t enabled on your account yet.');
     case 'ya_impulsado':
       return gzT('Ese posteo ya tiene una pauta activa. Elegí otro posteo.', 'That post already has an active boost. Pick another post.');
+    case 'creado_en_revision':
+      return gzT('¡Listo! Tu aviso ya quedó creado y Meta lo está revisando. Cuando lo apruebe empieza a salir solo — no tenés que hacer nada más.', 'Done! Your ad was created and Meta is reviewing it. Once approved it starts running on its own — nothing else to do.');
+    case 'ya_en_revision':
+      return gzT('Este posteo ya tiene un aviso creado en Meta y está en revisión. Cuando Meta lo confirme lo vas a ver corriendo acá.', 'This post already has an ad created on Meta, currently in review. Once Meta confirms it, you will see it running here.');
     case 'sin_posteo':
       return gzT('Elegí primero el posteo al que le querés meter ads.', 'First pick the post you want to boost.');
     case 'cobro_sin_acreditar':
@@ -25243,6 +25289,22 @@ async function pzBoostLoad(opts) {
   const s = pzBoostState || (pzBoostState = pzBoostNewState());
   s.billetera = (bil && bil.ok) ? bil : { balance_cents: 0, currency: 'USD', montos_usd: [20, 50, 100], billing_provider: null };
   s.elegibles = (elig && elig.ok && Array.isArray(elig.elegibles)) ? elig.elegibles.map((e) => pzBoostNormPost(e)).filter(Boolean) : [];
+  // (LOTE ADS-PERFECTO) Los boosts reales se leen también en la
+  // carga: un posteo con un boost CREADO en Meta aunque su fila no
+  // esté 'active' (quedó en revisión tras crear) se marca
+  // ya_impulsado acá — la tarjeta no lo vuelve a ofrecer para
+  // impulsar (era el hueco que dejaba crear un tercer aviso con
+  // los boosts 26/27 en revisión).
+  try {
+    const rbAds = await getAds('/api/ads/boosts').catch(() => null);
+    if (rbAds && rbAds.ok && Array.isArray(rbAds.boosts)) {
+      pzAdsBoosts = rbAds.boosts;
+      const creadosAds = new Set(rbAds.boosts
+        .filter((b) => b && (b.status === 'active' || b.status === 'pending' || (b.status === 'error' && b.meta_campaign_id)))
+        .map((b) => Number(b.post_id)));
+      if (creadosAds.size) for (const e of s.elegibles) { if (creadosAds.has(Number(e.post_id))) e.ya_impulsado = true; }
+    }
+  } catch (e) {}
   s.adsReady = (elig && elig.ok) ? !!elig.ads_ready : null;
   s.motivoGate = (elig && elig.ok && !elig.ads_ready) ? String(elig.motivo || 'page_not_authorized') : '';
   s.motivoIg = (elig && elig.ok) ? String(elig.motivo_ig_username || '') : '';
@@ -26190,7 +26252,10 @@ async function pzAdsAudienciaSale(btn) {
   s.audienciaKey = pzAdsAudienciaKey(p, monto);
   s.audienciaVisible = false;
   const j = await pzBoostConfirmar(btn);
-  if (j && j.ok) {
+  if (j && (j.ok || j.motivo === 'creado_en_revision')) {
+    // (LOTE ADS-PERFECTO) Creado en revisión = éxito con
+    // confirmación pendiente: refresca la vista (la tarjeta del
+    // posteo pasa a «EN REVISIÓN») y NO cae en el fallback de error.
     try { if (document.getElementById('pzAdsRoot')) await pzAdsRefrescar(); } catch (e) {}
   } else if (j && j.motivo && j.motivo !== 'audiencia_pendiente') {
     // (LOTE CIERRE-ADS · FIX 2.6) El fallback ya NO se saltea cuando
@@ -26306,6 +26371,19 @@ async function pzBoostConfirmar(btn, enTarjeta) {
   body.dias = Number(s.selDias) || 7;
   try { j = await api.post('/api/ads/billetera/impulsar', body); } catch (e) { j = (e && e.data) || null; }
   if (btn) btn.disabled = false;
+  // (LOTE ADS-PERFECTO) Sin respuesta (timeout o corte de red):
+  // antes de declarar un fracaso que puede ser falso, se re-lee la
+  // lista de impulsos del servidor — si el posteo ya tiene un
+  // boost creado (activo, pendiente o 'error' con campaña), el
+  // resultado ES ese boost creado, no un «no se pudo».
+  if (!j) {
+    try {
+      const rb = await api.get('/api/ads/boosts');
+      const lista = (rb && Array.isArray(rb.boosts)) ? rb.boosts : [];
+      const hallado = lista.find((b) => Number(b.post_id) === Number(p.post_id) && (b.status === 'active' || b.status === 'pending' || (b.status === 'error' && b.meta_campaign_id)));
+      if (hallado) j = { ok: false, motivo: 'creado_en_revision', anuncioId: hallado.meta_campaign_id || null };
+    } catch (e) {}
+  }
   if (j && j.ok) {
     s.boostError = null; // (LOTE ADS-CREACIÓN-2) éxito: no queda error de un intento anterior
     const key = pzBoostKey(p);
@@ -26322,6 +26400,22 @@ async function pzBoostConfirmar(btn, enTarjeta) {
     pzBoostMarcarImpulsado((p.solo_ig && j.posteoId) ? Number(j.posteoId) : Number(p.post_id));
     if (!enTarjeta) pzBoostPintarExito(p, monto);
     try { const diasOk = Number(j.dias) || Number(s.selDias) || 7; toast(gzT('✓ Posteo impulsado por ' + diasOk + ' días', '✓ Post boosted for ' + diasOk + ' days')); } catch (e) {}
+  } else if (j && j.motivo === 'creado_en_revision') {
+    // (LOTE ADS-PERFECTO) La campaña SÍ se creó: Meta la está
+    // revisando y la confirmación llega sola. El posteo queda
+    // marcado como impulsado (la guarda del servidor lo reconoce
+    // ante cualquier reintento) y el mensaje es el verdadero —
+    // nunca el bloque de error ni «no se gastó nada».
+    s.boostError = null;
+    const keyC = pzBoostKey(p);
+    pzBoostImpulsados.add(keyC);
+    if (pzBoostState) {
+      const enElegC = (pzBoostState.elegibles || []).find((e) => pzBoostKey(e) === keyC);
+      if (enElegC) enElegC.ya_impulsado = true;
+    }
+    pzBoostMarcarImpulsado(Number(p.post_id));
+    if (msgEl) msgEl.innerHTML = `<div class="okmsg">${esc(pzBoostMotivo('creado_en_revision', monto))}</div>`;
+    try { toast(gzT('✓ Posteo impulsado · Meta lo está revisando', '✓ Post boosted · Meta is reviewing it')); } catch (e) {}
   } else {
     const motivo = (j && j.motivo) || '';
     // (LOTE ADS-CREACIÓN-2) El error se VE: queda guardado en el
