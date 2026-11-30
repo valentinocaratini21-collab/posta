@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1446';
+const PZ_BUILD = '20261105-v1447';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -30209,7 +30209,8 @@ function homeTileHTML(t, i) {
   // del próximo si cae hoy, o el programado de hoy). Los publicados
   // nunca. Si por algún camino coincidieran, el «Recién publicado»
   // manda y la marca no se pinta (no se solapan).
-  // (LOTE MARCA-HOY-BARRA · 30/11 · decisión del dueño en el chat
+  // (LOTE MARCA-HOY-BARRA · 30/11 · SUPERSEDED por
+  // MARCA-HOY-VIDRIO · 30/11) (decisión del dueño en el chat
   // Posty CM, opción 1 del mock sobre la portada real del 832) La
   // marca deja de ser la píldora celeste de arriba a la izquierda
   // (sangraba por el borde izquierdo de la casilla y quedaba
@@ -30226,6 +30227,17 @@ function homeTileHTML(t, i) {
   // barra dice solo «HOY»/«TODAY» (jamás una hora inventada). La
   // variable conserva su nombre: los caminos de abajo la usan como
   // bandera de «es la de hoy» y la interpolan en la tile.
+  // (LOTE MARCA-HOY-VIDRIO · 30/11 · decisión FINAL del dueño en
+  // el chat Posty CM, opción 2 «Vidrio (glass)» de la hoja
+  // hoy-pastillita-moderna-2026-11-30.jpg) La BARRA MARINO quedó
+  // VETADA el mismo día («parece parte de la imagen»: se funde
+  // con el fondo marino de la portada) y la marca pasa a ser una
+  // PASTILLITA FLOTANTE DE VIDRIO: translúcida con
+  // blur de fondo, borde fino blanco y sombra suave, CENTRADA al
+  // pie de la casilla con aire a los bordes — se lee como UI de
+  // la app sobre cualquier foto. El texto y su fuente no cambian:
+  // «HOY · HH:MM» desde el scheduled_at real en la zona de la
+  // cuenta; sin scheduled_at válido, solo «HOY»/«TODAY».
   let hoyBadge = '';
   if (t.hoy && !t.justPub) {
     let hhBar = '';
@@ -30241,7 +30253,7 @@ function homeTileHTML(t, i) {
         if (hhBar) hhBar = hhBar.replace(/^24/, '0');
       }
     } catch (e) { hhBar = ''; }
-    hoyBadge = `<span class="hf-hoy-bar">${phEn ? 'TODAY' : 'HOY'}${hhBar ? ' · ' + esc(hhBar) : ''}</span>`;
+    hoyBadge = `<span class="hf-hoy-pill">${phEn ? 'TODAY' : 'HOY'}${hhBar ? ' · ' + esc(hhBar) : ''}</span>`;
   }
   // (LOTE TAB-SUBIR-VOZ · addendum 14:25) Marca «Nuevo» de las celdas
   // nacidas de Subir: vive sobre la celda hasta que el cliente la VE
