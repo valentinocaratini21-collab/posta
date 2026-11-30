@@ -1846,7 +1846,20 @@ const BANNED_PHRASES_EN = [
   'magic happen', 'bring your visions to life', 'bring it to life',
   'community of happy customers', 'sweet escape',
 ];
-const CTA_SIGNALS_EN = ['dm us', 'dm me', 'message us', 'comment', 'save this', 'save it', 'save these', 'book', 'stop by', 'come by', 'link in bio', 'tap the link', 'order', 'call us', 'text us', 'tag ', 'share this', 'grab yours', 'get yours', 'reserve', 'schedule', 'sign up', 'join us', 'join the waitlist', 'join the list', 'try it', 'visit us', 'shop now', 'tell us'];
+const CTA_SIGNALS_EN = ['dm us', 'dm me', 'message us', 'comment', 'save this', 'save it', 'save these', 'book', 'stop by', 'come by', 'come get', 'bring your', 'email us', 'email me', 'link in bio', 'tap the link', 'order', 'call us', 'text us', 'tag ', 'share this', 'grab yours', 'get yours', 'reserve', 'schedule', 'sign up', 'join us', 'join the waitlist', 'join the list', 'try it', 'visit us', 'shop now', 'tell us'];
+// CTA-COLOQUIAL-EN (Juli, 2026-11-30 — ids reales 806 y 805, cuenta 144,
+// Gristle / Hafu Tattoo, AMBOS publicados el 2026-11-27): la puerta EN
+// rechazaba por «missing a clear call to action» dos cierres que SÍ piden
+// una acción concreta en la voz real del negocio: el 806 abre «Come get
+// your friendship tattoos» y cierra «Bring your person. Leave matching.»
+// y el 805 cierra «Email hafutattoos@gmail.com» — dejar la dirección de
+// email real ES el canal de contacto (el tatuador reserva por email).
+// Entran 'come get', 'bring your', 'email us', 'email me' y, en
+// captionPassesEn, una dirección de email real en el cuerpo cuenta como
+// CTA. Firmas angostas: 'get' o 'bring' a secas NO cuentan, la palabra
+// 'email' sin dirección ni destinatario NO cuenta («we read every email»
+// no pide nada), y «bring your visions to life» sigue frenado ANTES por
+// BANNED_PHRASES_EN (el chequeo de frases quemadas corre primero).
 // WAITLIST-CTA (Juli, 2026-11-26 — ids reales 790 PUBLICADO y 792 programado,
 // cuenta 138, la casa EN): el cierre canónico de lanzamiento «Join the
 // waitlist from the link.» era rechazado por esta puerta como «missing a
@@ -2151,7 +2164,7 @@ function captionPassesEn(caption, input) {
   // tuviera CTA. Se enmascara SOLO la forma en pasado 'booked' antes de
   // escanear: el imperativo 'book' («Book your chair») sigue contando.
   const bodyLow = bodyLowRaw.replace(/\bbooked\b/g, 'done');
-  const hasCta = CTA_SIGNALS_EN.some((s) => bodyLow.includes(s)) || /\bdm\b/.test(bodyLow);
+  const hasCta = CTA_SIGNALS_EN.some((s) => bodyLow.includes(s)) || /\bdm\b/.test(bodyLow) || /[\w.+-]+@[\w-]+\.[\w.]+/.test(bodyLow); // CTA-COLOQUIAL-EN: una dirección de email real en el cuerpo es el canal de contacto (id 805)
   if (!hasCta) return { ok: false, reason: 'missing a clear call to action (DM, comment, save, book…)' };
   const ctaHits = CTA_SIGNALS_EN.filter((s) => bodyLow.includes(s)).length;
   if (ctaHits > 3) return { ok: false, reason: 'too many calls to action: ONE clear CTA per post' };
