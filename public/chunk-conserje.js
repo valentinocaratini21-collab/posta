@@ -333,6 +333,71 @@ function conserjeFichaHTML(f) {
     + '</div>';
 }
 
+// (LOTE PRECIO-ESPECIAL-EN-EL-PASE · ampliación) La caja «Precio»
+// también vive en el detalle del cliente de ESTA vista (el conserje
+// móvil de la app, la otra pantalla que el dueño toca): el mismo
+// endpoint del v1445 (/api/admin/conserje/precio-especial) y las
+// mismas palabras que la ficha web — precio efectivo con su
+// explicación, fijar o quitar el especial con su motivo, el aviso
+// honesto de sincronización pendiente y el registro de cambios.
+// Carga y guarda contra el cliente abierto en el detalle.
+var conserjePrecioData = null; // { uid, precio }
+function conserjePrecioFmt(monto, moneda) {
+  const n = Number(monto) || 0;
+  if (moneda === 'ARS') return '$' + Math.round(n).toLocaleString('es-AR');
+  return 'US$ ' + (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+}
+function conserjePrecioFecha(iso) { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('es-AR'); }
+function conserjePrecioInner() {
+  if (!conserjePrecioData || !conserjePrecioData.precio) return '<p style="color:var(--mut);font-size:13px;margin:8px 0 0">Cargando precio…</p>';
+  const p = conserjePrecioData.precio;
+  const esp = p.especial;
+  let lineaBase;
+  if (esp && esp.aplica) lineaBase = 'Paga <b>' + conserjePrecioFmt(p.efectivo, p.moneda) + '</b> por mes — <b>precio especial tuyo</b>';
+  else if (p.es_fundador) lineaBase = 'Paga <b>' + conserjePrecioFmt(p.efectivo, p.moneda) + '</b> por mes — precio fundador' + (p.descuento ? ' con ' + p.descuento.percent_off + '% off' : '');
+  else if (p.descuento) lineaBase = 'Paga <b>' + conserjePrecioFmt(p.efectivo, p.moneda) + '</b> por mes — ' + p.descuento.percent_off + '% off por ' + (p.descuento.fuente === 'codigo' ? 'código' : p.descuento.fuente === 'referidos' ? 'referidos' : p.descuento.fuente === 'espacio' ? 'segundo negocio' : 'invitado') + ' (estándar ' + conserjePrecioFmt(p.estandar, p.moneda) + ')';
+  else lineaBase = 'Paga <b>' + conserjePrecioFmt(p.efectivo, p.moneda) + '</b> por mes — precio estándar';
+  let out = '<div style="font-size:14px;line-height:1.55;margin-top:8px">💲 ' + lineaBase + '</div>';
+  if (esp && !esp.aplica) out += '<div style="font-size:13px;color:#B3261E;font-weight:700;margin-top:6px">⚠ Hay un precio especial en ' + esc(esp.moneda) + ', pero este negocio cobra en ' + esc(p.moneda) + ': no se aplica.</div>';
+  if (esp && esp.aplica) out += '<div style="font-size:13px;color:var(--mut);margin-top:4px">Especial: ' + conserjePrecioFmt(esp.monto, esp.moneda) + (esp.en ? ' · fijado el ' + conserjePrecioFecha(esp.en) : '') + (esp.nota ? ' · «' + esc(esp.nota) + '»' : '') + '</div>';
+  if (p.pagando && p.sync === 'pendiente') out += '<div style="font-size:13px;color:#B3261E;font-weight:700;margin-top:6px">⚠ Este negocio ya está pagando: el precio especial aplica cuando se re-suscriba.</div>';
+  if (p.pagando && esp && esp.aplica && p.sync === 'aplicado') out += '<div style="font-size:13px;color:var(--mut);margin-top:4px">Su suscripción ya cobra este precio.</div>';
+  out += '<div style="margin-top:12px"><label style="font-size:13px;font-weight:700" for="cjPrecioMonto">Precio especial (' + (p.moneda === 'ARS' ? '$' : 'US$') + ')</label>'
+    + '<div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><input id="cjPrecioMonto" type="number" min="0" step="' + (p.moneda === 'ARS' ? '1' : '0.01') + '" placeholder="' + conserjePrecioFmt(p.estandar, p.moneda) + '" value="' + (esp && esp.aplica ? esp.monto : '') + '" style="width:150px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);font-size:14px">'
+    + '<input id="cjPrecioNota" type="text" maxlength="200" placeholder="Motivo (opcional)" value="' + esc((esp && esp.aplica && esp.nota) || '') + '" style="flex:1;min-width:160px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);font-size:14px"></div>'
+    + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary" data-cj="precio-guardar" data-user="' + esc(String(conserjePrecioData.uid)) + '">Guardar precio especial</button>'
+    + (esp ? '<button class="btn btn-secondary" data-cj="precio-quitar" data-user="' + esc(String(conserjePrecioData.uid)) + '">Volver al precio estándar</button>' : '')
+    + '</div><div id="cjPrecioMsg" style="font-size:12.5px;color:#B3261E;font-weight:700;margin-top:6px"></div></div>';
+  const hist = (p.historial || []).slice(0, 5).map((h) => {
+    const txt = h.nuevo == null ? 'volvió al precio estándar (estaba en ' + conserjePrecioFmt(h.anterior, h.moneda || p.moneda) + ')'
+      : h.anterior == null ? 'precio especial fijado en ' + conserjePrecioFmt(h.nuevo, h.moneda || p.moneda)
+      : 'precio especial: ' + conserjePrecioFmt(h.anterior, h.moneda || p.moneda) + ' → ' + conserjePrecioFmt(h.nuevo, h.moneda || p.moneda);
+    return '<div style="font-size:12.5px;color:var(--mut);padding:5px 0;border-bottom:1px solid var(--line)">' + esc(conserjePrecioFecha(h.en)) + ' · ' + esc(txt) + (h.nota ? ' · «' + esc(h.nota) + '»' : '') + '</div>';
+  }).join('');
+  if (hist) out += '<div style="margin-top:10px">' + hist + '</div>';
+  return out;
+}
+function conserjePrecioHTML(it) {
+  return '<div class="card" style="padding:16px;margin-top:12px">'
+    + '<div style="font-size:16px;font-weight:800">Precio</div>'
+    + '<div id="cjPrecioBox" data-uid="' + esc(String(it.user_id)) + '"><p style="color:var(--mut);font-size:13px;margin:8px 0 0">Cargando precio…</p></div>'
+    + '</div>';
+}
+function conserjePrecioPintar() {
+  const box = document.getElementById('cjPrecioBox');
+  if (!box || !conserjePrecioData) return;
+  if (String(box.getAttribute('data-uid')) !== String(conserjePrecioData.uid)) return;
+  box.innerHTML = conserjePrecioInner();
+}
+async function conserjePrecioCargar(uid) {
+  if (conserjePrecioData && String(conserjePrecioData.uid) === String(uid) && conserjePrecioData.precio) { conserjePrecioPintar(); return; }
+  conserjePrecioData = { uid: Number(uid), precio: null };
+  try {
+    const j = await adminApi('conserje/precio-especial?user_id=' + Number(uid), 'GET');
+    if (j && j.ok && conserjePrecioData && String(conserjePrecioData.uid) === String(uid)) { conserjePrecioData.precio = j.precio; conserjePrecioPintar(); }
+  } catch (e) { /* la caja reintenta en la próxima apertura del detalle */ }
+}
+
 // (v906) Tarjeta de la LISTA con el diseño aprobado de la variante 1
 // (v887), igual que el detalle: foto completa en chiquito a la izquierda,
 // caption a la derecha, botones para decidir abajo. La píldora ya NO va
@@ -433,6 +498,7 @@ function conserjeDetalleHTML(it, d) {
     + (p ? '<div style="margin-top:12px"><button class="btn btn-secondary" data-cj="feed" data-user="' + esc(String(it.user_id)) + '" data-post="' + esc(String(p.id)) + '">🖼 Ver en el feed</button></div>' : '')
     + '<div style="margin-top:12px">' + ig + '</div>'
     + conserjeFichaHTML(f)
+    + conserjePrecioHTML(it)
     + sig;
 }
 
@@ -862,7 +928,7 @@ function conserjeRender() {
   }
   if (conserjeEstado.vistaId) {
     const it = (d.items || []).concat(d.sin_posteo || []).find((x) => String(x.user_id) === String(conserjeEstado.vistaId));
-    if (it) { card.innerHTML = conserjeDetalleHTML(it, d); conserjeCapAjustar(); return; }
+    if (it) { card.innerHTML = conserjeDetalleHTML(it, d); conserjeCapAjustar(); conserjePrecioCargar(it.user_id); return; }
     conserjeEstado.vistaId = null;
   }
   // (LOTE CONSERJE-FLUJO-UNICO) La home es el flujo único: números →
@@ -1439,6 +1505,43 @@ async function bindConserje() {
         conserjeEstado.notaGuardada = String(uid);
         conserjeRender();
       } catch (e) { if (msg) { msg.textContent = 'No se pudo guardar. Probá de nuevo.'; msg.style.color = '#d64545'; } }
+      return;
+    }
+    if (acc === 'precio-guardar') {
+      // (LOTE PRECIO-ESPECIAL-EN-EL-PASE · ampliación) Guarda el
+      // especial del cliente abierto contra el endpoint del v1445 y
+      // repinta la caja con la respuesta (precio efectivo + sync).
+      const montoInp = $('#cjPrecioMonto');
+      const notaInp = $('#cjPrecioNota');
+      const msgP = $('#cjPrecioMsg');
+      t.disabled = true;
+      try {
+        const j = await adminApi('conserje/precio-especial', 'POST', { user_id: Number(uid), monto: Number(montoInp ? montoInp.value : 0), nota: notaInp ? notaInp.value : '' });
+        if (!j || !j.ok) throw new Error((j && j.error) || 'error');
+        conserjePrecioData = { uid: Number(uid), precio: j.precio };
+        conserjePrecioPintar();
+        const msg2 = $('#cjPrecioMsg');
+        if (msg2) { msg2.textContent = j.sync === 'pendiente' ? 'Precio guardado. Ya está pagando: aplica cuando se re-suscriba.' : 'Precio especial guardado ✓'; msg2.style.color = '#14743f'; }
+      } catch (e) {
+        if (msgP) { msgP.textContent = (e && e.data && e.data.texto) || 'No se pudo guardar el precio. Probá de nuevo.'; msgP.style.color = '#B3261E'; }
+        t.disabled = false;
+      }
+      return;
+    }
+    if (acc === 'precio-quitar') {
+      const msgQ = $('#cjPrecioMsg');
+      t.disabled = true;
+      try {
+        const j = await adminApi('conserje/precio-especial', 'POST', { user_id: Number(uid), quitar: true });
+        if (!j || !j.ok) throw new Error((j && j.error) || 'error');
+        conserjePrecioData = { uid: Number(uid), precio: j.precio };
+        conserjePrecioPintar();
+        const msg2 = $('#cjPrecioMsg');
+        if (msg2) { msg2.textContent = 'Volvió a su precio de siempre ✓'; msg2.style.color = '#14743f'; }
+      } catch (e) {
+        if (msgQ) { msgQ.textContent = 'No se pudo quitar el precio especial. Probá de nuevo.'; msgQ.style.color = '#B3261E'; }
+        t.disabled = false;
+      }
       return;
     }
     if (acc === 'chat') {

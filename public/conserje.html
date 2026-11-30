@@ -1060,6 +1060,20 @@
   .pz-decide{ border:1.5px solid var(--pz-line); border-radius:16px; padding:16px 15px; background:var(--pz-card2) }
   .pz-decide .pz-d-title{ font-weight:900; font-size:15px; color:var(--pz-ink) }
   .pz-decide .pz-d-sub{ font-size:13px; color:var(--pz-muted); font-weight:600; margin-top:2px; line-height:1.45 }
+  /* (LOTE PRECIO-ESPECIAL-EN-EL-PASE) la caja «Precio» en la tarjeta
+     del pase: misma maquinaria que la ficha clásica (desc-line /
+     pe-form / pe-hist), vestida con los tokens del pase. */
+  .pz-precio-box{ border:1.5px solid var(--pz-line); border-radius:16px; padding:14px 15px; background:var(--pz-card2); color:var(--pz-ink) }
+  .pz-precio-box .desc-line{ font-size:13.5px; line-height:1.45 }
+  .pz-precio-box .desc-line.dim{ color:var(--pz-muted) }
+  .pz-precio-box .desc-line.warn{ color:#B3402F; font-weight:700 }
+  .pz-precio-box .pe-form{ margin:10px 0 2px }
+  .pz-precio-box .pe-form label{ color:var(--pz-muted) }
+  .pz-precio-box .pe-form input{ border-color:var(--pz-line); color:var(--pz-ink) }
+  .pz-precio-box .btn{ background:var(--pz-card); color:var(--pz-ink); border:1.5px solid var(--pz-line); box-shadow:none; min-height:40px }
+  .pz-precio-box .btn.primary{ background:var(--pz-blue); border-color:transparent; color:#fff; box-shadow:none }
+  .pz-precio-box .pe-hist-wrap{ border-top-color:var(--pz-line2) }
+  .pz-precio-box .pe-hist{ color:var(--pz-muted) }
   .pz-flag{ padding:11px 13px; border-radius:11px; font-size:13.5px; line-height:1.45; font-weight:600; display:flex; gap:8px; margin-bottom:12px }
   .pz-flag-warn{ background:var(--pz-amber-soft); color:var(--pz-amber) }
   .pz-flag-info{ background:var(--pz-blue-soft); color:var(--pz-blue-dark) }
@@ -1477,6 +1491,6 @@
 </div>
 
 <div class="toast-wrap" id="toasts" aria-live="polite"></div>
-<script src="/conserje.js?v=34"></script>
+<script src="/conserje.js?v=35"></script>
 </body>
 </html>

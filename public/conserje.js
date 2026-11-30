@@ -1370,6 +1370,14 @@
       + '<button class="ini-neg" data-mback type="button">Negocios</button></div>';
     // 2 · la capa del operador, compacta, sobre su inicio
     html += iniOpHtml(c, claseTxt);
+    // 2b · (LOTE PRECIO-ESPECIAL-EN-EL-PASE · ampliación) El precio
+    // también se fija desde acá: el inicio móvil del cliente es la
+    // pantalla que el dueño abre al tocar un negocio en la consola
+    // del teléfono — la ficha completa lo trae desde v1445, pero
+    // quedaba un toque más adentro y desde el inicio no se veía.
+    // Misma caja de la ficha (mPrecioHtml); cargarCliente ya pide
+    // el precio de la cuenta abierta, como en las demás superficies.
+    html += mPrecioHtml(c);
     // 3 · SU INICIO LITERAL: su perfil + su semana en su lugar
     html += iniLiteralHtml(c);
     // 4 · el resto (la capa del operador, debajo de su inicio)
@@ -2574,6 +2582,26 @@
       + '</div>';
   }
 
+  // (LOTE PRECIO-ESPECIAL-EN-EL-PASE) La caja «Precio» del v1445
+  // también vive en la tarjeta del pase — la pantalla que el dueño
+  // recorre cada noche — VISIBLE sin desplegar el detalle, en la
+  // columna de control tras «Tu control». Reusa la MISMA maquinaria
+  // de la ficha clásica (precioData por uid, precioInner,
+  // cargarPrecio, pintarPrecio, bindPrecio) y el mismo endpoint
+  // vivo: la caja carga y guarda contra la cuenta ACTUALMENTE
+  // visible y al pasar de cuenta se recarga con los datos de la
+  // nueva, sin arrastrar el precio de la anterior.
+  function pzPrecioHtml(c) {
+    var inner = (precioData && Number(precioData.uid) === Number(c.user_id)) ? precioInner() : '<div class="desc-line dim">Cargando precio…</div>';
+    return '<div><h4>Precio</h4><div class="pz-precio-box precio-box" data-pe-uid="' + c.user_id + '">' + inner + '</div></div>';
+  }
+  function pzPrecioSync(uid) {
+    var box = document.querySelector('#pzStage .precio-box');
+    if (!box) return;
+    if (precioData && Number(precioData.uid) === Number(uid) && precioData.precio) bindPrecio(box);
+    else cargarPrecio(uid);
+  }
+
   function pzActividadHtml(c, det) {
     if (!det) return '';
     var a = det.actividad || { subir: [], subir_sin_trabajar: 0, ads: { impulso: null, cargas: [], billetera: null } };
@@ -2747,6 +2775,11 @@
     var nt = $('pzNota'); if (nt) keep.nota = nt.value;
     var fx = $('pzFixNota'); if (fx) keep.fix = fx.value;
     var rp = $('pzReplyTxt'); if (rp) keep.reply = rp.value;
+    var peB = stage.querySelector('.precio-box');
+    if (peB) {
+      var peM = peB.querySelector('.pe-monto'); if (peM) { keep.peMonto = peM.value; keep.peUid = peB.getAttribute('data-pe-uid'); }
+      var peN = peB.querySelector('.pe-nota'); if (peN) keep.peNota = peN.value;
+    }
     var c = pzCuenta();
     var det = pzDetail[c.user_id] || null;
     if (det && det.cuenta && det.cuenta.color) c = Object.assign({}, c, { color: det.cuenta.color });
@@ -2785,7 +2818,7 @@
       + '<div class="pz-headline ' + c.nivel + '"><span class="pz-h-ic">' + hIcon + '</span><div><b>' + esc(c.frase) + '</b><span>' + esc(c.sub) + '</span></div></div>'
       + '<div class="pz-stage-body pz-slide" style="--dir:' + (dir < 0 ? '-14px' : '14px') + '">'
       + pzPhoneHtml(c, det)
-      + '<div class="pz-ops">' + pzDecideHtml(c, det) + pzPedidoHtml(c, det) + pzDetalleHtml(c, det) + '</div>'
+      + '<div class="pz-ops">' + pzDecideHtml(c, det) + pzPedidoHtml(c, det) + pzPrecioHtml(c) + pzDetalleHtml(c, det) + '</div>'
       + '</div>'
       + pzActividadHtml(c, det)
       + pzFeedHtml(c, det)
@@ -2795,6 +2828,14 @@
     if (keep.nota) { var nnt = $('pzNota'); if (nnt) nnt.value = keep.nota; }
     if (keep.fix) { var nfx = $('pzFixNota'); if (nfx) nfx.value = keep.fix; }
     if (keep.reply) { var nrp = $('pzReplyTxt'); if (nrp) nrp.value = keep.reply; }
+    pzPrecioSync(c.user_id);
+    if (keep.peUid && Number(keep.peUid) === Number(c.user_id)) {
+      var pb2 = stage.querySelector('.precio-box');
+      if (pb2) {
+        var npm2 = pb2.querySelector('.pe-monto'); if (npm2 && keep.peMonto !== undefined) npm2.value = keep.peMonto;
+        var npn2 = pb2.querySelector('.pe-nota'); if (npn2 && keep.peNota !== undefined) npn2.value = keep.peNota;
+      }
+    }
     pzLoadDetail(c.user_id);
   }
 

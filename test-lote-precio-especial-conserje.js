@@ -210,10 +210,10 @@ const APP = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1445'"), 'A1 · BUILD de server.js en v1445');
-ok(APP.includes("const PZ_BUILD = '20261105-v1445'"), 'A2 · PZ_BUILD de app.js en v1445 (paridad)');
-ok(IDX.includes('app.js?v=1025'), 'A3 · index ES sirve app.js?v=1025');
-ok(CH.includes('/conserje.js?v=34'), 'A4 · conserje.html sirve conserje.js?v=34');
+ok(SRV.includes("const BUILD_ID = '20261105-v1446'"), 'A1 · BUILD de server.js en v1446');
+ok(APP.includes("const PZ_BUILD = '20261105-v1446'"), 'A2 · PZ_BUILD de app.js en v1446 (paridad)');
+ok(IDX.includes('app.js?v=1026'), 'A3 · index ES sirve app.js?v=1026');
+ok(CH.includes('/conserje.js?v=35'), 'A4 · conserje.html sirve conserje.js?v=35');
 ok(DBJS.includes('ADD COLUMN precio_especial REAL') && DBJS.includes('ADD COLUMN precio_especial_moneda') && DBJS.includes('ADD COLUMN precio_especial_sync')
   && DBJS.includes('CREATE TABLE IF NOT EXISTS precio_especial_historial'), 'A5 · db.js: columnas del especial + tabla de historial');
 ok(SRV.includes('function monedaCobroDe(') && SRV.includes('function precioEspecialDe(') && SRV.includes('function precioEspecialPara(')
