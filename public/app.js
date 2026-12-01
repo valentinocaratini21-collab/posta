@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1470';
+const PZ_BUILD = '20261105-v1471';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -31802,6 +31802,7 @@ function pzHoySemanaMiniHTML(sem, en, pendProg) {
 // en VM. BLOQUE RS-2 — extraíble en tests (test-lote-rediseno-rs2.js).
 var PZ_HOY_TIRA_SEL = ''; // clave del día seleccionado en la tira (sesión)
 var PZ_HOY_TIRA_DIAS = []; // días de la tira vigente (los pinta inicioView)
+var PZ_HOY_BLOQUE_HOY_ID = ''; // (LOTE INICIO-SIN-DUPLICADO · v1471) id del posteo de hoy cuando el bloque «EL POSTEO DE HOY» ya lo está anunciando en el Inicio: la tira no lo detalla de nuevo (lo estampa inicioView al componer el bloque)
 // (LOTE TARJETA-HOY-MINIMA · 20/11) El último motivo honesto de la
 // generación de hoy, leído de la señal que el servidor ya expone
 // (GET /api/week/last-result): '' = sin motivo. 'cuenta_propia' es el
@@ -32190,8 +32191,21 @@ function pzHoyTiraHTML(dias, o) {
       const mark = done ? '✓' : d.esHoy ? '•' : ''; // (v874) pendientes: punto hueco, sin marca
       return `<button type="button" class="${cls}" data-pz-hoy-tira-dia="${esc(d.key)}" aria-label="${esc(labels[i] || '')}"><span class="pz-semana-bola">${mark}</span>${labels[i] || ''}</button>`;
     }).join('');
+    // (LOTE INICIO-SIN-DUPLICADO · v1471 · dueño 1/12 12:29, con
+    // captura de su Inicio: «Aca se repite dos veces lo mismo. Sacar
+    // la tira de arriba cuando esta el posteo del dia entre las 9am
+    // y 7pm») Si el bloque «EL POSTEO DE HOY» ya está anunciando
+    // ESTE posteo en el Inicio (inicioView estampó su id en
+    // PZ_HOY_BLOQUE_HOY_ID), la tarjeta detalle de la tira NO se
+    // rinde para ese día: el anuncio vive UNA sola vez, en el
+    // bloque, y la tira queda con sus 7 días (navegación y estados
+    // intactos). La supresión vive acá, en el render de la tira,
+    // así sobrevive a los re-pintados al tocar días. Cuando el
+    // posteo de hoy sale (el bloque pasa al próximo o desaparece),
+    // el id ya no coincide y la tarjeta del día vuelve sola.
+    const detDuplicado = !!(selDia && selDia.post && typeof PZ_HOY_BLOQUE_HOY_ID !== 'undefined' && PZ_HOY_BLOQUE_HOY_ID && String(selDia.post.id || '') === String(PZ_HOY_BLOQUE_HOY_ID));
     return `<div class="pz-semana-mini" role="group" aria-label="${en ? 'Your week' : 'Tu semana'}">${strip}</div>`
-      + pzHoyTiraDetalleHTML(selDia, { en, tz, hoyKey });
+      + (detDuplicado ? '' : pzHoyTiraDetalleHTML(selDia, { en, tz, hoyKey }));
   } catch (e) { return ''; }
 }
 
@@ -34631,6 +34645,14 @@ async function inicioView() {
       if (bloquePostR1) hoyBloqueHTML = pzHoyHoyHTML(bloquePostR1, { en: enHome, tz, estado: bloqueEstadoR1 });
     }
   } catch (e) { hoyBloqueHTML = ''; bloquePostR1 = null; bloqueEstadoR1 = ''; }
+  // (LOTE INICIO-SIN-DUPLICADO · v1471) La tira de la semana no
+  // detalla de nuevo el posteo que el bloque ya anuncia: se estampa
+  // el id SOLO cuando el bloque quedó rendido con el posteo de HOY
+  // como protagonista (la ventana del dueño: hoy pendiente, entre
+  // las 9:00 y su salida). Si el bloque pasó al próximo, el id queda
+  // vacío y la tira detalla todos los días como siempre — el próximo
+  // no es «el posteo del día».
+  try { PZ_HOY_BLOQUE_HOY_ID = (hoyBloqueHTML && hoyPostR1 && bloquePostR1 === hoyPostR1) ? String(hoyPostR1.id || '') : ''; } catch (e) { PZ_HOY_BLOQUE_HOY_ID = ''; }
   // (LOTE CONEXIÓN POST-WOW) La vuelta del OAuth del wow: el toque
   // dejó su marca en sessionStorage (pzWowGo) y la confirmación se
   // pinta UNA vez, al volver — la marca se consume acá. La pieza del
