@@ -31845,6 +31845,94 @@ function parseMetaSignedRequest(signedRequest, secret) {
   } catch (e) { return null; }
 }
 
+// Página pública de baja de datos (la URL declarada en las tiendas): explica
+// cómo pedir el borrado y permite consultar el estado con el código de
+// confirmación que devuelve el POST de Meta (ver /api/data-deletion/status).
+app.get('/api/data-deletion', (req, res) => {
+  res.type('html').send(`<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eliminación de datos — Posty</title>
+<meta name="description" content="Cómo pedir la eliminación de tus datos de Posty y consultar el estado de tu pedido.">
+<style>
+:root{--sky:#2793C8;--yellow:#FEC14D;--navy:#0A1E33;--bg:#F2F9FD;--txt:#47617A}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--txt);line-height:1.7}
+.wrap{max-width:760px;margin:0 auto;padding:24px 20px 80px}
+.top{padding:20px 0;border-bottom:2px solid #e3eef6;margin-bottom:32px}
+.logo{font-size:26px;font-weight:800;color:var(--navy);text-decoration:none}
+.logo .dot{color:var(--sky)}
+h1{color:var(--navy);font-size:32px;margin-bottom:8px}
+h2{color:var(--navy);font-size:21px;margin:32px 0 12px}
+p,li{font-size:16px;margin-bottom:12px}
+a{color:var(--sky)}
+.box{background:#fff;border:1px solid #dbe9f4;border-radius:12px;padding:18px 20px;margin:20px 0}
+.box strong{color:var(--navy)}
+.field{width:100%;padding:12px 14px;border:1px solid #dbe9f4;border-radius:10px;font-size:16px;margin:8px 0 12px;background:#fff;color:var(--navy)}
+.btn{display:inline-block;background:var(--sky);color:#fff;border:none;border-radius:10px;padding:12px 22px;font-size:16px;font-weight:700;cursor:pointer}
+.result{margin-top:14px;font-size:16px;color:var(--navy)}
+footer{margin-top:48px;padding-top:20px;border-top:2px solid #e3eef6;font-size:14px;color:#8aa2b8;text-align:center}
+footer a{color:var(--sky);text-decoration:none;margin:0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="logo" href="/">Posty<span class="dot">.</span></a></div>
+  <h1>Eliminación de datos</h1>
+  <p>Si querés que borremos los datos que Posty tiene de vos, podés pedirlo de dos maneras. En ambos casos borramos tu cuenta y tu información personal.</p>
+
+  <h2>1. Desde tu cuenta de Facebook o Instagram</h2>
+  <p>Si quitaste Posty desde los ajustes de aplicaciones de tu cuenta de Facebook o Instagram, el pedido nos llega solo: Meta nos avisa y borramos los datos vinculados a tu cuenta de Instagram. Al hacer ese pedido, Meta te muestra un <strong>código de confirmación</strong>.</p>
+  <p>Con ese código podés consultar acá el estado de tu pedido:</p>
+  <div class="box">
+    <form id="ddForm">
+      <label for="ddCode"><strong>Código de confirmación</strong></label>
+      <input class="field" id="ddCode" type="text" autocomplete="off" placeholder="Ej.: 1a2b3c4d5e6f7a8b">
+      <button class="btn" type="submit">Consultar estado</button>
+    </form>
+    <p class="result" id="ddResult" aria-live="polite"></p>
+  </div>
+
+  <h2>2. Por email</h2>
+  <div class="box">
+    <strong>¿Querés que borremos tus datos?</strong><br>
+    Escribinos a <a href="mailto:hola@postycommunitymanager.com?subject=Eliminar%20mis%20datos">hola@postycommunitymanager.com</a> desde el email de tu cuenta con el asunto <strong>"Eliminar mis datos"</strong> y borramos tu cuenta y toda tu información personal en un plazo máximo de 30 días. Si tenías una suscripción activa, primero cancelala desde "Mi plan".
+  </div>
+
+  <footer>
+    <a href="/">Inicio</a> · <a href="/terminos.html">Términos</a> · <a href="/privacidad.html">Privacidad</a><br>
+    Posty · Hecho en Argentina 🇦🇷 · © 2026
+  </footer>
+</div>
+<script>
+document.getElementById('ddForm').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var code = document.getElementById('ddCode').value.trim();
+  var out = document.getElementById('ddResult');
+  if (!code) { out.textContent = 'Escribí tu código de confirmación.'; return; }
+  out.textContent = 'Consultando…';
+  fetch('/api/data-deletion/status?code=' + encodeURIComponent(code))
+    .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (x) {
+      if (!x.ok) { out.textContent = 'No encontramos un pedido con ese código. Revisá que esté completo y probá de nuevo.'; return; }
+      var f = '';
+      if (x.j.deleted_at) {
+        var p = String(x.j.deleted_at).slice(0, 10).split('-');
+        if (p.length === 3) f = p[2] + '/' + p[1] + '/' + p[0];
+      }
+      out.textContent = x.j.status === 'done'
+        ? 'Listo: tu pedido se completó y los datos fueron eliminados' + (f ? ' el ' + f : '') + '.'
+        : 'Tu pedido está registrado y en curso.';
+    })
+    .catch(function () { out.textContent = 'No pudimos consultar el estado. Probá de nuevo en un rato.'; });
+});
+</script>
+</body>
+</html>`);
+});
+
 app.post('/api/data-deletion', express.urlencoded({ extended: false }), (req, res) => {
   const data = parseMetaSignedRequest(req.body.signed_request, process.env.META_APP_SECRET);
   if (!data) return res.status(400).json({ error: 'signed_request inválido' });
@@ -51334,7 +51422,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1475';
+const BUILD_ID = '20261105-v1476';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
