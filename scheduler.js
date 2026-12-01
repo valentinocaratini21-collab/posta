@@ -780,8 +780,13 @@ function startScheduler(db) {
   // VOLVIÓ el 27/11 por decisión del dueño (PUSH-MANANA-VUELVE,
   // excepción puntual a esa doctrina): el barrido garantiza que el
   // posteo del día exista (ensureTodayPost) y el envío sale del
-  // módulo con su pushFn default (el sendPush de push.js) — por eso
-  // acá solo se pasa ensureTodayPost, como siempre.
+  // módulo con su pushFn default (el sendPush de push.js).
+  // (LOTE PUSH-REPESCA · v1467) El mismo barrido también REPESCA:
+  // si la push de las 9:00 no salió, el módulo reintenta en cada
+  // pasada hasta la hora de publicación del posteo del día (las
+  // reglas viven en morning-post-push.js). Y la zona que manda es
+  // la del NEGOCIO: se pasa tzOf = userTz (= zonaDelNegocio de
+  // HORA-DEL-NEGOCIO), igual que en el barrido de weekly-pushes.
   try {
     const mpp = require('./morning-post-push');
     cron.schedule('*/15 * * * *', () => {
@@ -790,9 +795,15 @@ function startScheduler(db) {
       // sin posteo hoy, la push no tiene nada que anunciar. El require
       // es perezoso DENTRO del callback: server.js ya está cargado a
       // esta altura (es quien requiere este módulo).
-      let ensureFn = null;
-      try { const srv = require('./server'); if (srv && typeof srv.ensureTodayPost === 'function') ensureFn = srv.ensureTodayPost; } catch (e) {}
-      mpp.sendMorningPostPush(db, { ensureTodayPost: ensureFn }).catch((e) => console.error('[morning-post-push]', e.message));
+      let ensureFn = null, tzOfFn = null;
+      try {
+        const srv = require('./server');
+        if (srv) {
+          if (typeof srv.ensureTodayPost === 'function') ensureFn = srv.ensureTodayPost;
+          if (typeof srv.userTz === 'function') tzOfFn = srv.userTz;
+        }
+      } catch (e) {}
+      mpp.sendMorningPostPush(db, { ensureTodayPost: ensureFn, tzOf: tzOfFn }).catch((e) => console.error('[morning-post-push]', e.message));
     });
     console.log('[posta] Barrido matutino del posteo del dia (con push desde PUSH-MANANA-VUELVE): cada 15 min');
   } catch (e) { console.error('[morning-post-push] no se pudo programar:', e.message); }

@@ -11616,6 +11616,19 @@ app.post('/api/admin/push/test', requireAdminToken, express.json(), async (req, 
     res.json({ ok: !!r.ok, sent: r.sent || 0, reason: r.reason || null, subs, hint: pushTestHint(r, subs) });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
 });
+// (LOTE PUSH-REPESCA · v1467) GET /api/admin/push/morning — estado
+// consultable de la push de la mañana, SOLO LECTURA: por usuario,
+// si la push de hoy ya salió (enviada, con post_id y sent_at) o el
+// motivo (sin_post_hoy | sin_suscripcion | publicacion_detenida |
+// no_enviada, con en_repesca si la repesca todavía corre). La zona
+// de cada cuenta es la del negocio (userTz = zonaDelNegocio), la
+// misma que usa el envío. Restaura el endpoint del lote del 6/11,
+// perdido en el corte del 22/11.
+app.get('/api/admin/push/morning', requireAdminToken, (req, res) => {
+  try {
+    res.json(morningPostPush.morningPushStatus(db, { tzOf: userTz }));
+  } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+});
 // 📣 PRUEBA SOCIAL REAL (v370): los casos y su estado, SOLO LECTURA —
 // el diseño no tiene ningún camino de alta admin: un caso nace solo del
 // consentimiento registrado del cliente (ver showcase.js).
@@ -51262,7 +51275,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1466';
+const BUILD_ID = '20261105-v1467';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
