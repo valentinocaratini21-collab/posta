@@ -7752,3 +7752,21 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
     background:rgba(255,255,255,.96);
   }
 }
+
+/* (LOTE PRECARGA-TOTAL) Feedback táctil universal: la clase .pz-press la
+   pone el listener delegado de app.js en el pointerdown y la saca al
+   soltar — el toque se siente EN EL ACTO en cada botón y cada acción, sin
+   esperar red ni click. La transición vive solo en la clase: apretar
+   anima, soltar vuelve al instante (como las apps nativas). Las casillas
+   y tarjetas grandes no se escalan (moverían la grilla): solo se oscurecen
+   un punto, que es su respuesta. */
+button.pz-press, .btn.pz-press, a.pz-press, [role="button"].pz-press, .toggle.pz-press {
+  transform: scale(.97);
+  filter: brightness(.98);
+  transition: transform .12s ease-out, filter .12s ease-out;
+}
+.fp-tile.pz-press, .igmock.pz-press, .pz-chat-postcard.pz-press {
+  transform: none;
+  filter: brightness(.93);
+  transition: filter .12s ease-out;
+}

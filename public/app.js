@@ -412,7 +412,15 @@ function hasSessionContext() {
 // nunca se sirve viejo. Sesión (/api/auth/*) y cobro nunca entran acá.
 // Los POST de analítica usan fetch directo, no api.req: no vacían la caché.
 const PZ_GET_TTL = 60000;
-const PZ_GET_CACHEABLE = ['/api/posts', '/api/quota', '/api/home/profile', '/api/stats/summary', '/api/streak', '/api/week/first-redo', '/api/dogfood/pending', '/api/oficina/nivel', '/api/week/report', '/api/relacion/entry'];
+const PZ_GET_CACHEABLE = ['/api/posts', '/api/quota', '/api/home/profile', '/api/stats/summary', '/api/streak', '/api/week/first-redo', '/api/dogfood/pending', '/api/oficina/nivel', '/api/week/report', '/api/relacion/entry',
+  // (LOTE PRECARGA-TOTAL) Las lecturas de las pantallas principales también
+  // viven en la caché: Ajustes/Autopilot (autopilot, profile, settings y sus
+  // sub-rutas, assets, planes, estados de conexión), Bandeja y Ads. Misma
+  // doctrina de siempre: TTL 60 s, dueño por entrada y vaciado entero ante
+  // cualquier mutación exitosa vía api — un dato cambiado nunca se sirve
+  // viejo. NUNCA entran lecturas con efectos (p. ej. /api/ig/sync queda
+  // afuera a propósito) ni sesión/cobro en curso.
+  '/api/autopilot', '/api/profile', '/api/settings', '/api/assets', '/api/billing/plans', '/api/oficina/bandeja', '/api/gesty/bandeja', '/api/ads/boosts', '/api/ads/billetera/elegibles', '/api/ads/config', '/api/tiktok/status', '/api/google/status', '/api/connections/tiendanube/status'];
 let PZ_GET_CACHE = {};
 let PZ_CACHE_USER = null;
 function pzCacheKey(url) { try { return String(url).split('#')[0]; } catch (e) { return String(url); } }
@@ -3599,7 +3607,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1472';
+const PZ_BUILD = '20261105-v1473';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -27559,22 +27567,165 @@ function pzPaintSkeleton(tab) {
     bootSplashOff();
   } catch (e) {}
 }
+/* ---------- LOTE PRECARGA-TOTAL: pantallas precargadas, cada toque en el acto ----------
+   Orden del dueño (1/12 13:28 + ampliación 13:29): «Quiero que las paginas
+   ya esten precargadas, porque va cargando todo de a poco y se ve poco
+   profesional» · «hace eso cada vez que apretas un boton, para que parezca
+   que va rapidisimo!». DIAGNÓSTICO sobre v1471: el kick viejo solo traía
+   los datos de Inicio/semana y 2 chunks (analisis, ajustes); los datos de
+   Ajustes/Autopilot (~10 GET), Bandeja y Ads no eran ni cacheables ni
+   precargados — cada tarjeta se llenaba cuando volvía su pedido, en
+   cascada — y todo lo demás (chunks terminos/creator/flyer/reel, el dato
+   y la imagen de cada posteo) arrancaba recién en el click.
+   EL SISTEMA (una sola tabla, tres caminos):
+   · PZ_PRELOAD_SCREENS: qué chunk y qué GETs necesita cada pantalla
+     principal. Lo usan la precarga ociosa y la precarga por intención.
+   · PRECARGA OCIOSA en fases tras el primer pintado (nunca compite con
+     la pantalla que se está viendo): fase 1 = lo de siempre (Inicio/
+     semana + chunks analisis/ajustes); fase 2 = datos de Ajustes/
+     Autopilot, Bandeja y Ads (caen en la caché GET: entrar es leer
+     memoria); fase 3 = los chunks de cliente que faltan, de a uno, y
+     la imagen héroe del posteo de hoy. En conexión lenta o con ahorro
+     de datos (navigator.connection) solo corre la fase 1: la precarga
+     jamás empeora una red pobre — la intención (abajo) sigue activa
+     porque la pide el propio dedo del usuario.
+   · PRECARGA POR INTENCIÓN: al apoyar el dedo (pointerdown) o acercar
+     el mouse a una acción, lo que esa acción necesita ya sale a
+     buscarse — casilla de la grilla → el dato del posteo + su imagen
+     héroe; enlace a una pantalla → su chunk + sus datos. El click cae
+     ~100 ms después: llega con todo en camino o ya en memoria.
+   · FEEDBACK TÁCTIL UNIVERSAL: todo botón/acción gana .pz-press en el
+     acto del pointerdown (styles.css): el toque se siente en el acto,
+     nunca un botón muerto esperando red.
+   Nunca POSTs (week/ensure genera semana: no se dispara desde acá),
+   nunca sin sesión, nunca sin red. Los errores se tragan: precargar no
+   puede romper. Los chunks admin/conserje NO se precargan para clientes
+   (113 KB + 119 KB que una cuenta común jamás abre; son superficies del
+   equipo y su primera entrada los pide como siempre). */
+const PZ_PRELOAD_SCREENS = {
+  ajustes: {
+    chunks: ['ajustes'],
+    urls: ['/api/autopilot', '/api/profile', '/api/settings', '/api/settings/notify-prefs', '/api/settings/ritmo', '/api/settings/horario', '/api/settings/auto-week', '/api/settings/bilingual-week', '/api/settings/fotos-default', '/api/assets', '/api/tiktok/status', '/api/google/status', '/api/connections/tiendanube/status'],
+  },
+  analisis: {
+    chunks: ['analisis'],
+    urls: ['/api/analysis', '/api/ads/boosts', '/api/ads/config', '/api/estrategia/mejor-posteo', '/api/ads/billetera', '/api/ads/billetera/elegibles', '/api/ads/billetera/hoy'],
+  },
+  bandeja: { chunks: [], urls: ['/api/oficina/bandeja', '/api/gesty/bandeja'] },
+  subir: { chunks: [], urls: ['/api/subir/idea', '/api/assets'] },
+  terminos: { chunks: ['terminos'], urls: [] },
+};
+const PZ_PRELOAD_DONE = {};
+function pzPreloadScreen(name) {
+  try {
+    if (PZ_PRELOAD_DONE[name]) return;
+    const s = PZ_PRELOAD_SCREENS[name];
+    if (!s) return;
+    if (typeof ME === 'undefined' || !ME) return;
+    PZ_PRELOAD_DONE[name] = true;
+    (s.chunks || []).forEach((c) => { try { loadChunk(c).catch(() => {}); } catch (e) {} });
+    (s.urls || []).forEach((u) => { try { api.get(u).catch(() => {}); } catch (e) {} });
+  } catch (e) {}
+}
+function pzPreloadImg(src) {
+  try { if (!src) return; const im = new Image(); im.src = src; } catch (e) {}
+}
+function pzPreloadPost(id, tileImgSrc) {
+  try {
+    if (!id || (typeof ME === 'undefined' || !ME)) return;
+    // Arranque inmediato con la miniatura de la casilla: la misma URL del
+    // héroe (variante 640) deducida de la variante que la casilla ya trae.
+    try {
+      const s0 = String(tileImgSrc || '');
+      if (s0.indexOf('/media/') === 0 && /@\d+\.webp/.test(s0)) pzPreloadImg(s0.replace(/@\d+\.webp/, '@640.webp'));
+    } catch (e) {}
+    api.get('/api/posts/' + encodeURIComponent(id)).then((r) => {
+      try {
+        const p = (r && r.post) ? r.post : r;
+        if (!p) return;
+        pzPreloadImg(mv(p.image_path, 640));
+        try {
+          const car = typeof p.carousel_paths === 'string' ? JSON.parse(p.carousel_paths) : p.carousel_paths;
+          if (Array.isArray(car) && car[0]) pzPreloadImg(mv(car[0], 640));
+        } catch (e) {}
+      } catch (e) {}
+    }).catch(() => {});
+  } catch (e) {}
+}
+function pzRoutePreload(hash) {
+  try {
+    const h = String(hash || '');
+    if (h.indexOf('#/app/') !== 0) return;
+    const segs = h.slice(6).split(/[/?]/).filter(Boolean);
+    const tab = segs[0] || '';
+    if (tab === 'post' && segs[1]) { pzPreloadPost(segs[1], ''); return; }
+    if (PZ_PRELOAD_SCREENS[tab]) pzPreloadScreen(tab);
+  } catch (e) {}
+}
 let PZ_PREFETCHED = false;
 function pzPrefetchKick() {
-  // Una vez por carga, en idle: datos de las pantallas principales + chunks
-  // de Análisis/Ajustes, para que el primer toque ya los tenga. Nunca
-  // POSTs (week/ensure genera semana: no se dispara desde acá), nunca sin
-  // sesión, nunca sin red. Los errores se tragan: precargar no puede romper.
+  // Una vez por carga, en idle y en fases: las pantallas principales ya
+  // cargadas antes del primer toque. Nunca POSTs, nunca sin sesión,
+  // nunca sin red. Los errores se tragan: precargar no puede romper.
   if (PZ_PREFETCHED) return;
   if (typeof ME === 'undefined' || !ME) return;
   try { if (typeof navigator !== 'undefined' && navigator.onLine === false) return; } catch (e) {}
   PZ_PREFETCHED = true;
-  const run = () => {
+  let prPosts = null;
+  const fase1 = () => {
     try {
       const urls = ['/api/posts', '/api/quota', '/api/home/profile', '/api/stats/summary', '/api/streak', '/api/dogfood/pending', '/api/week/first-redo'];
       try { if (typeof HF_VISITOR === 'undefined' || !HF_VISITOR) urls.push('/api/oficina/nivel?poder=posty'); } catch (e) {}
-      urls.forEach((u) => { try { api.get(u).catch(() => {}); } catch (e) {} });
+      urls.forEach((u) => {
+        try {
+          const pr = api.get(u).catch(() => {});
+          if (u === '/api/posts') prPosts = pr;
+        } catch (e) {}
+      });
       ['analisis', 'ajustes'].forEach((c) => { try { loadChunk(c).catch(() => {}); } catch (e) {} });
+    } catch (e) {}
+  };
+  const fase2 = () => {
+    try {
+      pzPreloadScreen('ajustes');
+      pzPreloadScreen('bandeja');
+      pzPreloadScreen('analisis');
+      pzPreloadScreen('subir');
+    } catch (e) {}
+  };
+  const fase3 = () => {
+    try {
+      // Los chunks de cliente que faltan, de a uno y espaciados.
+      ['terminos', 'creator', 'flyer', 'reel'].forEach((c, i) => {
+        setTimeout(() => { try { loadChunk(c).catch(() => {}); } catch (e) {} }, i * 900);
+      });
+      // La imagen héroe del posteo de hoy (y la del próximo): abrir el
+      // detalle no espera ni la foto.
+      if (prPosts) prPosts.then((r) => {
+        try {
+          const posts = (r && r.posts) ? r.posts : (Array.isArray(r) ? r : []);
+          if (!Array.isArray(posts)) return;
+          const ahora = Date.now();
+          const cand = posts.filter((p) => p && p.image_path && p.status !== 'published')
+            .sort((a, b) => new Date(a.scheduled_at || 0) - new Date(b.scheduled_at || 0))
+            .filter((p) => !p.scheduled_at || new Date(p.scheduled_at).getTime() >= ahora - 86400000);
+          cand.slice(0, 2).forEach((p) => pzPreloadImg(mv(p.image_path, 640)));
+        } catch (e) {}
+      }).catch(() => {});
+    } catch (e) {}
+  };
+  const run = () => {
+    try {
+      fase1();
+      let lenta = false;
+      try {
+        const cn = (typeof navigator !== 'undefined' && navigator.connection) || null;
+        if (cn && (cn.saveData || /(^|-)2g$/.test(String(cn.effectiveType || '')))) lenta = true;
+      } catch (e) {}
+      if (!lenta) {
+        setTimeout(() => { try { fase2(); } catch (e) {} }, 1500);
+        setTimeout(() => { try { fase3(); } catch (e) {} }, 3200);
+      }
     } catch (e) {}
   };
   try {
@@ -27582,6 +27733,60 @@ function pzPrefetchKick() {
     else setTimeout(run, 2000);
   } catch (e) { setTimeout(run, 2000); }
 }
+// Precarga por intención + feedback táctil: listeners delegados, una sola
+// vez. El pointerdown llega siempre ANTES que el click que navega o
+// acciona: ese margen es la ventaja. El mouseover da la misma ventaja en
+// escritorio. Nada de esto intercepta ni frena el toque: solo lee el
+// destino y sale a buscar lo que ese destino va a necesitar.
+try {
+  const pzIntent = (e) => {
+    try {
+      if (typeof ME === 'undefined' || !ME) return;
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const tile = t.closest('[data-post-id]');
+      if (tile && tile.dataset && tile.dataset.postId) {
+        const img = tile.querySelector ? tile.querySelector('img') : null;
+        pzPreloadPost(tile.dataset.postId, img ? (img.currentSrc || img.src || '') : '');
+        return;
+      }
+      const a = t.closest('a[href^="#/app/"]');
+      if (a) pzRoutePreload(a.getAttribute('href') || '');
+    } catch (err) {}
+  };
+  document.addEventListener('pointerdown', pzIntent, { capture: true, passive: true });
+  let pzHoverTgt = null;
+  document.addEventListener('mouseover', (e) => {
+    try { if (pzHoverTgt === e.target) return; pzHoverTgt = e.target; pzIntent(e); } catch (err) {}
+  }, { passive: true });
+} catch (e) {}
+let PZ_PRESS_EL = null;
+let PZ_PRESS_T = 0;
+function pzPressClear() {
+  if (PZ_PRESS_EL) { try { PZ_PRESS_EL.classList.remove('pz-press'); } catch (e) {} PZ_PRESS_EL = null; }
+}
+try {
+  document.addEventListener('pointerdown', (e) => {
+    try {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('input, textarea')) return;
+      const el = t.closest('button, .btn, a[href], [role="button"], .toggle, [data-post-id]');
+      if (!el) return;
+      pzPressClear();
+      PZ_PRESS_EL = el;
+      el.classList.add('pz-press');
+      clearTimeout(PZ_PRESS_T);
+      PZ_PRESS_T = setTimeout(pzPressClear, 700);
+    } catch (err) {}
+  }, { capture: true, passive: true });
+  ['pointerup', 'pointercancel'].forEach((ev) => {
+    document.addEventListener(ev, () => {
+      clearTimeout(PZ_PRESS_T);
+      PZ_PRESS_T = setTimeout(pzPressClear, 60);
+    }, { passive: true });
+  });
+} catch (e) {}
 
  // (LOTE GLASS · atrás con origen) La vista de aprobación (#/app/post/:id) y
  // dogfood tenían el atrás FIJO a Schedule («← Semana»): abrir un posteo

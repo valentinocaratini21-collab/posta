@@ -887,12 +887,20 @@ function bindSettings() {
             btnPn.classList.toggle('btn-primary', !pnOn);
             if (pnSt) pnSt.textContent = pnOn ? 'Te aviso 30 min antes de cada publicación automática.' : 'Sin aviso: los posteos automáticos salen directo.';
             btnPn.onclick = async () => {
-              btnPn.disabled = true;
+              // (LOTE PRECARGA-TOTAL) Optimista: se da vuelta en el acto y
+              // el POST confirma por detrás; loadAp reconcilia o restaura.
+              if (btnPn.dataset.busy) return;
+              const nextPn = !pnOn;
+              btnPn.innerHTML = nextPn ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+              btnPn.classList.toggle('btn-primary', !nextPn);
+              if (pnSt) pnSt.textContent = nextPn ? 'Te aviso 30 min antes de cada publicación automática.' : 'Sin aviso: los posteos automáticos salen directo.';
+              btnPn.dataset.busy = '1';
               try {
-                const rr = await api.post('/api/autopilot/pre-notify', { enabled: !pnOn });
-                if (rr && rr.ok) await loadAp(); else alert('No pude cambiarlo');
-              } catch (e) { alert('No pude cambiarlo'); }
-              btnPn.disabled = false;
+                const rr = await api.post('/api/autopilot/pre-notify', { enabled: nextPn });
+                await loadAp();
+                if (!(rr && rr.ok)) alert('No pude cambiarlo');
+              } catch (e) { try { await loadAp(); } catch (e2) {} alert('No pude cambiarlo'); }
+              delete btnPn.dataset.busy;
             };
           } else {
             btnPn.disabled = true;
@@ -930,28 +938,73 @@ function bindSettings() {
       }
     };
     btnAp.onclick = async () => {
+      // (LOTE PRECARGA-TOTAL) Optimista: el botón y su estado se dan vuelta
+      // EN EL ACTO con el estado conocido (__apOn, el que loadAp pintó); el
+      // POST confirma por detrás y loadAp reconcilia con la verdad del
+      // servidor. Si el servidor rechaza, loadAp restaura lo que había y
+      // el aviso lo dice: nunca queda pintado algo que no se confirmó.
+      if (btnAp.dataset.busy) return;
+      if (__apOn === null) {
+        // Sin estado conocido todavía (loadAp no volvió): el camino viejo.
+        try {
+          const r = await api.get('/api/autopilot');
+          const next = !(r && r.enabled);
+          btnAp.disabled = true;
+          const r2 = await api.post('/api/autopilot', { enabled: next });
+          if (r2 && r2.ok) await loadAp();
+          else alert('No pude cambiarlo');
+        } catch (e) { alert('No pude cambiarlo'); }
+        btnAp.disabled = false;
+        return;
+      }
+      const next = !__apOn;
+      __apOn = next; paintAjStAuto();
+      btnAp.innerHTML = next ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+      btnAp.classList.toggle('btn-primary', !next);
       try {
-        const r = await api.get('/api/autopilot');
-        const next = !(r && r.enabled);
-        btnAp.disabled = true;
+        const demoOn = !!((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.demo_mode));
+        $('#autopilotStatus').textContent = next
+          ? (demoOn
+            ? 'Tus posteos salen solos — pero estás en modo Demo: por ahora se simulan, no sale nada real hasta que conectes tu Instagram.'
+            : 'Tus posteos salen solos. Te aviso 30 min antes de cada uno, por si querés frenarlo.')
+          : 'Modo manual: nada se publica sin tu aprobación.';
+        $('#autopilotInfo').textContent = next
+          ? 'El filtro de calidad chequea cada posteo antes de programarlo: imagen válida, caption con contenido, hashtags y que no sea duplicado.'
+          : 'Al activarla, las semanas nuevas se programan solas. Lo ya programado a mano no se toca.';
+      } catch (e) {}
+      btnAp.dataset.busy = '1';
+      try {
         const r2 = await api.post('/api/autopilot', { enabled: next });
-        if (r2 && r2.ok) await loadAp();
-        else alert('No pude cambiarlo');
-      } catch (e) { alert('No pude cambiarlo'); }
-      btnAp.disabled = false;
+        await loadAp();
+        if (!(r2 && r2.ok)) alert('No pude cambiarlo');
+      } catch (e) { try { await loadAp(); } catch (e2) {} alert('No pude cambiarlo'); }
+      delete btnAp.dataset.busy;
     };
     const btnPauseAll = $('#btnPauseAll');
     if (btnPauseAll) {
       btnPauseAll.onclick = async () => {
-        btnPauseAll.disabled = true;
+        // (LOTE PRECARGA-TOTAL) Optimista: la etiqueta se da vuelta en el
+        // acto; el POST confirma por detrás y loadAp reconcilia (con la
+        // fecha real de pausa cuando aplica). Si el servidor rechaza,
+        // loadAp restaura la etiqueta verdadera y el aviso lo dice.
+        if (btnPauseAll.dataset.busy) return;
+        const pausar = !__pausedAll;
+        __pausedAll = pausar;
+        btnPauseAll.textContent = pausar ? '▶️ Reanudar todo' : '⏸ Pausar todo';
+        btnPauseAll.classList.toggle('btn-primary', pausar);
         try {
-          const r2 = __pausedAll
-            ? await api.post('/api/autopilot/resume-all', {})
-            : await api.post('/api/autopilot/pause-all', {});
-          if (r2 && r2.ok) await loadAp();
-          else alert('No pude cambiarlo');
-        } catch (e) { alert('No pude cambiarlo'); }
-        btnPauseAll.disabled = false;
+          const pSt = $('#pauseStatus');
+          if (pSt) pSt.textContent = pausar ? 'Todo pausado — nada va a salir hasta que reanudes.' : '';
+        } catch (e) {}
+        btnPauseAll.dataset.busy = '1';
+        try {
+          const r2 = pausar
+            ? await api.post('/api/autopilot/pause-all', {})
+            : await api.post('/api/autopilot/resume-all', {});
+          await loadAp();
+          if (!(r2 && r2.ok)) alert('No pude cambiarlo');
+        } catch (e) { try { await loadAp(); } catch (e2) {} alert('No pude cambiarlo'); }
+        delete btnPauseAll.dataset.busy;
       };
     }
     loadAp();
@@ -1091,22 +1144,34 @@ function bindSettings() {
       };
       paintSum();
       if (btnL) btnL.onclick = async () => {
-        btnL.disabled = true;
+        // (LOTE PRECARGA-TOTAL) Optimista: se pinta en el acto; el POST
+        // confirma por detrás y su respuesta manda. Si rechaza, se
+        // restaura lo pintado y el aviso lo dice.
+        if (btnL.dataset.busy) return;
+        const prevL = letterOn;
+        letterOn = !letterOn;
+        paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum();
+        btnL.dataset.busy = '1';
         try {
-          const r2 = await api.post('/api/settings/notify-prefs', { notify_letter: !letterOn });
+          const r2 = await api.post('/api/settings/notify-prefs', { notify_letter: letterOn });
           if (r2 && r2.ok) { letterOn = !!r2.notify_letter; paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum(); }
-          else alert('No pude cambiarlo');
-        } catch (e) { alert('No pude cambiarlo'); }
-        btnL.disabled = false;
+          else { letterOn = prevL; paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum(); alert('No pude cambiarlo'); }
+        } catch (e) { letterOn = prevL; paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum(); alert('No pude cambiarlo'); }
+        delete btnL.dataset.busy;
       };
       if (btnF) btnF.onclick = async () => {
-        btnF.disabled = true;
+        // (LOTE PRECARGA-TOTAL) Optimista, mismo patrón que la carta.
+        if (btnF.dataset.busy) return;
+        const prevF = failOn;
+        failOn = !failOn;
+        paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum();
+        btnF.dataset.busy = '1';
         try {
-          const r2 = await api.post('/api/settings/notify-prefs', { notify_failed: !failOn });
+          const r2 = await api.post('/api/settings/notify-prefs', { notify_failed: failOn });
           if (r2 && r2.ok) { failOn = !!r2.notify_failed; paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum(); }
-          else alert('No pude cambiarlo');
-        } catch (e) { alert('No pude cambiarlo'); }
-        btnF.disabled = false;
+          else { failOn = prevF; paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum(); alert('No pude cambiarlo'); }
+        } catch (e) { failOn = prevF; paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum(); alert('No pude cambiarlo'); }
+        delete btnF.dataset.busy;
       };
     } catch (e) { /* sin prefs: los botones quedan en "Cargando..." solo si el GET falla */ }
   };
@@ -1129,14 +1194,36 @@ function bindSettings() {
       } catch (e) { btnAw.textContent = 'Error'; }
     };
     btnAw.onclick = async () => {
-      btnAw.disabled = true;
+      // (LOTE PRECARGA-TOTAL) Optimista: se da vuelta en el acto con el
+      // estado conocido (__awOn); el POST confirma y loadAw reconcilia.
+      if (btnAw.dataset.busy) return;
+      if (__awOn === null) {
+        btnAw.disabled = true;
+        try {
+          const r = await api.get('/api/settings/auto-week');
+          const r2 = await api.post('/api/settings/auto-week', { enabled: !(r && r.enabled) });
+          if (r2 && r2.ok) await loadAw();
+          else alert('No pude cambiarlo');
+        } catch (e) { alert('No pude cambiarlo'); }
+        btnAw.disabled = false;
+        return;
+      }
+      const next = !__awOn;
+      __awOn = next; paintAjStAuto();
+      btnAw.innerHTML = next ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+      btnAw.classList.toggle('btn-primary', !next);
       try {
-        const r = await api.get('/api/settings/auto-week');
-        const r2 = await api.post('/api/settings/auto-week', { enabled: !(r && r.enabled) });
-        if (r2 && r2.ok) await loadAw();
-        else alert('No pude cambiarlo');
-      } catch (e) { alert('No pude cambiarlo'); }
-      btnAw.disabled = false;
+        $('#autoWeekStatus').innerHTML = (__pausedAll && next)
+          ? `${pzIc('pause', 15)} En pausa: tu semana no se arma mientras esté todo pausado.`
+          : next ? 'Tu semana se arma y programa sola' : 'Vos armás tu semana a mano.';
+      } catch (e) {}
+      btnAw.dataset.busy = '1';
+      try {
+        const r2 = await api.post('/api/settings/auto-week', { enabled: next });
+        await loadAw();
+        if (!(r2 && r2.ok)) alert('No pude cambiarlo');
+      } catch (e) { try { await loadAw(); } catch (e2) {} alert('No pude cambiarlo'); }
+      delete btnAw.dataset.busy;
     };
     loadAw();
   }
@@ -1150,10 +1237,12 @@ function bindSettings() {
   // --- SEMANA-DOS-IDIOMAS:START — Semana en dos idiomas (opt-in, apagado por defecto, 2026-10-30) ---
   const btnBw = $('#btnBilingualWeekToggle');
   if (btnBw) {
+    let bwOn = null;
     const loadBw = async () => {
       try {
         const r = await api.get('/api/settings/bilingual-week');
         const on = !!(r && r.enabled);
+        bwOn = on;
         btnBw.innerHTML = on ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
         btnBw.classList.toggle('btn-primary', !on);
         $('#bilingualWeekStatus').textContent = on
@@ -1162,14 +1251,36 @@ function bindSettings() {
       } catch (e) { btnBw.textContent = 'Error'; }
     };
     btnBw.onclick = async () => {
-      btnBw.disabled = true;
+      // (LOTE PRECARGA-TOTAL) Optimista: se da vuelta en el acto con el
+      // estado conocido (bwOn); el POST confirma y loadBw reconcilia.
+      if (btnBw.dataset.busy) return;
+      if (bwOn === null) {
+        btnBw.disabled = true;
+        try {
+          const r = await api.get('/api/settings/bilingual-week');
+          const r2 = await api.post('/api/settings/bilingual-week', { enabled: !(r && r.enabled) });
+          if (r2 && r2.ok) await loadBw();
+          else alert('No pude cambiarlo \ud83d\ude05');
+        } catch (e) { alert('No pude cambiarlo \ud83d\ude05'); }
+        btnBw.disabled = false;
+        return;
+      }
+      const next = !bwOn;
+      bwOn = next;
+      btnBw.innerHTML = next ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+      btnBw.classList.toggle('btn-primary', !next);
       try {
-        const r = await api.get('/api/settings/bilingual-week');
-        const r2 = await api.post('/api/settings/bilingual-week', { enabled: !(r && r.enabled) });
-        if (r2 && r2.ok) await loadBw();
-        else alert('No pude cambiarlo \ud83d\ude05');
-      } catch (e) { alert('No pude cambiarlo \ud83d\ude05'); }
-      btnBw.disabled = false;
+        $('#bilingualWeekStatus').textContent = next
+          ? 'Tu semana sale en espa\u00f1ol y en ingl\u00e9s, con la misma idea en los dos idiomas.'
+          : 'Solo en espa\u00f1ol. Activ\u00e1 para sumar la versi\u00f3n en ingl\u00e9s de la misma semana.';
+      } catch (e) {}
+      btnBw.dataset.busy = '1';
+      try {
+        const r2 = await api.post('/api/settings/bilingual-week', { enabled: next });
+        await loadBw();
+        if (!(r2 && r2.ok)) alert('No pude cambiarlo \ud83d\ude05');
+      } catch (e) { try { await loadBw(); } catch (e2) {} alert('No pude cambiarlo \ud83d\ude05'); }
+      delete btnBw.dataset.busy;
     };
     loadBw();
   }
@@ -1210,6 +1321,15 @@ function bindSettings() {
         return;
       }
       ritmoAviso('');
+      // (LOTE PRECARGA-TOTAL) Optimista: el interruptor se mueve EN EL
+      // ACTO; el POST confirma por detrás y su respuesta manda. Si el
+      // servidor frena (mínimo) o falla, se restaura el dibujo anterior
+      // y el aviso existente lo dice — nunca queda pintado un día que el
+      // servidor no guardó. El freno del mínimo local corre ANTES, como
+      // siempre: ese caso ni siquiera sale a la red.
+      const prevRitmo = ritmoDias;
+      ritmoDias = next;
+      paintRitmo();
       try {
         const r = await api.post('/api/settings/ritmo', { dias: next });
         if (r && r.ok && Array.isArray(r.dias)) {
@@ -1217,11 +1337,14 @@ function bindSettings() {
           try { if (typeof ME !== 'undefined' && ME) ME.ritmo_dias = ritmoDias.slice(); } catch (e) {}
           paintRitmo();
         } else if (r && r.error === 'minimo_2_dias') {
+          ritmoDias = prevRitmo; paintRitmo();
           ritmoAviso(enR ? 'The minimum is 2 days a week' : 'El mínimo es 2 días por semana');
         } else {
+          ritmoDias = prevRitmo; paintRitmo();
           ritmoAviso(enR ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
         }
       } catch (e) {
+        ritmoDias = prevRitmo; paintRitmo();
         if (e && e.data && e.data.error === 'minimo_2_dias') ritmoAviso(enR ? 'The minimum is 2 days a week' : 'El mínimo es 2 días por semana');
         else ritmoAviso(enR ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
       }
@@ -1267,15 +1390,23 @@ function bindSettings() {
     };
     const horarioGuardar = async (v) => {
       horarioAviso('');
+      // (LOTE PRECARGA-TOTAL) Optimista: la hora elegida se muestra en el
+      // acto; el POST confirma por detrás y su respuesta manda. Si
+      // falla, vuelve la hora anterior con el aviso de siempre.
+      const prevHora = horarioHora;
+      horarioHora = v;
+      paintHorario();
       try {
         const r = await api.post('/api/settings/horario', { hora: v });
         if (r && r.ok && r.hora) {
           horarioHora = r.hora;
           try { if (typeof ME !== 'undefined' && ME) { ME.hora_posteo = r.hora; ME.hora_posteo_elegida = true; } } catch (e) {}
         } else {
+          horarioHora = prevHora;
           horarioAviso(enH ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
         }
       } catch (e) {
+        horarioHora = prevHora;
         horarioAviso(enH ? 'We could not save it. Try again.' : 'No se pudo guardar. Probá de nuevo.');
       }
       paintHorario();
