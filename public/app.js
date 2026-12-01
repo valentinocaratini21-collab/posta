@@ -3607,7 +3607,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1473';
+const PZ_BUILD = '20261105-v1474';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -35108,6 +35108,22 @@ async function inicioView() {
   // esta instancia del Inicio.
   // (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño
   // 30/11 21:23) REVIERTE lo de arriba (v1435): el bloque del
+  // (LOTE INICIO-WEB-DOS-COLUMNAS · dueño 1/12 13:32: «pone el posteo
+  // de hoy a la izquierda, y el feed a la derecha en modo website»)
+  // La columna izquierda del website: el bloque del día con el rail de
+  // aprobar debajo, en un solo envoltorio (.pz-inicio-izq) que el CSS de
+  // escritorio deja FIJO (sticky) mientras el feed se desplaza. SOLO se
+  // compone si hay bloque rendido: sin bloque, el rail va suelto como
+  // siempre y el reparto de website queda el de hoy (sin columna vacía).
+  // En móvil los envoltorios son bloques y el orden visual no cambia:
+  // tira → bloque → rail → perfil → grilla.
+  const railInicioHTML = `<div class="iwp-rail">
+  ${hoyAprobarHTML}
+  <!-- (LOTE INICIO-SIN-TARJETA-DIA · dueño 29/11 17:41) La tarjeta general de chat ya NO se monta en el Inicio (ni en el rail ni debajo del feed): el chat vive en su pantalla propia (#/app/chat). -->
+    </div>`;
+  const izqInicioHTML = hoyBloqueHTML
+    ? `<div class="pz-inicio-izq">${hoyBloqueHTML}${railInicioHTML}</div>`
+    : railInicioHTML;
   // posteo del día VUELVE al Inicio con su estado (hoyBloqueHTML,
   // compuesto más arriba con su máquina de estados): la
   // composición final es tira de la semana → bloque del día →
@@ -35120,13 +35136,10 @@ async function inicioView() {
   ${hoySegHTML}
   <!-- (LOTE SEMANA-TOP · dueño 25/11) La tira de la semana va ARRIBA DE TODO, antes de las columnas: en el website ocupa el ancho del feed + lo de la derecha; en móvil queda primera del contenido, como ya era dentro del rail. -->
   ${hoyTiraTopHTML}
-  ${hoyBloqueHTML}
+  <!-- (LOTE INICIO-WEB-DOS-COLUMNAS) El bloque del día ya no va suelto a todo el ancho entre la tira y las columnas: entra a .iwp-cols como columna izquierda (izqInicioHTML, compuesto arriba). -->
   <!-- (LOTE INICIO-WEB-PERFIL) Las dos columnas del website nacen acá: .iwp-rail (Hoy + la tarjeta de chat) y .iwp-main (el perfil con su grilla). En móvil los envoltorios son bloques sin estilo y el orden visual queda el de siempre (Hoy primero, el perfil después); el grid es solo ≥1024px. -->
   <div class="iwp-cols">
-    <div class="iwp-rail">
-  ${hoyAprobarHTML}
-  <!-- (LOTE INICIO-SIN-TARJETA-DIA · dueño 29/11 17:41) La tarjeta general de chat ya NO se monta en el Inicio (ni en el rail ni debajo del feed): el chat vive en su pantalla propia (#/app/chat). -->
-    </div>
+  ${izqInicioHTML}
     <div class="iwp-main">
   <!-- (LOTE PERFIL-JUNTO-AL-FEED · 8/11 · decisión Valentino: el perfil baja a encabezar la grilla del feed — nombre, números y «¿Cómo publica Posty?» son el encabezado del feed, no de Hoy; arriba Inicio arranca con el saludo de Posty. Solo se mueve la llamada a homeHeadHTML.) -->
   ${homeHeadHTML(prof, bizName, { en: (typeof ME !== 'undefined' && ME && ME.lang === 'en'), storyRing, tab: HF_TAB, splitHead: true, racha: pzRacha, headIcons: false /* (LOTE HOY-REDISEÑO v810) Los íconos de compartir/ajustes viven SOLO en el encabezado del shell: la tarjeta de perfil ya no los duplica. */ })}

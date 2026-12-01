@@ -7324,6 +7324,16 @@ body:has(.bb-app),body:has(.app-shell){background:linear-gradient(165deg,#FCF8EF
   #inicioView:not(.hf-visitor) .iwp-cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:18px;align-items:start}
   #inicioView .iwp-main{grid-column:1;grid-row:1;background:#fff;border-radius:18px;box-shadow:0 4px 18px rgba(10,30,51,.06);padding:10px 0 16px}
   #inicioView .iwp-rail{grid-column:2;grid-row:1}
+  /* — (LOTE INICIO-WEB-DOS-COLUMNAS · dueño 1/12) Con bloque del día, el
+     reparto se invierte: el posteo de hoy a la IZQUIERDA y el feed a la
+     DERECHA — y la columna izquierda queda FIJA (sticky) mientras el
+     feed se desplaza. Sin bloque no hay .pz-inicio-izq y rigen las
+     reglas de arriba (feed izquierda, rail derecha), sin columna
+     vacía. Acotado al :has: ninguna otra pantalla ni el móvil. — */
+  #inicioView:not(.hf-visitor) .iwp-cols:has(.pz-inicio-izq){grid-template-columns:minmax(320px,1fr) minmax(0,1.55fr)}
+  #inicioView .iwp-cols:has(.pz-inicio-izq) .iwp-main{grid-column:2;grid-row:1}
+  #inicioView .pz-inicio-izq{grid-column:1;grid-row:1;position:sticky;top:18px;align-self:start;display:flex;flex-direction:column;gap:18px;min-width:0;max-height:calc(100vh - 36px);overflow-y:auto;scrollbar-width:thin}
+  #inicioView .pz-inicio-izq .iwp-rail{grid-column:auto;grid-row:auto}
   #inicioView .iwp-main .hf-head{background:transparent;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;margin:0;padding:16px 22px 0}
   #inicioView .iwp-main .hf-ava-in{width:118px;height:118px}
   #inicioView .iwp-main .hf-ava-letter{font-size:40px}
