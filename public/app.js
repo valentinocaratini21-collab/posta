@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1447';
+const PZ_BUILD = '20261105-v1449';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -3973,7 +3973,7 @@ async function pzReferral() {
 // (REDISEÑO SIMPLE RS-1 · mock v7) Hoja de referidos "Compartir Posty".
 // Vive en el shell (bbShell): se abre desde el ícono de Compartir del
 // encabezado (todas las pantallas), desde el feed y desde el deep-link
-// ?referidos=1. El link y la regla (2 amigos = 50% off) los da el mecanismo
+// ?referidos=1. El link y la regla (1 negocio = 50% off) los da el mecanismo
 // de referidos existente (GET /api/referrals/mine); el descuento lo aplica
 // el servidor (revalidateReferralDiscount, vía MercadoPago).
 function rsShareSheetHTML() {
@@ -3982,14 +3982,14 @@ function rsShareSheetHTML() {
       <div class="rs-sheet-head"><button type="button" class="rs-sheet-x" onclick="rsShareClose()" aria-label="Cerrar">×</button></div>
       <div class="rs-share-rec">Compartir Posty</div>
       <h2>Invitá a otros negocios con tu link.</h2>
-      <p class="rs-share-sub">Cuando 2 amigos se suman a Posty con tu invitación, tenés 50% off.</p>
+      <p class="rs-share-sub">Cuando 1 negocio se suma a Posty con tu invitación, tenés 50% off.</p>
       <div class="rs-sheet-hero">50% OFF</div>
-      <p class="rs-share-sub">2 amigos = 50% off en tu próxima factura. Se aplica solo, sin códigos raros.</p>
+      <p class="rs-share-sub">1 negocio = 50% off en tu próxima factura. Se aplica solo, sin códigos raros.</p>
       <div class="rs-share-link"><span id="rsShareLink">Cargando tu link…</span><button type="button" class="rs-btn-copy" onclick="rsShareCopy()">Copiar</button></div>
       <div class="rs-share-steps">
         <div class="rs-share-step"><b>1</b><span>Compartís tu link</span></div>
-        <div class="rs-share-step"><b>2</b><span>Tus amigos se suman</span></div>
-        <div class="rs-share-step"><b>3</b><span>Al segundo amigo, el 50% off queda aplicado</span></div>
+        <div class="rs-share-step"><b>2</b><span>Tu negocio invitado se suma</span></div>
+        <div class="rs-share-step"><b>3</b><span>Apenas se suma, el 50% off queda aplicado</span></div>
       </div>
       <button type="button" class="rs-btn-share-main" onclick="rsShareNative()">Compartir mi invitación</button>
       <div id="rsShareMsg" class="rs-share-msg"></div>
@@ -4027,25 +4027,25 @@ async function rsShareCopy() {
   if (!link) return;
   try { await navigator.clipboard.writeText(link); } catch (e) {}
   const msgEl = document.getElementById('rsShareMsg');
-  if (msgEl) msgEl.textContent = '✓ Link copiado · compartilo con 2 amigos';
-  try { toast('✓ Link copiado · compartilo con 2 amigos'); } catch (e) {}
+  if (msgEl) msgEl.textContent = '✓ Link copiado · compartilo con otros negocios';
+  try { toast('✓ Link copiado · compartilo con otros negocios'); } catch (e) {}
 }
 async function rsShareNative() {
   const link = rsShareLinkOk();
   if (!link) return;
-  const text = `Te invito a probar Posty: ${link} — si nos sumamos 2 amigos, tengo 50% off.`;
+  const text = `Te invito a probar Posty: ${link} — si te sumás, tengo 50% off.`;
   if (navigator.share) {
     try { await navigator.share({ text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
   }
   try { await navigator.clipboard.writeText(link); } catch (e) {}
   const msgEl = document.getElementById('rsShareMsg');
-  if (msgEl) msgEl.textContent = '✓ Link copiado · compartilo con 2 amigos';
-  try { toast('✓ Link copiado · compartilo con 2 amigos'); } catch (e) {}
+  if (msgEl) msgEl.textContent = '✓ Link copiado · compartilo con otros negocios';
+  try { toast('✓ Link copiado · compartilo con otros negocios'); } catch (e) {}
 }
 
 // ---------- Capa de visibilidad (2026-10-21): referidos en el pico de emoción ----------
 // Estado de superficies del servidor (caps: máx. 1 vez/semana por superficie,
-// nunca dos superficies el mismo día; con 2 referidos la línea agradece).
+// nunca dos superficies el mismo día; con el descuento activo la línea agradece).
 let PZ_VIS_PROMISE = null;
 function pzVisibility() {
   if (!PZ_VIS_PROMISE) PZ_VIS_PROMISE = api.get('/api/visibility/state').catch(() => null);
@@ -4053,7 +4053,7 @@ function pzVisibility() {
 }
 function pzRefThanksHTML(en) {
   return `<div class="celeb-ref">
-    <p class="celeb-ref-t">${en ? '' + pzIc('heart', 14) + ' You already brought 2 businesses to Posty' : '' + pzIc('heart', 14) + ' Ya trajiste a 2 negocios a Posty'}</p>
+    <p class="celeb-ref-t">${en ? '' + pzIc('heart', 14) + ' You already brought a business to Posty' : '' + pzIc('heart', 14) + ' Ya trajiste un negocio a Posty'}</p>
     <p class="d">${en ? 'Your 50% off is active — thank you for sharing!' : 'Tu 50% off está activo — ¡gracias por compartir!'}</p>
   </div>`;
 }
@@ -22725,7 +22725,7 @@ function celebRefHTML() {
   return `
   <div class="celeb-ref">
     <p class="celeb-ref-t">${en ? '' + pzIc('gift', 16) + ' Who else could use this?' : '' + pzIc('gift', 16) + ' ¿A quién más le vendría bien esto?'}</p>
-    <p class="d">${en ? 'Share your link: they save 20% every month, and with 2 referrals you pay half.' : 'Compartí tu link: ellos ahorran 20% todos los meses, y con 2 referidos vos pagás la mitad.'}</p>
+    <p class="d">${en ? 'Share your link: they save 20% every month, and with 1 referred business you pay half.' : 'Compartí tu link: ellos ahorran 20% todos los meses, y con 1 negocio referido vos pagás la mitad.'}</p>
     <div class="celeb-ref-btns">
       <button class="btn btn-wa btn-sm" data-cref="wa">WhatsApp</button>
       <button class="btn btn-ghost btn-sm" data-cref="copy">${en ? 'Copy link' : 'Copiar link'}</button>

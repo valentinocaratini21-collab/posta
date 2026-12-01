@@ -31808,8 +31808,8 @@ app.get('/api/billing/mp-ping', async (req, res) => {
   }
 });
 
-// ---------- Referidos: 2 amigos activos = 50% off ----------
-const REFERRALS_NEEDED = 2;
+// ---------- Referidos: 1 negocio activo = 50% off ----------
+const REFERRALS_NEEDED = 1;
 const REFERRAL_DISCOUNT = 0.5;
 const FRIEND_DISCOUNT = 0.8; // invitado con link de referido: 20% off
 
@@ -31832,7 +31832,7 @@ function referralStats(userId) {
 const fmtPesos = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
 
 // Revalida el 50% off por referidos de un usuario con suscripción activa.
-// >= 2 referidos activos → 50% del precio base; < 2 → 100%.
+// >= 1 negocio referido activo → 50% del precio base; < 1 → 100%.
 // Idempotente: solo llama a MP si el estado cambió (columna referral_discount).
 // Si MP rechaza, NO se toca la DB y el próximo evento reintenta.
 async function revalidateReferralDiscount(referrerId) {
@@ -31877,19 +31877,19 @@ async function revalidateReferralDiscount(referrerId) {
         if (u.email) {
           await sendEmail({
             to: u.email,
-                    subject: ren ? 'Your 2 referrals are in' : 'Tus 2 referidos ya están adentro',
+                    subject: ren ? 'Your referred business is in' : 'Tu negocio referido ya está adentro',
             html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:600px;margin:0 auto;color:#222222;background:#FFFFFF;padding:26px 22px">
               <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">${ren ? "Hi, I'm Valentino, founder of Posty." : 'Hola, soy Valentino, fundador de Posty.'}</p>
               ${ren
-                ? `<p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Your 2 referrals are in. Starting this month you pay half: <b>${priceHalf}</b> instead of ${priceFull}.</p>
-                   <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">As long as your 2 referrals stay subscribed, the discount stays.</p>`
-                : `<p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Tus 2 referidos ya están adentro. Desde este mes pagás la mitad: <b>${priceHalf}</b> en vez de ${priceFull}.</p>
-                   <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Mientras tus 2 referidos sigan suscriptos, el descuento sigue.</p>`}
+                ? `<p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Your referred business is in. Starting this month you pay half: <b>${priceHalf}</b> instead of ${priceFull}.</p>
+                   <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">As long as your referred business stays subscribed, the discount stays.</p>`
+                : `<p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Tu negocio referido ya está adentro. Desde este mes pagás la mitad: <b>${priceHalf}</b> en vez de ${priceFull}.</p>
+                   <p style="font-size:15.5px;line-height:1.65;margin:0 0 14px">Mientras tu negocio referido siga suscripto, el descuento sigue.</p>`}
               <p style="font-size:15.5px;line-height:1.6;margin:26px 0 0"><b>Valentino Caratini</b><br><span style="color:#666666">${ren ? 'Founder of Posty' : 'Fundador de Posty'}</span></p>
             </div>`,
             text: ren
-              ? `Hi, I'm Valentino, founder of Posty.\n\nYour 2 referrals are in. Starting this month you pay half: ${priceHalf} instead of ${priceFull}.\n\nAs long as your 2 referrals stay subscribed, the discount stays.\n\nValentino Caratini\nFounder of Posty`
-              : `Hola, soy Valentino, fundador de Posty.\n\nTus 2 referidos ya están adentro. Desde este mes pagás la mitad: ${priceHalf} en vez de ${priceFull}.\n\nMientras tus 2 referidos sigan suscriptos, el descuento sigue.\n\nValentino Caratini\nFundador de Posty`,
+              ? `Hi, I'm Valentino, founder of Posty.\n\nYour referred business is in. Starting this month you pay half: ${priceHalf} instead of ${priceFull}.\n\nAs long as your referred business stays subscribed, the discount stays.\n\nValentino Caratini\nFounder of Posty`
+              : `Hola, soy Valentino, fundador de Posty.\n\nTu negocio referido ya está adentro. Desde este mes pagás la mitad: ${priceHalf} en vez de ${priceFull}.\n\nMientras tu negocio referido siga suscripto, el descuento sigue.\n\nValentino Caratini\nFundador de Posty`,
           });
         }
       } else {
@@ -31915,8 +31915,12 @@ async function revalidateReferralDiscount(referrerId) {
   }
 }
 
-// Nudge "te falta 1": cuando el conteo de referidos activos de un usuario llega
-// a 1 (viniendo de 0), se le avisa UNA vez por push + email con su link.
+// Nudge "te falta 1": cuando al usuario le falta exactamente 1 negocio
+// referido activo para el descuento, se le avisa UNA vez por push con su
+// link. (LOTE REFERIDOS-GATILLO-1) Con REFERRALS_NEEDED = 1 ese estado no
+// existe: el primer negocio activo ya enciende el descuento y lo anuncia
+// el email de revalidateReferralDiscount — la función queda inerte por
+// la propia constante, sin tocar su mecánica.
 // Idempotente vía users.referral_nudge_sent. No depende de tener suscripción:
 // vale también en trial (el descuento se aplica al suscribirse).
 async function maybeReferralNudge(referrerId, baseUrl) {
@@ -31925,7 +31929,8 @@ async function maybeReferralNudge(referrerId, baseUrl) {
     if (!u) return { ok: false, reason: 'no-user' };
     if (u.referral_nudge_sent) return { ok: false, reason: 'already' };
     const st = referralStats(u.id);
-    if (st.referred_count !== 1) return { ok: false, reason: 'count!=' + st.referred_count };
+    if (REFERRALS_NEEDED <= 1) return { ok: false, reason: 'gatillo-1-sin-nudge' };
+    if (st.referred_count !== REFERRALS_NEEDED - 1) return { ok: false, reason: 'count!=' + st.referred_count };
     const link = `${String(baseUrl || '').replace(/\/$/, '')}/?ref=${u.referral_code || ''}`;
     // Flag ANTES de enviar: si el webhook reintenta, no se duplica.
     db.prepare('UPDATE users SET referral_nudge_sent = 1 WHERE id = ?').run(u.id);
@@ -31934,7 +31939,7 @@ async function maybeReferralNudge(referrerId, baseUrl) {
     // conserva los textos históricos exactos.
     const ren = u.lang === 'en';
     const title = ren ? "🎁 You're 1 away from paying half" : '🎁 Te falta 1 para pagar la mitad';
-    const body = ren ? 'When one more friend subscribes with your link, you pay half every month.' : 'Cuando otro amigo se suscriba con tu link, pagás la mitad todos los meses.';
+    const body = ren ? 'When one more business subscribes with your link, you pay half every month.' : 'Cuando otro negocio se suscriba con tu link, pagás la mitad todos los meses.';
     try {
       await push.sendPush(u.id, {
         title, body, url: '/#/app/ajustes?plan=1',
@@ -32551,7 +32556,7 @@ app.post('/api/billing/subscribe', requireAuth, async (req, res) => {
     // Guardar el email de MP para pre-completarlo la próxima vez
     try { db.prepare(`UPDATE users SET mp_payer_email=? WHERE id=?`).run(payerEmail, user.id); } catch (e) {}
     const host = req.get('host') || ''; const baseUrl = `${host.startsWith('localhost') ? 'http' : 'https'}://${host}`;
-    // Descuento por referidos: 2 amigos con suscripción activa = 50% off (tiene prioridad);
+    // Descuento por referidos: 1 negocio con suscripción activa = 50% off (tiene prioridad);
     // si no, invitado con link = 20% off
     // (v317) Precio fundador: Los Primeros 50 conservan el precio de su
     // alta PARA SIEMPRE (regla 2026-11-18: sin vencimiento) — si
@@ -49572,7 +49577,7 @@ const POSTY_CHAT_SYS = [
   '- Posty es un community manager que hace TODO el Instagram de un negocio: analiza la cuenta, arma la semana (7 posteos por semana), escribe los captions, diseña las piezas con las fotos y los colores del negocio, y las programa. El dueño solo mira y, si quiere, retoca desde el chat.',
   '- EL ANÁLISIS: al poner tu @ en la prueba, Posty lee tu Instagram real y te escribe una carta con qué mejorar, qué incrementar y qué reducir, más su plan de ejecución (esta semana / la que viene / de acá en más).',
   '- Plan único: Posty USD 199 por mes, con todo incluido — community manager y growth, $6.63 por día.',
-  '- Prueba gratis completa de 3 días, sin tarjeta. Referidos: si 2 amigos se suman, 50% de descuento.',
+  '- Prueba gratis completa de 3 días, sin tarjeta. Referidos: si 1 negocio se suma, 50% de descuento.',
   '',
   'REGLA DE VERDAD (innegociable): jamás prometas resultados de ventas, alcance ni seguidores. La constancia y el trabajo los pone Posty; los resultados dependen de cada negocio. Nunca inventes funciones, integraciones, precios ni descuentos que no estén acá arriba.',
   '- Sobre conectar y publicar: la conexión del Instagram propio y la publicación 100% automática están en la revisión final de Meta. Hoy el cliente prueba todo, ve su semana completa y su análisis; la publicación automática en su cuenta se activa apenas Meta dé el OK final. Decilo así, con naturalidad, SOLO si la persona pregunta por publicar o conectar su cuenta — no lo traigas vos.',
@@ -49597,7 +49602,7 @@ const POSTY_CHAT_SYS_EN = [
   '- Posty is a community manager that does a business\'s ENTIRE Instagram: it analyzes the account, builds the week (7 posts per week), writes the captions, designs the pieces with the business\'s own photos and colors, and schedules them. The owner just watches and, if they want, tweaks things from the chat.',
   '- THE ANALYSIS: when you enter your @ in the trial, Posty reads your real Instagram and writes you a letter with what to improve, what to increase and what to reduce, plus its execution plan (this week / next week / from here on).',
   '- One plan: Posty $199 a month, everything included — community manager and growth, $6.63 a day.',
-  '- Full free 3-day trial, no card required. Referrals: if 2 friends join, 50% off.',
+  '- Full free 3-day trial, no card required. Referrals: if 1 business joins, 50% off.',
   '',
   'TRUTH RULE (non-negotiable): never promise sales results, reach or followers. Posty provides the consistency and the work; results depend on each business. Never invent features, integrations, prices or discounts that are not listed above.',
   '- About connecting and posting: connecting your own Instagram and 100% automatic posting are in Meta\'s final review. Today the client tries everything, sees their full week and their analysis; automatic posting to their account turns on as soon as Meta gives the final OK. Say it just like that, naturally, ONLY if the person asks about posting or connecting their account — do not bring it up yourself.',
@@ -51226,7 +51231,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1447';
+const BUILD_ID = '20261105-v1449';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
