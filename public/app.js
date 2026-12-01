@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1471';
+const PZ_BUILD = '20261105-v1472';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -14666,13 +14666,18 @@ function chatReplyQuoteHtml(reply) {
 
 // HTML de un mensaje del chat: si trae el marcador de logo candidato,
 // renderiza el banner confirmable; si no, la burbuja normal.
-function chatMsgHtml(role, text, ts, id, reply, cap, photos, post) {
+function chatMsgHtml(role, text, ts, id, reply, cap, photos, post, st) {
   // reply: cita al responder deslizando (5º, lote video — en v879 sin usar).
   // cap: propuesta de caption (6º, LOTE CAPTION-BOTONES):
   // {post_id, text, estado, msg_id} o null.
   // photos: grupo de fotos del mensaje (7º, LOTE CHAT-678): ["/media/..."].
   // post: posteo compartido (8º, LOTE CHAT-678): {id, image_path, caption,
   // scheduled_at, status, media_type} o null.
+  // st: estado de entrega del mensaje propio (9º, LOTE DOBLE-TICK):
+  // 'recibido' cuando el servidor ya lo tiene (el acuse del envío o un
+  // mensaje ya persistido); sin st, la burbuja rinde como siempre.
+  const estadoHtml = (role === 'user' && st === 'recibido')
+    ? `<span class="chat-msg-estado" data-estado="recibido">✓✓ ${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Delivered' : 'Recibido'}</span>` : '';
   text = chatStripCelebrate(text); // el marcador [celebrate] jamás se ve
   // (LOTE CHAT-MUSE · «…») Una fila guardada con texto «…» es el artefacto
   // del tipeo viejo: nunca se rinde.
@@ -14699,7 +14704,7 @@ function chatMsgHtml(role, text, ts, id, reply, cap, photos, post) {
         return `<img src="${esc(pp)}" alt="" loading="lazy" onerror="this.style.display='none'">`;
       }).join('') + `</div>`;
     }
-    return `<div class="chat-msg ${role === 'user' ? 'u' : 'ai'}"${mid2} data-ts="${Number(ts) || ''}">${att}<div>${linkifyEsc(text)}</div>${chatHoraHtml(ts)}</div>`;
+    return `<div class="chat-msg ${role === 'user' ? 'u' : 'ai'}"${mid2} data-ts="${Number(ts) || ''}">${att}<div>${linkifyEsc(text)}</div>${chatHoraHtml(ts)}${estadoHtml}</div>`;
   }
   // (LOTE v847 · imagen pedida) Marcadores de trabajo: el estado
   // «Creando tu imagen…» y el fallo con reintentar. Los crea el SERVIDOR.
@@ -14783,7 +14788,7 @@ function chatMsgHtml(role, text, ts, id, reply, cap, photos, post) {
       + chatHoraHtml(ts)
       + `</div>`;
   }
-  if (!m || role === 'user') return `<div class="chat-msg ${role === 'user' ? 'u' : 'ai'}"${mid} data-ts="${Number(ts) || ''}">${chatReplyQuoteHtml(reply)}${linkifyEsc(text)}${chatHoraHtml(ts)}</div>`;
+  if (!m || role === 'user') return `<div class="chat-msg ${role === 'user' ? 'u' : 'ai'}"${mid} data-ts="${Number(ts) || ''}">${chatReplyQuoteHtml(reply)}${linkifyEsc(text)}${chatHoraHtml(ts)}${estadoHtml}</div>`;
   const imgPath = (m[1] || '').trim();
   const img = imgPath
     ? `<img src="${esc(imgPath)}" alt="Posible logo de tu marca" loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:16px;display:block;margin:8px auto" onerror="this.closest('.lc-banner').remove()">`
@@ -15493,10 +15498,25 @@ function pzChatMetaHtml(id) {
 }
 // chatMsgHtml + la meta del mensaje (reacción + «editado») antes del </div> final.
 function pzChatMsgFull(m) {
-  const h = chatMsgHtml(m.role, m.text, m.ts, m.id, m.reply, m.cap, m.photos, m.post); // (re-base v936: reenvía reply+cap del lote v891 + photos+post del lote chat-678)
+  const h = chatMsgHtml(m.role, m.text, m.ts, m.id, m.reply, m.cap, m.photos, m.post, (m.role === 'user' && (m.recibido || Number(m.id) > 0)) ? 'recibido' : undefined); // (re-base v936: reenvía reply+cap del lote v891 + photos+post del lote chat-678) + (LOTE DOBLE-TICK: el 9º arg lleva el estado de entrega — acuse en vivo o mensaje ya persistido en el servidor)
   const deco = pzChatMetaHtml(m.id);
   if (!deco || !h) return h;
   return h.replace(/<\/div>\s*$/, deco + '</div>');
+}
+// (LOTE DOBLE-TICK) Acuse de entrega del chat principal: cuando el
+// POST del intercambio vuelve (el servidor ya tiene el mensaje), la
+// burbuja propia pasa a mostrar ✓✓ «Recibido» en el acto. Si el envío
+// falla, nadie llama acá: la burbuja queda sin estado — ningún acuse
+// falso. Sin tilde de «leído»: el estado termina en «Recibido».
+function pzChatMarcarRecibido(msg) {
+  if (!msg || msg.role !== 'user') return;
+  msg.recibido = 1;
+  try {
+    const box = document.getElementById('chatBox');
+    if (!box) return;
+    const el = box.querySelector('.chat-msg.u[data-ts="' + String(Number(msg.ts) || 0) + '"]');
+    if (el && !el.querySelector('.chat-msg-estado')) el.outerHTML = pzChatMsgFull(msg);
+  } catch (e) {}
 }
 function pzChatFechaCorta(ts) {
   try {
@@ -17416,15 +17436,22 @@ let CHAT_X_QUEUE = Promise.resolve();
 const CHAT_X_WATCHDOG_MS = 95000;
 async function chatExchange({ text, display, extra, pushed }) {
   const box = $('#chatBox'), m = $('#chatMsg'), btn = $('#chatMicSend');
+  // (LOTE DOBLE-TICK) El mensaje propio de este intercambio: cuando
+  // el POST vuelva, su burbuja muestra ✓✓ «Recibido».
+  let myMsg = null;
   if (!pushed) {
     const oldOpts = $('#chatOptions'); if (oldOpts) oldOpts.remove();
     const oldIdeas = $('#chatIdeaOptions'); if (oldIdeas) oldIdeas.remove();
     const uts = Date.now();
     const replyX = (extra && extra.reply_to) ? { to: Number(extra.reply_to), text: String(extra.reply_text || '') } : null;
-    CHAT.push({ role: 'user', text, ts: uts, reply: replyX || undefined });
+    myMsg = { role: 'user', text, ts: uts, reply: replyX || undefined };
+    CHAT.push(myMsg);
     chatAppendMsg(box, chatMsgHtml('user', display || text, uts, null, replyX), uts);
     // (LOTE CHAT-SCROLL) La burbuja del usuario es un envío: abajo.
     chatScroll(true);
+  }
+  if (!myMsg) {
+    for (let i = CHAT.length - 1; i >= 0; i--) { const m2 = CHAT[i]; if (m2 && m2.role === 'user' && !m2.recibido && m2.text === text) { myMsg = m2; break; } }
   }
   // (LOTE FOTOS-VIDEOS v860 · bucle «del 0 al 5») El cambio de foto por
   // voz NUNCA va al cerebro: el cerebro respondía «decime cuál foto
@@ -17464,6 +17491,8 @@ async function chatExchange({ text, display, extra, pushed }) {
       new Promise((_, rej) => setTimeout(() => rej(new Error('chat-timeout-95s')), CHAT_X_WATCHDOG_MS)),
     ]);
     dropTyping();
+    // (LOTE DOBLE-TICK) El servidor ya tiene el mensaje: ✓✓ «Recibido».
+    pzChatMarcarRecibido(myMsg);
     // (SUPERVISIÓN · bamboo detrás de Posty) El intercambio quedó pendiente:
     // Posty recibió el mensaje y bamboo lo está leyendo; la respuesta llega
     // por dictado. No es un fallo: el poll espera la respuesta dictada.
@@ -36366,11 +36395,18 @@ function pzVozSemanaHTML() {
   } catch (e) { return ''; }
 }
 function pzVozMsgHTML(m) {
-  // (LOTE PEDIDO-VISTO-CIERRE · dueño 26/11) Los ticks del mensaje
-  // del cliente, como en WhatsApp: ✓ simple al enviarlo y ✓✓ en
-  // amarillo cuando Posty ya lo revisó (el servidor lo marca con
-  // visto=1 en el hilo cuando bamboo lo toma).
-  if (m.role === 'user') return `<div class="pz-voz-msg u"><span class="pz-voz-msg-ic">${pzIc('pencil', 12)}</span><span>${esc(m.text)}</span><span class="pz-voz-ticks${m.visto ? ' ok' : ''}" aria-hidden="true">${m.visto ? '✓✓' : '✓'}</span></div>`;
+  // (LOTE DOBLE-TICK · dueño 1/12: «Apenas se envia un mensaje, tiene
+  // que aparecer doble tick y recibido») Los ticks del mensaje del
+  // cliente, como en WhatsApp: ✓ simple mientras el envío no tiene
+  // acuse, y ✓✓ + «Recibido» apenas el servidor lo tiene (el acuse
+  // del POST del hilo en pzVozCerrar, o el mensaje ya persistido al
+  // cargar el hilo: m.recibido; m.visto también implica recibido).
+  // Reemplaza la lectura de PEDIDO-VISTO-CIERRE (26/11): el ✓✓ ya no
+  // espera a que Posty revise el pedido. Sin tilde de «leído».
+  if (m.role === 'user') {
+    const rec = !!(m.recibido || m.visto);
+    return `<div class="pz-voz-msg u"><span class="pz-voz-msg-ic">${pzIc('pencil', 12)}</span><span>${esc(m.text)}</span><span class="pz-voz-ticks${rec ? ' ok' : ''}" aria-hidden="true">${rec ? '✓✓' : '✓'}</span>${rec ? `<span class="pz-voz-recibido">${pzVozEn() ? 'Delivered' : 'Recibido'}</span>` : ''}</div>`;
+  }
   return `<div class="pz-voz-msg a"><img class="pz-voz-face" src="/ai-avatar.png" alt=""><span>${esc(m.text)}</span></div>`;
 }
 function pzVozHiloPintar(strip, msgs) {
@@ -36393,7 +36429,9 @@ async function pzVozEnhance(root) {
     if (key === 'extra' || key === 'cero') continue;
     try {
       const r = key === 'semana' ? await api.get('/api/chat/hilo?semana=1') : await api.get('/api/chat/hilo?post_id=' + encodeURIComponent(key));
-      if (r && r.ok) pzVozHiloPintar(strip, Array.isArray(r.messages) ? r.messages : []);
+      // (LOTE DOBLE-TICK) Lo que viene del servidor ya fue recibido:
+      // los mensajes propios del hilo cargado nacen con su ✓✓.
+      if (r && r.ok) pzVozHiloPintar(strip, (Array.isArray(r.messages) ? r.messages : []).map((mm) => (mm && mm.role === 'user') ? Object.assign({}, mm, { recibido: 1 }) : mm));
     } catch (e) {}
   }
 }
@@ -36507,13 +36545,18 @@ async function pzVozAplicarDirecto(strip, pid, lane) {
 async function pzVozCerrar(strip, key, userText, asstText) {
   pzVozEstado(strip, '');
   const msgs = Array.isArray(strip._pzVozMsgs) ? strip._pzVozMsgs.slice() : [];
-  if (userText) msgs.push({ role: 'user', text: userText });
+  let myMsg = null;
+  if (userText) { myMsg = { role: 'user', text: userText }; msgs.push(myMsg); }
   if (asstText) msgs.push({ role: 'assistant', text: asstText });
   pzVozHiloPintar(strip, msgs);
   try {
-    await api.post('/api/chat/hilo/log', key === 'semana'
+    const r = await api.post('/api/chat/hilo/log', key === 'semana'
       ? { semana: 1, user_text: userText, assistant_text: asstText }
       : { post_id: Number(key), user_text: userText, assistant_text: asstText });
+    // (LOTE DOBLE-TICK) Recién con el acuse del servidor (ok) el
+    // mensaje pasa a ✓✓ «Recibido»; si el guardado falla, queda con
+    // su ✓ simple: ningún «Recibido» sin acuse.
+    if (myMsg && r && r.ok) { myMsg.recibido = 1; pzVozHiloPintar(strip, msgs); }
   } catch (e) {}
 }
 function pzSubirVozRespPintar(strip, txt) {
