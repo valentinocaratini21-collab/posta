@@ -764,6 +764,30 @@ function startScheduler(db) {
     });
     console.log('[posta] Barrido matutino del posteo del dia (con push desde PUSH-MANANA-VUELVE): cada 15 min');
   } catch (e) { console.error('[morning-post-push] no se pudo programar:', e.message); }
+  // (LOTE PUSHES-SEMANALES · v1459) BARRIDO DE LAS DOS PUSH
+  // SEMANALES DE CLIENTES: impulsar (martes 10:00) y referidos
+  // (jueves 10:00), siempre en la zona DEL NEGOCIO. Cada 15 min; la
+  // ventana de 1 hora, la anti-repetición semanal y las reglas de
+  // cada push viven en weekly-pushes.js. Los resolutores del
+  // servidor (userTz = la zona anclada de HORA-DEL-NEGOCIO y
+  // mejorPosteoSemanaDe = la regla única del mejor posteo) se
+  // requieren perezosos DENTRO del callback, igual que el de la
+  // push matutina: server.js ya está cargado a esta altura.
+  try {
+    const wp = require('./weekly-pushes');
+    cron.schedule('*/15 * * * *', () => {
+      let tzOf = null, mejorFn = null;
+      try {
+        const srv = require('./server');
+        if (srv) {
+          if (typeof srv.userTz === 'function') tzOf = srv.userTz;
+          if (typeof srv.mejorPosteoSemanaDe === 'function') mejorFn = srv.mejorPosteoSemanaDe;
+        }
+      } catch (e) {}
+      wp.sendWeeklyPushes(db, { tzOf, mejorPosteoDe: mejorFn }).catch((e) => console.error('[weekly-pushes]', e.message));
+    });
+    console.log('[posta] Barrido de pushes semanales (impulsar martes · referidos jueves, 10:00 hora del negocio): cada 15 min');
+  } catch (e) { console.error('[weekly-pushes] no se pudo programar:', e.message); }
   // Email «tu posteo de mañana está listo» (LOTE POST-WOW v929 · veredicto
   // Valentino 11/11): barrido cada 15 min; la ventana es la hora 9:00 en la
   // zona de la cuenta (la misma que la push matutina). Sin email en la

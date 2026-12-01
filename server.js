@@ -15226,6 +15226,37 @@ function elegirMejorPosteoSemana(rows, ahoraMs) {
   return top;
 }
 
+// (LOTE PUSHES-SEMANALES · v1459) El ganador de la regla única,
+// resuelto fuera del endpoint para la push semanal de impulsar: la
+// MISMA consulta, el MISMO filtro de vivos y la MISMA función
+// (elegirMejorPosteoSemana) que /api/estrategia/mejor-posteo — una
+// sola regla, dos consumidores. Devuelve null cuando esa semana la
+// cuenta no tiene recomendado (sin destaque no hay push).
+async function mejorPosteoSemanaDe(uid) {
+  try {
+    const rows = db.prepare(`
+      SELECT p.id, p.image_path, p.media_type, p.caption, p.ig_media_id, p.published_at,
+             COALESCE(m.reach,0) AS reach, COALESCE(m.likes,0) AS likes,
+             COALESCE(m.comments,0) AS comments, COALESCE(m.saved,0) AS saved,
+             COALESCE(m.shares,0) AS shares
+      FROM posts p JOIN post_metrics m ON m.post_id = p.id
+      WHERE p.user_id = ? AND p.status = 'published'
+        AND p.ig_media_id IS NOT NULL AND p.ig_media_id != ''
+        AND p.ig_media_id NOT LIKE 'demo_%'
+        AND p.media_type != 'story'
+        AND (p.ig_state IS NULL OR p.ig_state <> 'archived_ext')
+        AND datetime(COALESCE(p.published_at, p.created_at)) >= datetime('now', '-30 days')`).all(uid);
+    let vivo = { ok: false };
+    try { vivo = await idsVivosEnFeed(db, uid); } catch (e) { /* fail-open, como el endpoint */ }
+    const mejor = elegirMejorPosteoSemana(filtrarPosteosVivos(rows, vivo));
+    if (!mejor) return null;
+    return { post_id: mejor.id, image_path: mejor.image_path, media_type: mejor.media_type,
+      caption: (mejor.caption || '').slice(0, 90), ig_media_id: mejor.ig_media_id,
+      reach: mejor.reach, likes: mejor.likes, comments: mejor.comments,
+      saved: mejor.saved, shares: Number(mejor.shares || 0) };
+  } catch (e) { return null; }
+}
+
 app.get('/api/estrategia/mejor-posteo', requireAuth, async (req, res) => {
   try {
     const uid = req.session.userId;
@@ -51231,7 +51262,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1457';
+const BUILD_ID = '20261105-v1459';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
@@ -51926,4 +51957,4 @@ async function refreshAnalysesSweep(opts = {}) {
   return summary;
 }
 
-module.exports = { trialLogoIntegracion, LOGO_INT_PROMPT, LOGO_INT_REF_NOTE, logoSuperficieParaRubro, logoIntPromptEstrategico, nextWeekSweep, generateWeekDrafts, nextWeekEligible, planOrTrialOk, userOnHold, maybeStartRebuild, revalidateReferralDiscount, maybeReferralNudge, conceptShotGenerate: conceptShotGenerateQueued, autoArmWeek, scheduleAllDrafts, autoWeekEnabled, bilingualWeekEnabled, assignScheduleSlots, acceptAllDrafts, retrySweepFailures, backfillThisWeek, albumRitualSweep, albumRefsForPiece, runWeeklyIdeasLoop, runIdeasForUser, gridPatternFor, computeGridPattern, composeWeekFeed, planWeekTextModes, weekTextModeFor, kindOfTipo, runWeeklyDigestRefresh: refreshDigestsSweep, runWeeklyAnalysisRefresh: refreshAnalysesSweep, runPostpayIdea24Sweep, characterBlocksDelivery, ensureTodayPost, serieFeedSweep, rescateSemanaSweep, lineaManoSweep, trustLevel2Sweep, normalizarEstrategia, leerEstrategiaSemana, estrategiaSemanaParaBrief, estrategiaPorqueParaPos, aplicarEstrategiaAPicks, qaHeadlineFallbacks, homeRecentsUnion, homeLiveGridComplete };
+module.exports = { trialLogoIntegracion, LOGO_INT_PROMPT, LOGO_INT_REF_NOTE, logoSuperficieParaRubro, logoIntPromptEstrategico, nextWeekSweep, generateWeekDrafts, nextWeekEligible, planOrTrialOk, userOnHold, maybeStartRebuild, revalidateReferralDiscount, maybeReferralNudge, conceptShotGenerate: conceptShotGenerateQueued, autoArmWeek, scheduleAllDrafts, autoWeekEnabled, bilingualWeekEnabled, assignScheduleSlots, acceptAllDrafts, retrySweepFailures, backfillThisWeek, albumRitualSweep, albumRefsForPiece, runWeeklyIdeasLoop, runIdeasForUser, gridPatternFor, computeGridPattern, composeWeekFeed, planWeekTextModes, weekTextModeFor, kindOfTipo, runWeeklyDigestRefresh: refreshDigestsSweep, runWeeklyAnalysisRefresh: refreshAnalysesSweep, runPostpayIdea24Sweep, characterBlocksDelivery, ensureTodayPost, serieFeedSweep, rescateSemanaSweep, lineaManoSweep, trustLevel2Sweep, normalizarEstrategia, leerEstrategiaSemana, estrategiaSemanaParaBrief, estrategiaPorqueParaPos, aplicarEstrategiaAPicks, qaHeadlineFallbacks, homeRecentsUnion, homeLiveGridComplete, userTz, mejorPosteoSemanaDe };

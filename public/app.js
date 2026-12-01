@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1457';
+const PZ_BUILD = '20261105-v1459';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -27858,7 +27858,7 @@ function pzPrefetchKick() {
   root.innerHTML = appShell(tab, content);
   if (tab === 'inicio') { window.__pzInicioReady = true; bootSplashOff(); } // (LOTE APERTURA-UNICA) Inicio pintó: la presentación sale recién ahora
   bindApp(tab);
-  if (tab === 'inicio') setTimeout(() => { try { pzNombreAjustar(); } catch (e) {} try { pzSpacesAplicar(); } catch (e) {} try { pzPagarIntencion(); } catch (e) {} }, 0);
+  if (tab === 'inicio') setTimeout(() => { try { pzNombreAjustar(); } catch (e) {} try { pzSpacesAplicar(); } catch (e) {} try { pzPagarIntencion(); } catch (e) {} try { pzReferidosIntencion(); } catch (e) {} }, 0);
   // (LOTE BILLETERA-APPLE-PAY) El botón de Apple Pay se monta tras pintar
   // el tab Ads (y tras cada re-pintado de la billetera en pzAdsPintar):
   // si el dispositivo no lo soporta, la sección queda oculta.
@@ -27866,7 +27866,7 @@ function pzPrefetchKick() {
   // router no resetea el scroll al cambiar de pestaña (el único
   // scrollTo(0,0) vivía en el pull-to-refresh) y la vista heredaba el
   // scroll de la pantalla anterior — entraba corrida hacia abajo.
-  if (tab === 'ads') { try { window.scrollTo(0, 0); } catch (e) {} try { pzAdsApplePayMontar(); } catch (e) {} }
+  if (tab === 'ads') { try { window.scrollTo(0, 0); } catch (e) {} try { pzAdsApplePayMontar(); } catch (e) {} try { pzImpulsarIntencion(); } catch (e) {} }
   // LOTE VELOCIDAD: los fills que render() lanzaba a 60-90 ms (antes de la
   // pintura final) se re-disparan tras pintar: con esqueleto, la primera
   // pasada no encontraba los slots. Son idempotentes (dataset.done).
@@ -34081,6 +34081,42 @@ function pzPagarIntencion() {
     PZ_PAGAR_INTENT = true;
     try { history.replaceState(null, '', location.pathname + '#/app/inicio'); } catch (e) {}
     setTimeout(() => { try { if (typeof ME !== 'undefined' && ME && ME.plan_status !== 'active') pzPagarAhora(); } catch (e) {} }, 700);
+  } catch (e) {}
+}
+
+let PZ_IMPULSAR_INTENT = false;
+function pzImpulsarIntencion() {
+  // (LOTE PUSHES-SEMANALES · v1459) Aterrizaje de la push semanal de
+  // impulsar: #/app/ads?impulsar=<post_id>. La intención se honra UNA
+  // vez al entrar al tab Ads: el parámetro se limpia de la dirección
+  // y la hoja de impulso de ESE posteo se abre sola (pzBoostOpenById:
+  // el posteo ya elegido, los montos de la convención y la billetera
+  // dentro de la hoja) — del toque en la push al posteo en Ads no
+  // hay ningún paso intermedio.
+  try {
+    if (PZ_IMPULSAR_INTENT) return;
+    const q = new URLSearchParams(String(location.hash || '').split('?')[1] || '');
+    const pid = Number(q.get('impulsar') || 0);
+    if (!pid) return;
+    PZ_IMPULSAR_INTENT = true;
+    try { history.replaceState(null, '', location.pathname + '#/app/ads'); } catch (e) {}
+    setTimeout(() => { try { if (typeof pzBoostOpenById === 'function') pzBoostOpenById(pid); } catch (e) {} }, 450);
+  } catch (e) {}
+}
+let PZ_REFERIDOS_INTENT = false;
+function pzReferidosIntencion() {
+  // (LOTE PUSHES-SEMANALES · v1459) Aterrizaje de la push semanal de
+  // referidos: #/app/inicio?referidos=1. La intención se honra UNA
+  // vez al entrar a Inicio: el parámetro se limpia de la dirección y
+  // la hoja de referidos (Compartir Posty) se abre sola, con su
+  // botón «Compartir mi invitación» compartiendo el link a un toque.
+  try {
+    if (PZ_REFERIDOS_INTENT) return;
+    const q = new URLSearchParams(String(location.hash || '').split('?')[1] || '');
+    if (q.get('referidos') !== '1') return;
+    PZ_REFERIDOS_INTENT = true;
+    try { history.replaceState(null, '', location.pathname + '#/app/inicio'); } catch (e) {}
+    setTimeout(() => { try { if (typeof rsShareOpen === 'function') rsShareOpen(); } catch (e) {} }, 700);
   } catch (e) {}
 }
 async function inicioView() {
