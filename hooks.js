@@ -274,6 +274,22 @@ function hookFits(hook, { tema, negocio, hasPrice, lang } = {}) {
     const words = t.split(/\s+/);
     if (words.length > 7) return false;
     if (t.length > 60) return false;
+    // TEMA COLGADO (Juli, 2026-12-01 — id 841 real, cuenta 150 demo de
+    // Apple, PUBLICADO 2026-11-30): la fórmula h01 salió «Esta semana
+    // A la mañana fuerte el sale menos en Café Aroma» — el {tema} era
+    // un fragmento del fundamento cortado a mitad de frase («A la
+    // mañana fuerte el para llevar a las oficinas…» es la descripción
+    // guardada del negocio) y TERMINA en un artículo colgado: ningún
+    // sustantivo completo termina en artículo/preposición/conjunción.
+    // Un tema que termina colgado es un fragmento, no un tema: no
+    // encaja en NINGUNA fórmula, en ningún idioma.
+    {
+      const lastWord = words[words.length - 1].toLowerCase().replace(/^[^a-záéíóúüñ]+|[^a-záéíóúüñ]+$/gi, '');
+      const DANGLE = en
+        ? /^(?:the|a|an|of|to|in|on|at|for|with|from|by|and|or)$/
+        : /^(?:el|la|los|las|un|una|unos|unas|de|del|en|con|para|por|a|al|y|o|sin|sobre|entre)$/;
+      if (DANGLE.test(lastWord)) return false;
+    }
     if ((en ? IMPERATIVE_START_EN : IMPERATIVE_START).test(t)) return false;
     // Tema-TÍTULO (Juli, 2026-10-18 — ids 406 y 110): si el tema ARRANCA
     // con una palabra común capitalizada ("Lo que nuestros usuarios
@@ -539,6 +555,22 @@ function captionOpenIsGarbled(caption, negocio) {
   // en la primera línea. Si el rótulo vuelve a colarse como tema, el
   // lint lo frena aunque la puerta de ítems no lo haya visto.
   if (first.includes('/')) return true;
+  // (m) LINT v15 (Juli, 2026-12-01) — el tema COLGADO en la fórmula de
+  // precio h01: id 841 real (cuenta 150, PUBLICADO 2026-11-30):
+  // «Esta semana A la mañana fuerte el sale menos en Café Aroma» — el
+  // slot {tema} de «Esta semana {tema} sale menos en {negocio}» traía
+  // un fragmento del fundamento que termina en el artículo «el»,
+  // colgado justo antes de «sale menos». Las firmas (d)/(d') no lo
+  // cazan («el» va en minúscula y precede al verbo de la fórmula, no
+  // a un sustantivo) y captionPasses lo frenaba solo por la frase
+  // quemada que el fragmento arrastraba — sin el tic, el empalme
+  // pasaba entero. Firma angosta: artículo/preposición/conjunción
+  // inmediatamente antes de «sale menos» o «está más barato/a» (las
+  // dos fórmulas de precio del banco): un tema sano termina en
+  // sustantivo («la merienda sale menos», «el brunch está más
+  // barato»). Se evalúa sobre `masked`: el negocio enmascarado no
+  // puede fabricar el patrón.
+  if (/\b(?:el|la|los|las|un|una|unos|unas|de|del|en|con|para|por|a|al|y|o)\s+(?:sale menos|está más barat[oa]|esta mas barat[oa])\b/i.test(masked)) return true;
   // v8: el conteo de duplicado usa el nombre YA normalizado (sin punto
   // final): con biz='posty.' el 518 real contaba un solo hit y pasaba.
   const biz = bizRaw.toLowerCase();
