@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1459';
+const PZ_BUILD = '20261105-v1460';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -3880,6 +3880,103 @@ function pzVGuardReload(build) {
 // la cortaba a mitad de camino) y el documento que nace de la recarga
 // no la repite (la guarda de un solo disparo de la activación del
 // shell, sessionStorage 'pz_splash_played').
+// (LOTE CURA-DE-VERSION-EN-SESION-Y-BARRA-FIJA · 30/11) LA
+// COMPLETACIÓN EN SESIÓN DE LA CURA DIFERIDA. El diagnóstico del
+// defecto del dueño (el bloque del posteo ya salido seguía arriba
+// del feed con v1456 ya vivo): su teléfono corre un bundle viejo y
+// TODOS los detectores (esta guarda, el auto-update legado y la
+// auto-cura del <head>) detectan el build nuevo pero, con la app ya
+// pintada o el documento restaurado, difieren la navegación a «la
+// próxima apertura en frío». En iOS esa apertura puede no llegar
+// nunca: el webview/PWA restaura el MISMO documento por días (cada
+// «abrir la app» es una vuelta a primer plano, no un documento
+// nuevo) y la copia vieja queda sirviendo en silencio para siempre
+// — la cura se detecta mil veces y no se completa ninguna. Esta
+// pieza completa la cura EN SESIÓN, sobre Inicio, con todos los
+// frenos que parieron la deferral intactos:
+//  · SOLO Inicio al frente (ADS-SE-TRABA-AL-VOLVER no se toca:
+//    fuera de Inicio la deferral sigue como siempre).
+//  · NUNCA en el instante de la restauración (VOLVER-SIN-TRABAR):
+//    la navegación sale segundos después, con el documento ya vivo
+//    y asentado — jamás dentro de pageshow ni en su ventana frágil
+//    (se exigen 3 s desde la última restauración y 1,5 s desde el
+//    armado, revalidados al disparar).
+//  · NUNCA con la magia sonando (UNA-SOLA-PRESENTACION): si está
+//    sonando se espera; y el documento nuevo no la repite por su
+//    guarda de un solo disparo de la sesión.
+//  · NUNCA sobre una hoja/modal abierto ni mientras el dueño
+//    escribe: al disparar se revalida todo y, si algo de eso vive,
+//    esta vuelta se descarta (los chequeos siguientes rearman).
+//  · UNA sola vez por build, con la marca de sesión COMPARTIDA con
+//    la auto-cura del <head> ('posty_shell_heal_<build>') además de
+//    la de esta guarda: si cualquier vía ya navegó por este build
+//    en la sesión, ninguna insiste — bucle imposible. La navegación
+//    es la de siempre: ?fresh=<build> (URL nueva = documento nuevo,
+//    fuera de la entrada cacheada), conservando el hash.
+try { window.addEventListener('pageshow', () => { try { window.__pzUltimaRestauracion = Date.now(); } catch (e) {} }); } catch (e) {}
+let PZ_CURA_SESION_TIMER = 0;
+function pzCuraEnSesionCondiciones(build) {
+  try {
+    if (!build) return false;
+    if (pzVGuardTab() !== 'inicio') return false;
+    if (pzSplashEnCurso()) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    if (typeof pzResumeOverlayOpen === 'function' && pzResumeOverlayOpen()) return false;
+    const a = document.activeElement;
+    if (a) {
+      const tag = String(a.tagName || '').toLowerCase();
+      if (tag === 'textarea' && String(a.value || '').trim()) return false;
+      if (tag === 'input') { const tp = String(a.type || 'text').toLowerCase(); if ((tp === 'text' || tp === 'search' || tp === '') && String(a.value || '').trim()) return false; }
+      if (a.isContentEditable && String(a.textContent || '').trim()) return false;
+    }
+    const u = new URL(location.href);
+    if (u.searchParams.get('fresh') === String(build)) return false; // ya llegó con este sello
+    return true;
+  } catch (e) { return false; }
+}
+function pzCuraEnSesion(build) {
+  try {
+    build = String(build || '');
+    if (!build) return;
+    const pm = /-v(\d+)$/.exec(build);
+    const cli = /-v(\d+)$/.exec(PZ_BUILD);
+    if (!pm || !cli || Number(pm[1]) <= Number(cli[1])) return; // ya alcanzó o lo pasó
+    // Anti-loop absoluto: si cualquier vía ya navegó por este build
+    // en la sesión, no se insiste (la copia seguiría vieja por otra
+    // causa y un bucle de recargas es peor que la copia vieja).
+    try { if (sessionStorage.getItem('posty_shell_heal_' + build)) return; } catch (e) {}
+    try { if (sessionStorage.getItem('pz_vguard_' + build)) return; } catch (e) {}
+    if (PZ_CURA_SESION_TIMER) return; // ya hay una armada
+    const armadaEn = Date.now();
+    PZ_CURA_SESION_TIMER = setTimeout(() => {
+      PZ_CURA_SESION_TIMER = 0;
+      try {
+        if (Date.now() - armadaEn < 1500) return;
+        const ultRest = Number(window.__pzUltimaRestauracion || 0);
+        if (ultRest && Date.now() - ultRest < 3000) { pzCuraEnSesion(build); return; } // todavía en la ventana frágil: rearmar, no navegar
+        if (!pzCuraEnSesionCondiciones(build)) return; // algo vive (hoja, texto, otra pestaña): esta vuelta se descarta
+        try { sessionStorage.setItem('posty_shell_heal_' + build, '1'); } catch (e) {}
+        try { sessionStorage.setItem('pz_vguard_' + build, String(Date.now())); } catch (e) {}
+        const u = new URL(location.href);
+        u.searchParams.set('fresh', build);
+        location.replace(u.toString());
+      } catch (e) {}
+    }, 1600);
+  } catch (e) {}
+}
+// Punto de entrada de la completación: se llama cuando la guarda
+// detectó el build nuevo en Inicio pero pzVGuardReload difirió la
+// navegación (app pintada o documento restaurado). La marca
+// 'posty_cure_next' queda puesta igual (la vía de apertura en frío
+// sigue viva); esto suma la vía que faltaba: completar en sesión.
+function pzVGuardCompletarSiDifirio(build, navego) {
+  try {
+    if (navego) return;
+    const u = new URL(location.href);
+    if (u.searchParams.get('fresh') === String(build)) return; // ya llegó con el sello: nada que completar
+    pzCuraEnSesion(build);
+  } catch (e) {}
+}
 function pzSplashEnCurso() {
   try { return !!(window.__pzSplash && !window.__pzSplash.done); } catch (e) { return false; }
 }
@@ -3887,6 +3984,12 @@ function pzVersionGuardApplyPending() {
   try {
     let pend = null;
     try { pend = sessionStorage.getItem('pz_vguard_pending'); } catch (e) {}
+    // (LOTE CURA-DE-VERSION-EN-SESION-Y-BARRA-FIJA) La marca de la
+    // apertura en frío ('posty_cure_next', la que escriben la guarda
+    // al diferir y el auto-update legado) también se consume ACÁ:
+    // en un documento que nunca muere, nadie la leía en sesión y la
+    // cura quedaba esperando una apertura que no llega.
+    if (!pend) { try { pend = localStorage.getItem('posty_cure_next'); } catch (e) {} }
     if (!pend) return;
     if (pzVGuardTab() !== 'inicio') return;
     // (LOTE APERTURA-UNA-SOLA) Si la magia está sonando (aterrizar en
@@ -3898,7 +4001,7 @@ function pzVersionGuardApplyPending() {
     const pm = /-v(\d+)$/.exec(String(pend));
     const cli = /-v(\d+)$/.exec(PZ_BUILD);
     if (pm && cli && Number(pm[1]) <= Number(cli[1])) { try { sessionStorage.removeItem('pz_vguard_pending'); } catch (e) {} return; } // ya llego solo
-    if (!pzVGuardReload(pend)) { try { sessionStorage.removeItem('pz_vguard_pending'); } catch (e) {} return; } // sello ya usado o marca puesta: no insistir
+    if (!pzVGuardReload(pend)) { try { sessionStorage.removeItem('pz_vguard_pending'); } catch (e) {} pzVGuardCompletarSiDifirio(pend, false); return; } // difirió (pintada/restaurado): la cura se completa en sesión, asentada
     try { sessionStorage.removeItem('pz_vguard_pending'); } catch (e) {}
   } catch (e) {}
 }
@@ -3938,7 +4041,7 @@ async function pzVersionGuard() {
       return;
     }
     try { sessionStorage.removeItem('pz_vguard_pending'); } catch (e) {}
-    pzVGuardReload(String(d.build));
+    pzVGuardCompletarSiDifirio(String(d.build), pzVGuardReload(String(d.build)));
   } catch (e) {}
 }
 let ME = null;

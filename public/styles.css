@@ -7697,3 +7697,29 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
 .pz-welcome-skip{position:absolute;top:calc(14px + env(safe-area-inset-top));right:16px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:8px 16px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .pz-welcome-go{margin:20px 0 0;background:#FEC14D;color:#0A1E33;border:none;border-radius:999px;padding:14px 42px;font-family:inherit;font-size:16.5px;font-weight:800;cursor:pointer;box-shadow:0 10px 26px rgba(4,24,43,.35);opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease}
 .pz-welcome-go.on{opacity:1;pointer-events:auto;transform:none}
+
+/* ============ LOTE CURA-DE-VERSION-EN-SESION-Y-BARRA-FIJA (30/11) ============
+   LA BARRA INFERIOR FIJA SIN VIDRIO EN EL TELÉFONO. El dueño, deslizando
+   en Inicio: «los tres botones de abajo que son inicio, subir y ads se
+   quedan en el medio de la pantalla». La barra (.bb-bar, position:fixed)
+   lleva backdrop-filter (blur 16px saturate 1.4) en los modos glass —
+   Inicio incluido — y WebKit lo recompone contra el contenido que pasa
+   por debajo en cada cuadro del scroll: la barra queda pintada a mitad
+   de pantalla mientras el contenido sigue. Es la MISMA causa que el
+   LOTE BLUR-DESK (4/11) ya sacó de esta misma barra en escritorio
+   (min-width:761px) por romper el scroll; en el teléfono había quedado.
+   Desde este lote la barra fija no usa backdrop-filter en NINGÚN ancho:
+   el fondo casi opaco que ya compensaba en escritorio (rgba(255,255,255,.96))
+   pasa a ser el de la barra en el teléfono también — mismo tinte, mismo
+   borde superior, misma sombra. El vidrio del resto de las superficies
+   (tarjetas, hojas, encabezado) NO se toca: ninguna otra pieza fija
+   recompone su fondo contra el scroll. */
+@media(max-width:760px){
+  .bb-app.bb-glass-inicio .bb-bar,
+  .bb-app.bb-glass-pantallas .bb-bar,
+  .bb-bar{
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    background:rgba(255,255,255,.96);
+  }
+}
