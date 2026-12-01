@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1449';
+const PZ_BUILD = '20261105-v1452';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -29266,7 +29266,41 @@ function homeGridCompose(input) {
       }
     } catch (e) {}
   }
+  // (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño
+  // 30/11 21:23) Marca «YA SALIÓ» del posteo de hoy: si el posteo de
+  // hoy YA salió (el publicado más reciente cuyo día — published_at
+  // o, en su defecto, scheduled_at, en la zona de la cuenta — es
+  // hoy) y todavía NO hay un próximo listo (nextPost de arriba, ya
+  // con su freno RITUAL-SIGUIENTE aplicado), su tile lleva t.salio
+  // y homeTileHTML le pinta la pastilla de vidrio «YA SALIÓ» (EN
+  // «POSTED») en el lugar de la marca del día. Apenas existe un
+  // próximo listo, la marca se apaga sola y el publicado queda
+  // como tile normal: el aviso vive hasta que el próximo esté
+  // listo, ni un render más. Vive en el compose (como t.hoy) para
+  // que el parcheo en vivo y la revelación incremental la
+  // conserven igual. Invitado: sin marca (su espejo no lleva
+  // señales de gestión).
+  let salioPost = null;
+  if (!(o && o.guest) && hoyKey) {
+    try {
+      const tzSal = (typeof pcTz === 'function') ? pcTz() : undefined;
+      let bestSalio = -Infinity;
+      for (const p of published) {
+        if (!p || p.status !== 'published' || isStory(p)) continue;
+        const isoSal = p.published_at || p.scheduled_at || '';
+        if (!isoSal) continue;
+        let dSal = null;
+        if (typeof pcParseDate === 'function') dSal = pcParseDate(isoSal);
+        if (!dSal || isNaN(dSal)) { const sSal = String(isoSal).replace(' ', 'T'); dSal = new Date(/[zZ]$|[+-]\d{2}:?\d{2}$/.test(sSal) ? sSal : sSal + 'Z'); }
+        if (!dSal || isNaN(dSal) || typeof schedDayKeyOf !== 'function') continue;
+        if (schedDayKeyOf(dSal, tzSal) === hoyKey && dSal.getTime() > bestSalio) { bestSalio = dSal.getTime(); salioPost = p; }
+      }
+    } catch (e) { salioPost = null; }
+  }
   const finalTiles = head.concat(rest6);
+  if (salioPost && !nextPost) {
+    for (const t of finalTiles) { if (t && t.kind === 'post' && t.post === salioPost) { t.salio = true; break; } }
+  }
   if (nextPost) {
     // (LOTE SACAR-CARTA-VELADA · 9/11 · orden Valentino 00:49 «Esto
     // está mal. Sacalo», SUPERSEDE PROXIMO-VELO 5/11) El velo se fue:
@@ -30255,6 +30289,16 @@ function homeTileHTML(t, i) {
     } catch (e) { hhBar = ''; }
     hoyBadge = `<span class="hf-hoy-pill">${phEn ? 'TODAY' : 'HOY'}${hhBar ? ' · ' + esc(hhBar) : ''}</span>`;
   }
+  // (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño
+  // 30/11 21:23) Pastilla «YA SALIÓ» de la casilla del posteo de hoy
+  // que ya salió: la MISMA pastilla de vidrio de la marca del día
+  // (v1447, .hf-hoy-pill) con el tinte verde de «ya salió»
+  // (.hf-hoy-pill-salio), en el mismo lugar al pie de la casilla.
+  // La marca la pone homeGridCompose (t.salio) SOLO mientras no hay
+  // un próximo listo; el visitante no la ve (su espejo no lleva
+  // señales de gestión) y el «Recién publicado» transitorio
+  // (justPub) manda mientras dura, como con la marca HOY.
+  const salioBadge = (t.salio && !t.visitor && !t.justPub) ? `<span class="hf-hoy-pill hf-hoy-pill-salio">${phEn ? 'POSTED' : 'YA SALIÓ'}</span>` : '';
   // (LOTE TAB-SUBIR-VOZ · addendum 14:25) Marca «Nuevo» de las celdas
   // nacidas de Subir: vive sobre la celda hasta que el cliente la VE
   // (la apaga el observador de la grilla vía /visto, no el tiempo).
@@ -30443,7 +30487,7 @@ function homeTileHTML(t, i) {
     const capR1 = (pillR1 && !hoyBadge) ? (saleCap ? `<span class="hf-tile-cap">${saleCap}</span>` : '') : hoyBadge ? (saleCap ? `<span class="hf-tile-cap">${saleCap}</span>` : '') : `<span class="hf-tile-cap"><b>✦ ${esc(proxLbl)}</b>${ocChip}</span>`;
     return `<span class="hf-cell" data-hf-filtro="pendientes"${(p.subir_nuevo && p.status !== 'published') ? ' data-subir-nuevo="1"' : ''}><span class="scf-mini-x hf-tile hf-carta-magia${esPieza ? ' hf-tile-pieza' : ''}" data-post-id="${esc(String(p.id))}" data-status="${esc(String(p.status || 'scheduled'))}" data-sched-at="${esc(String(p.scheduled_at || ''))}" role="button" aria-label="${phEn ? 'See next post' : 'Ver próximo posteo'}">${media}${piezaLock}${hoyBadge}${nuevoBadge}${glyph}${pillInR1}<span class="hf-carta-destellos" aria-hidden="true"><i>✦</i><i>✦</i><i>✦</i><i>✦</i></span></span>${capR1}</span>`;
   }
-  return `<span class="hf-cell${diaFuturaCls}" data-hf-filtro="${filtroGrupo}"${(p.subir_nuevo && p.status !== 'published') ? ' data-subir-nuevo="1"' : ''}><span class="scf-mini-x hf-tile${esPieza ? ' hf-tile-pieza' : ''}${p.status === 'published' && !t.visitor ? ' pub' : ''}${fallCls}${justCls}${vidCls}${p.status === 'draft' ? ' hf-tile-draft' : ''}${t.archivedExt ? ' hf-archived-tile' : ''}${despCls}${nextCls}${glyph ? ' hf-has-glyph' : ''}${chipTxt ? ' hf-has-chip' : ''}"${fallStyle} data-post-id="${esc(String(p.id))}" data-day="${esc(t.day || '')}" data-pop-cls="${popCls}" data-status="${esc(String(p.status || ''))}" data-media="${esc(String(p.media_type || ''))}" data-sched-at="${esc(String(p.scheduled_at || ''))}" data-pinned="${p.pinned ? '1' : '0'}" role="button" aria-label="Ver posteo">${media}${piezaLock}${hoyBadge}${nuevoBadge}<span class="hf-strip">${chip}${archChip}${likeInStrip ? tikSpan : ''}</span>${justChip}${glyph}${despChip}${talkBtn}${likeInStrip ? '' : tikSpan}</span>${capSubir}</span>`;
+  return `<span class="hf-cell${diaFuturaCls}" data-hf-filtro="${filtroGrupo}"${(p.subir_nuevo && p.status !== 'published') ? ' data-subir-nuevo="1"' : ''}><span class="scf-mini-x hf-tile${esPieza ? ' hf-tile-pieza' : ''}${p.status === 'published' && !t.visitor ? ' pub' : ''}${fallCls}${justCls}${vidCls}${p.status === 'draft' ? ' hf-tile-draft' : ''}${t.archivedExt ? ' hf-archived-tile' : ''}${despCls}${nextCls}${glyph ? ' hf-has-glyph' : ''}${chipTxt ? ' hf-has-chip' : ''}"${fallStyle} data-post-id="${esc(String(p.id))}" data-day="${esc(t.day || '')}" data-pop-cls="${popCls}" data-status="${esc(String(p.status || ''))}" data-media="${esc(String(p.media_type || ''))}" data-sched-at="${esc(String(p.scheduled_at || ''))}" data-pinned="${p.pinned ? '1' : '0'}" role="button" aria-label="Ver posteo">${media}${piezaLock}${hoyBadge}${salioBadge}${nuevoBadge}<span class="hf-strip">${chip}${archChip}${likeInStrip ? tikSpan : ''}</span>${justChip}${glyph}${despChip}${talkBtn}${likeInStrip ? '' : tikSpan}</span>${capSubir}</span>`;
 }
 // (v468 · orden Instagram) Tira de destacadas, extraída de homeHeadHTML:
 // en Inicio se renderiza como slot propio (bio -> acciones -> destacadas
@@ -33160,8 +33204,6 @@ function pzHoyHoyHTML(p, o) {
     if (typeof pzIsGuest === 'function' && pzIsGuest()) return '';
     const en = !!(o && o.en);
     const tz = (o && o.tz) || undefined;
-    const hh = pzHoyHoraCorta(p.scheduled_at, tz, en);
-    const pill = en ? ('today' + (hh ? ' \u00b7 ' + hh : '')) : ('hoy' + (hh ? ' \u00b7 ' + hh : ''));
     // (LOTE HOY-SIN-DUPLICADO · 9/11 · orden Valentino: un posteo, un
     // lugar, una hora) La cuenta regresiva vive en la tarjeta
     // principal, junto a la hora, en una sola línea: span propio con
@@ -33173,7 +33215,45 @@ function pzHoyHoyHTML(p, o) {
     // (LOTE INICIO-SIN-RUIDO · dueño 24/11) La cuenta regresiva («sale en
     // 5 h 02 min») sale de la cabecera del héroe: repetía la hora de la
     // píldora «hoy · 19:00», que queda como único lugar con la hora.
-    return `<div class="pz-hoy-hoy"><div class="pz-hoy-hoy-head"><h3>${en ? 'TODAY\u2019S POST' : 'EL POSTEO DE HOY'}</h3><span class="pz-hoy-hoy-right"><span class="pz-hoy-hoy-pill">${esc(pill)}</span></span></div>`
+    // (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño
+    // 30/11 21:23) El bloque vuelve al Inicio como ESCENARIO CON
+    // ESTADO: inicioView lo compone con o.estado y UN protagonista.
+    //  · estado 'sale' (el de siempre si no viene estado): si el
+    //    protagonista es el posteo de hoy, el título es «EL POSTEO
+    //    DE HOY», la píldora de la cabecera es la de salida de
+    //    siempre («Se postea hoy · HH:MM» — la hora configurada del
+    //    negocio, no una fija) y la cuenta regresiva VUELVE a la
+    //    cabecera (span data-pz-cuenta-sale, lo mueve el tick): es
+    //    parte del estado que el dueño pidió ver arriba, así que la
+    //    salida por ruido de INICIO-SIN-RUIDO queda revertida para
+    //    esta cabecera. Si el protagonista es el próximo de otro
+    //    día, el título es «EL PRÓXIMO POSTEO» y la píldora dice su
+    //    día («Se postea mañana · HH:MM»), sin cuenta.
+    //  · estado 'salio': el posteo de hoy YA salió y todavía no hay
+    //    un próximo listo — la píldora de la cabecera es el aviso
+    //    «YA SALIÓ ✓» (EN «POSTED ✓») y permanece hasta que el
+    //    próximo esté listo y el bloque pase a él.
+    // El cuerpo no cambia: la tarjeta héroe de siempre
+    // (pzHoyCardHTML: marco de Instagram, tira de voz, acciones;
+    // tocar la media abre la pantalla de detalle del posteo).
+    const estado = (o && o.estado) || 'sale';
+    let titulo = en ? 'TODAY\u2019S POST' : 'EL POSTEO DE HOY';
+    let pillTxt = '';
+    let cuentaHtml = '';
+    if (estado === 'salio') {
+      pillTxt = en ? 'POSTED \u2713' : 'YA SALIÓ \u2713';
+    } else {
+      let esHoy = false;
+      try { esHoy = !!(p && p.scheduled_at) && pzHoyPostDiaKey(p, tz) === pzHoyDiaKey(new Date(), tz); } catch (e) { esHoy = false; }
+      if (!esHoy) titulo = en ? 'THE NEXT POST' : 'EL PRÓXIMO POSTEO';
+      pillTxt = (typeof pzHoyPillSalida === 'function') ? (pzHoyPillSalida(p, tz, en) || '') : '';
+      if (!pillTxt) { const hhF = pzHoyHoraCorta(p.scheduled_at, tz, en); pillTxt = (esHoy ? (en ? 'today' : 'hoy') : (en ? 'next' : 'próximo')) + (hhF ? ' \u00b7 ' + hhF : ''); }
+      if (esHoy) {
+        const cta = (typeof pzHoyCuentaSaleTxt === 'function') ? pzHoyCuentaSaleTxt(p.scheduled_at, en) : '';
+        if (cta) cuentaHtml = `<span class="pz-hoy-cuenta" data-pz-cuenta-sale="${esc(String(p.scheduled_at || ''))}">${esc(cta)}</span>`;
+      }
+    }
+    return `<div class="pz-hoy-hoy"><div class="pz-hoy-hoy-head"><h3>${titulo}</h3><span class="pz-hoy-hoy-right">${cuentaHtml}<span class="pz-hoy-hoy-pill">${esc(pillTxt)}</span></span></div>`
       + pzHoyCardHTML(p, { cartita: false, sinCuando: true, en, tz, prop: (o && o.prop) || null, hero: true })
       + `</div>`;
   } catch (e) { return ''; }
@@ -34311,6 +34391,55 @@ async function inicioView() {
       if (Number.isFinite(tR1) && tR1 < btR1) { btR1 = tR1; hoyPostR1 = p; }
     }
   } catch (e) { hoyPostR1 = null; }
+  // (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño
+  // 30/11 21:23, sobre captura de su Inicio en vivo: «quiero volver
+  // a poner el post de hoy arriba del feed, me parece que ayuda a
+  // darle valor al post de hoy») EL BLOQUE DEL POSTEO DEL DÍA
+  // VUELVE AL INICIO — REVIERTE v1435 (INICIO-SIN-BLOQUE-GRANDE, de
+  // hoy a la mañana) tras un día sin el bloque. No es el bloque
+  // viejo de v1431: es el ESCENARIO del posteo del día con su
+  // ESTADO, con UN solo protagonista a la vez:
+  //  (1) si el posteo de hoy sigue por salir (hoyPostR1), el bloque
+  //      es él, con su píldora de salida y su cuenta regresiva;
+  //  (2) si ya salió y la grilla ya trae la carta del próximo listo
+  //      (la tile 'oculta' de homeGridCompose, ya con su freno), el
+  //      bloque pasa al próximo («Se postea mañana · HH:MM»);
+  //  (3) si ya salió y todavía NO hay próximo listo, el bloque
+  //      muestra el que salió con el aviso «YA SALIÓ ✓» — y el
+  //      aviso PERMANECE hasta que el próximo esté listo.
+  // La regla del publicado de hoy es la misma que la de la marca
+  // de la grilla (homeGridCompose, t.salio): el publicado más
+  // reciente cuyo día (published_at o, en su defecto, scheduled_at,
+  // en la zona de la cuenta) es hoy. En la composición final el
+  // bloque va DESPUÉS de la tira de la semana y ANTES del perfil y
+  // la grilla (semana → bloque → perfil → grilla): no es el primer
+  // hijo (eso era v1431) ni va debajo del feed (v1427). Sin
+  // protagonista no hay bloque ni hueco. La tarjeta de chat
+  // general NO vuelve (orden del 29/11 17:41, intacta).
+  let hoyBloqueHTML = '';
+  let bloquePostR1 = null;
+  let bloqueEstadoR1 = '';
+  try {
+    if (!HF_VISITOR) {
+      let pubHoyR1 = null;
+      try {
+        let btPubR1 = -Infinity;
+        for (const p of published) {
+          if (!p || String(p.media_type || '') === 'story') continue;
+          const isoPubR1 = p.published_at || p.scheduled_at || '';
+          if (!isoPubR1) continue;
+          if (pzHoyPostDiaKey({ scheduled_at: isoPubR1 }, tz) !== hoyKeyR1) continue;
+          const tPubR1 = Date.parse(String(isoPubR1).replace(' ', 'T'));
+          if (Number.isFinite(tPubR1) && tPubR1 > btPubR1) { btPubR1 = tPubR1; pubHoyR1 = p; }
+        }
+      } catch (e) { pubHoyR1 = null; }
+      const ocultaR1 = tiles.find((t) => t && t.kind === 'oculta' && t.post) || null;
+      if (hoyPostR1) { bloquePostR1 = hoyPostR1; bloqueEstadoR1 = 'sale'; }
+      else if (ocultaR1) { bloquePostR1 = ocultaR1.post; bloqueEstadoR1 = 'sale'; }
+      else if (pubHoyR1) { bloquePostR1 = pubHoyR1; bloqueEstadoR1 = 'salio'; }
+      if (bloquePostR1) hoyBloqueHTML = pzHoyHoyHTML(bloquePostR1, { en: enHome, tz, estado: bloqueEstadoR1 });
+    }
+  } catch (e) { hoyBloqueHTML = ''; bloquePostR1 = null; bloqueEstadoR1 = ''; }
   // (LOTE CONEXIÓN POST-WOW) La vuelta del OAuth del wow: el toque
   // dejó su marca en sessionStorage (pzWowGo) y la confirmación se
   // pinta UNA vez, al volver — la marca se consume acá. La pieza del
@@ -34363,6 +34492,7 @@ async function inicioView() {
     if (pendR1.cartita && pendR1.cartita.id != null) PZ_HOY_POSTS[String(pendR1.cartita.id)] = pendR1.cartita;
     for (const p of pendR1.resto) { if (p && p.id != null) PZ_HOY_POSTS[String(p.id)] = p; }
     if (hoyPostR1 && hoyPostR1.id != null) PZ_HOY_POSTS[String(hoyPostR1.id)] = hoyPostR1;
+    if (bloquePostR1 && bloquePostR1.id != null) PZ_HOY_POSTS[String(bloquePostR1.id)] = bloquePostR1;
   } catch (e) {}
   // Vista «Por aprobar» (RS-2 · HOY DEL MOCK v10): saludo autopilot +
   // «Para aprobar · N» + posteo de hoy + tira de 7 días una por una +
@@ -34529,13 +34659,21 @@ async function inicioView() {
   // tarjeta de chat general NO vuelve (orden 17:41 intacta).
   // pzHoyHoyHTML y pzHoyCardHTML quedan definidos; solo sale
   // esta instancia del Inicio.
-  // Composición final del Inicio: solo el feed.
+  // (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño
+  // 30/11 21:23) REVIERTE lo de arriba (v1435): el bloque del
+  // posteo del día VUELVE al Inicio con su estado (hoyBloqueHTML,
+  // compuesto más arriba con su máquina de estados): la
+  // composición final es tira de la semana → bloque del día →
+  // perfil → grilla. La tarjeta de chat general sigue afuera.
+  // Composición final del Inicio: la tira, el bloque del día con
+  // su estado, y el feed.
   return `<div id="inicioView" class="hf-wrap${HF_VISITOR ? ' hf-visitor' : ''}">
   ${HF_VISITOR ? '' : hfProfileActionsHTML(enHome, '')}
   ${pzPagarAhoraHTML(enHome)}
   ${hoySegHTML}
   <!-- (LOTE SEMANA-TOP · dueño 25/11) La tira de la semana va ARRIBA DE TODO, antes de las columnas: en el website ocupa el ancho del feed + lo de la derecha; en móvil queda primera del contenido, como ya era dentro del rail. -->
   ${hoyTiraTopHTML}
+  ${hoyBloqueHTML}
   <!-- (LOTE INICIO-WEB-PERFIL) Las dos columnas del website nacen acá: .iwp-rail (Hoy + la tarjeta de chat) y .iwp-main (el perfil con su grilla). En móvil los envoltorios son bloques sin estilo y el orden visual queda el de siempre (Hoy primero, el perfil después); el grid es solo ≥1024px. -->
   <div class="iwp-cols">
     <div class="iwp-rail">

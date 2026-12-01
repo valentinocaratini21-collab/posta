@@ -2208,7 +2208,7 @@ body.hf-d-open{overflow:hidden}
 .hf-tile-ph-txt{flex-direction:column;gap:6px;padding:10px;font-size:12px;font-weight:700;color:#0A1E33;text-align:center;line-height:1.35}
 .hf-tile-ph-txt>span{display:block}
 /* (v334) Publicados ATENUADOS en la home-feed: ya salieron — el ojo va a los que se vienen (brillo completo). Solo la media se oscurece; glifos y marcas quedan nítidos. */
-.hf-tile.pub img,.hf-tile.pub video{filter:brightness(.58) saturate(.85)}
+/* (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448 · decisión del dueño 30/11 21:23, con captura de su Inicio: la grilla se veía en «modo oscuro») La atenuación de los publicados SALE: la grilla se muestra como el feed real de Instagram, todo a brillo completo — el estado de cada casilla lo cuentan las marcas (las pastillas), no el oscurecimiento. La clase .pub queda puesta en las casillas publicadas (la leen el filtro de la grilla y el parcheo en vivo), pero ya no oscurece nada. La gemela .fp-tile.pub del planner de Semana NO se toca: es otra superficie. */
 .hf-new{position:absolute;top:6px;left:6px;display:inline-flex;align-items:center;gap:5px;background:rgba(10,30,51,.82);color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.6px;padding:3px 7px;border-radius:999px}
 .hf-new i{width:6px;height:6px;border-radius:50%;background:#fec14d;display:block}
 .hf-glyph{position:absolute;top:6px;right:6px;width:20px;height:20px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
@@ -3359,6 +3359,8 @@ button.scf-cell-free.add{background:none;border:none;font-family:inherit;font-si
    como la píldora celeste que reemplaza. Texto blanco centrado,
    entero, con su margen lateral. */
 .hf-hoy-pill{position:absolute;left:50%;transform:translateX(-50%);bottom:7px;z-index:3;background:rgba(10,25,45,.38);-webkit-backdrop-filter:blur(8px) saturate(1.5);backdrop-filter:blur(8px) saturate(1.5);border:1px solid rgba(255,255,255,.55);border-radius:999px;box-shadow:0 4px 14px rgba(4,12,24,.35),inset 0 1px 0 rgba(255,255,255,.35);color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.05em;text-align:center;line-height:1;padding:5px 10px;pointer-events:none;white-space:nowrap;text-shadow:0 1px 2px rgba(4,12,24,.5)}
+/* (LOTE POSTEO-HOY-ARRIBA-YA-SALIO · v1448) La pastilla «YA SALIÓ» de la casilla del posteo que ya salió: la MISMA pastilla de vidrio de v1447 con el tinte verde del estado «ya salió» — hereda todo el vidrio de .hf-hoy-pill (blur, cápsula, borde, sombra, lugar centrado al pie de la casilla) y solo cambia el tinte, para que se lea de la misma familia. */
+.hf-hoy-pill-salio{background:rgba(14,92,50,.45);border-color:rgba(170,255,205,.65)}
 @media (prefers-reduced-motion:reduce){.hf-tile.hf-justpub{animation:none}}
 /* Ítem 5: peek (mantener apretado) */
 .hf-peek-back{position:fixed;inset:0;z-index:1200;background:rgba(10,30,51,.45);display:flex;align-items:center;justify-content:center;padding:18px}
