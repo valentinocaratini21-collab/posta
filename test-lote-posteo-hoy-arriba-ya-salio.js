@@ -17,12 +17,19 @@
       posteo de hoy con su cuenta regresiva y su píldora «Se
       postea hoy · <hora configurada>» (HORA-DEL-NEGOCIO), y su
       casilla lleva la pastillita de vidrio «HOY · <hora>» (v1447,
-      intacta); cuando SALE, el bloque lo muestra con «YA SALIÓ ✓»
-      y la casilla cambia su pastilla por la de vidrio verde «YA
-      SALIÓ» (EN «POSTED»); el aviso PERMANECE hasta que el
-      próximo posteo esté listo (armado): recién ahí el bloque
-      pasa al próximo y el publicado queda como casilla normal,
-      sin pastilla. ES+EN espejados.
+      intacta); cuando SALE, la casilla cambia su pastilla por la
+      de vidrio verde «YA SALIÓ» (EN «POSTED»).
+      (CORRECCIÓN v1456 · dueño 30/11 22:11, el mismo día: «Una
+      vez que sale el posteo del día, no tiene que aparecer el
+      posteo de hoy, arriba del feed. Eso sacalo. Solamente
+      aparece a partir de cuando el próximo posteo está
+      disponible.») El bloque YA NO muestra el posteo publicado:
+      al salir el de hoy, el bloque DESAPARECE del Inicio y solo
+      vuelve cuando el próximo está armado — ya como próximo. Si
+      el próximo ya está listo al salir el de hoy, el bloque pasa
+      directo a él y el publicado queda como casilla normal, sin
+      pastilla «YA SALIÓ» (el traspaso apaga la marca, como en
+      v1452). La pastilla verde de la CASILLA no se toca. ES+EN.
    3. GRILLA SIN MODO OSCURO — sale la atenuación de los
       publicados (.hf-tile.pub con brightness(.58), v334): la
       grilla se ve como el feed real de Instagram, a brillo
@@ -63,10 +70,10 @@ const TZ = 'America/Los_Angeles';
 const cnt = (s, sub) => s.split(sub).length - 1;
 
 console.log('\n— A. Estáticos: sellos, forma, censos y frentes —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1452'"), 'A1 · BUILD de server.js en v1452');
-ok(APP.includes("const PZ_BUILD = '20261105-v1452'"), 'A2 · PZ_BUILD de app.js en v1452 (paridad)');
-ok(IDX.includes('app.js?v=1029'), 'A3 · index ES sirve app.js?v=1029');
-ok(IDX.includes('styles.css?v=20261452') && IDXEN.includes('styles.css?v=20261452'), 'A4 · styles?v=20261448 en AMBOS index (este lote toca styles.css)');
+ok(SRV.includes("const BUILD_ID = '20261105-v1456'"), 'A1 · BUILD de server.js en v1456');
+ok(APP.includes("const PZ_BUILD = '20261105-v1456'"), 'A2 · PZ_BUILD de app.js en v1456 (paridad)');
+ok(IDX.includes('app.js?v=1032'), 'A3 · index ES sirve app.js?v=1032');
+ok(IDX.includes('styles.css?v=20261452') && IDXEN.includes('styles.css?v=20261452'), 'A4 · styles?v=20261452 en AMBOS index (este lote NO toca styles.css: el sello de v1452 queda)');
 {
   const fns = new Set();
   for (const m of APP.matchAll(/function ([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/g)) fns.add(m[1]);
@@ -87,7 +94,7 @@ ok(CSS.includes('.fp-tile.pub img,.fp-tile.pub video{filter:brightness(.58) satu
   ok(CSS.includes('.hf-hoy-pill-salio{') && CSS.includes('rgba(14,92,50'), 'A10 · la variante «YA SALIÓ» existe: mismo vidrio con tinte verde (solo cambia fondo y borde)');
 }
 ok(APP.includes('hf-hoy-pill hf-hoy-pill-salio') && APP.includes("t.salio = true") && APP.includes('salioPost'), 'A11 · app.js: la marca t.salio nace en homeGridCompose y la casilla la pinta con la pastilla de vidrio + su variante verde');
-ok(APP.includes('YA SALIÓ') && APP.includes('POSTED') && APP.includes('EL PRÓXIMO POSTEO') && APP.includes("estado === 'salio'") && APP.includes('bloqueEstadoR1'), 'A12 · app.js: el bloque tiene su máquina de estados (sale/salio), el aviso ES+EN y el título del próximo');
+ok(APP.includes('EL PRÓXIMO POSTEO') && APP.includes('bloqueEstadoR1') && !APP.includes("estado === 'salio'") && !APP.includes('pubHoyR1') && !APP.includes('YA SALIÓ \\u2713') && !APP.includes('POSTED \\u2713'), 'A12 · app.js: el bloque SOLO tiene estado por-salir (hoy/próximo) — el estado publicado de v1452 SALIÓ entero (sin rama, sin cómputo del publicado, sin píldora «YA SALIÓ ✓»/«POSTED ✓» de bloque)');
 ok(APP.includes('bloquePostR1.id') && APP.includes('data-pz-cuenta-sale'), 'A13 · el protagonista del bloque se registra para «Cambialo» (PZ_HOY_POSTS) y la cuenta regresiva usa el span que mueve el tick');
 ok(cnt(APP, 'flecha') === 14 && cnt(APP, 'pzCar') === 5 && cnt(APP, 'scroll-snap-type') === 3, 'A14 · frente CARRUSEL intacto (flecha 14 · pzCar 5 · scroll-snap-type 3)');
 ok(cnt(APP, 'ritmo_dias') === 2 && cnt(SRV, 'ritmo_dias') === 6, 'A15 · frente RITMO intacto (ritmo_dias 2 en app.js · 6 en server.js)');
@@ -136,7 +143,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1452', 'C1 · /api/version sirve v1452', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1456', 'C1 · /api/version sirve v1456', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -203,10 +210,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       salioIdD = publicadoHoy(uidD, '/media/es-4.jpg', 'Today\u2019s post, already out');
       db.close();
     }
-    const bundle = await (await fetch(`${BASE}/app.js?v=1029`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1452'") && bundle.includes('hf-hoy-pill-salio') && bundle.includes('YA SALIÓ') && bundle.includes('${hoyBloqueHTML}'), 'C3 · el bundle servido es el del lote (bloque con estado + pastilla «YA SALIÓ»)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1032`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1456'") && bundle.includes('hf-hoy-pill-salio') && bundle.includes('YA SALIÓ') && bundle.includes('${hoyBloqueHTML}') && !bundle.includes('pubHoyR1'), 'C3 · el bundle servido es el del lote (bloque solo por-salir + pastilla «YA SALIÓ» de la casilla, sin estado publicado)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: `${cA.cname}=${cA.cvalue}` } })).text();
-    ok(idxHtml.includes('app.js?v=1029') && idxHtml.includes('styles.css?v=20261452'), 'C4 · el index servido (con sesión) apunta a app.js?v=1029 y styles.css?v=20261452');
+    ok(idxHtml.includes('app.js?v=1032') && idxHtml.includes('styles.css?v=20261452'), 'C4 · el index servido (con sesión) apunta a app.js?v=1032 y styles.css?v=20261452');
 
     console.log('\n— D. Chromium: el bloque con estado, la pastilla y el brillo —');
     let pw = null;
@@ -369,12 +376,20 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       await ctx.close();
     }
 
-    // (B) YA SALIÓ: el bloque muestra el posteo que salió con el
-    // aviso y la casilla cambia su pastilla por la de vidrio verde.
+    // (B) YA SALIÓ (corrección v1456): el bloque DESAPARECE del
+    // Inicio — semana → perfil → grilla, sin hueco — y la casilla
+    // cambia su pastilla por la de vidrio verde (no se toca).
     {
       const { ctx, pg } = await abrirCuenta(cB);
       const bl = await medirBloque(pg);
-      ok(bl.existe && bl.pill === 'YA SALIÓ ✓' && bl.titulo === 'EL POSTEO DE HOY', 'D8 · ya salió: el bloque PERMANECE y muestra el posteo que salió, con el aviso «YA SALIÓ ✓» en la cabecera', JSON.stringify(bl));
+      const sinBloque = await pg.evaluate(() => !document.querySelector('#inicioView .pz-hoy-hoy'));
+      const ordenSinBloque = await pg.evaluate(() => {
+        const tira = document.querySelector('#inicioView #pzHoyTira');
+        const cols = document.querySelector('#inicioView .iwp-cols');
+        return !!(tira && cols && (tira.compareDocumentPosition(cols) & Node.DOCUMENT_POSITION_FOLLOWING));
+      });
+      ok(!bl.existe && sinBloque, 'D8 · ya salió y sin próximo listo: el bloque DESAPARECE del Inicio por completo (ni «YA SALIÓ» ni el posteo de hoy arriba del feed — corrección del dueño 30/11 22:11)', JSON.stringify({ bl, sinBloque }));
+      ok(ordenSinBloque, 'D8b · sin bloque, el Inicio queda semana → perfil/grilla pegados, sin hueco', JSON.stringify({ ordenSinBloque }));
       const cb = await medirCasilla(pg, salioIdB);
       ok(cb.tile && cb.pillSalio === 'YA SALIÓ' && !cb.pillHoy, 'D9 · la casilla del posteo que salió cambia su pastilla por la de vidrio «YA SALIÓ» (la de HOY ya no está)', JSON.stringify(cb));
       ok(/blur\(/.test(cb.salioBackdrop || '') && /rgba\(14, 92, 50/.test(cb.salioBg || ''), 'D10 · la pastilla «YA SALIÓ» es el mismo vidrio (blur activo) con el tinte verde medido por estilo computado', JSON.stringify(cb));
@@ -404,12 +419,12 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       await ctx.close();
     }
 
-    // (D) EN: el espejo dice «POSTED ✓» en el bloque y «POSTED»
-    // en la casilla.
+    // (D) EN: el espejo también pierde el bloque al salir el
+    // posteo; la casilla conserva su pastilla «POSTED».
     {
       const { ctx, pg } = await abrirCuenta(cD);
       const bl = await medirBloque(pg);
-      ok(bl.existe && bl.pill === 'POSTED ✓' && /TODAY/.test(bl.titulo || ''), 'D14 · EN: el bloque del posteo que salió dice «POSTED ✓»', JSON.stringify(bl));
+      ok(!bl.existe, 'D14 · EN: ya salió — el bloque desaparece también en el espejo (nada de «POSTED ✓» arriba del feed)', JSON.stringify(bl));
       const cd = await medirCasilla(pg, salioIdD);
       ok(cd.tile && cd.pillSalio === 'POSTED' && !cd.pillHoy, 'D15 · EN: la casilla lleva la pastilla de vidrio «POSTED»', JSON.stringify(cd));
       await pg.evaluate(() => window.scrollTo(0, 0));
@@ -425,6 +440,6 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
   } finally {
     await kill();
   }
-  console.log(`\nPOSTEO-HOY-ARRIBA-YA-SALIO: ${pass} ok / ${fail} mal`);
+  console.log(`\nPOSTEO-HOY-ARRIBA-YA-SALIO + BLOQUE-SALE-AL-SALIR (v1456): ${pass} ok / ${fail} mal`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });

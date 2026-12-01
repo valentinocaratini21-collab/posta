@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1455';
+const PZ_BUILD = '20261105-v1456';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -33229,29 +33229,29 @@ function pzHoyHoyHTML(p, o) {
     //    esta cabecera. Si el protagonista es el próximo de otro
     //    día, el título es «EL PRÓXIMO POSTEO» y la píldora dice su
     //    día («Se postea mañana · HH:MM»), sin cuenta.
-    //  · estado 'salio': el posteo de hoy YA salió y todavía no hay
-    //    un próximo listo — la píldora de la cabecera es el aviso
-    //    «YA SALIÓ ✓» (EN «POSTED ✓») y permanece hasta que el
-    //    próximo esté listo y el bloque pase a él.
+    //  (CORRECCIÓN BLOQUE-SALE-AL-SALIR · dueño 30/11 22:11, sobre
+    //  v1452: «Una vez que sale el posteo del día, no tiene que
+    //  aparecer el posteo de hoy, arriba del feed. Eso sacalo.
+    //  Solamente aparece a partir de cuando el próximo posteo está
+    //  disponible.») El estado publicado de v1452 SALE: esta
+    //  función ya no sabe mostrar un posteo que ya salió — el
+    //  bloque solo existe con un protagonista por salir (el de hoy
+    //  o el próximo). La píldora verde «YA SALIÓ» de la CASILLA de
+    //  la grilla no se toca: vive en homeTileHTML, no acá.
     // El cuerpo no cambia: la tarjeta héroe de siempre
     // (pzHoyCardHTML: marco de Instagram, tira de voz, acciones;
     // tocar la media abre la pantalla de detalle del posteo).
-    const estado = (o && o.estado) || 'sale';
     let titulo = en ? 'TODAY\u2019S POST' : 'EL POSTEO DE HOY';
     let pillTxt = '';
     let cuentaHtml = '';
-    if (estado === 'salio') {
-      pillTxt = en ? 'POSTED \u2713' : 'YA SALIÓ \u2713';
-    } else {
-      let esHoy = false;
-      try { esHoy = !!(p && p.scheduled_at) && pzHoyPostDiaKey(p, tz) === pzHoyDiaKey(new Date(), tz); } catch (e) { esHoy = false; }
-      if (!esHoy) titulo = en ? 'THE NEXT POST' : 'EL PRÓXIMO POSTEO';
-      pillTxt = (typeof pzHoyPillSalida === 'function') ? (pzHoyPillSalida(p, tz, en) || '') : '';
-      if (!pillTxt) { const hhF = pzHoyHoraCorta(p.scheduled_at, tz, en); pillTxt = (esHoy ? (en ? 'today' : 'hoy') : (en ? 'next' : 'próximo')) + (hhF ? ' \u00b7 ' + hhF : ''); }
-      if (esHoy) {
-        const cta = (typeof pzHoyCuentaSaleTxt === 'function') ? pzHoyCuentaSaleTxt(p.scheduled_at, en) : '';
-        if (cta) cuentaHtml = `<span class="pz-hoy-cuenta" data-pz-cuenta-sale="${esc(String(p.scheduled_at || ''))}">${esc(cta)}</span>`;
-      }
+    let esHoy = false;
+    try { esHoy = !!(p && p.scheduled_at) && pzHoyPostDiaKey(p, tz) === pzHoyDiaKey(new Date(), tz); } catch (e) { esHoy = false; }
+    if (!esHoy) titulo = en ? 'THE NEXT POST' : 'EL PRÓXIMO POSTEO';
+    pillTxt = (typeof pzHoyPillSalida === 'function') ? (pzHoyPillSalida(p, tz, en) || '') : '';
+    if (!pillTxt) { const hhF = pzHoyHoraCorta(p.scheduled_at, tz, en); pillTxt = (esHoy ? (en ? 'today' : 'hoy') : (en ? 'next' : 'próximo')) + (hhF ? ' \u00b7 ' + hhF : ''); }
+    if (esHoy) {
+      const cta = (typeof pzHoyCuentaSaleTxt === 'function') ? pzHoyCuentaSaleTxt(p.scheduled_at, en) : '';
+      if (cta) cuentaHtml = `<span class="pz-hoy-cuenta" data-pz-cuenta-sale="${esc(String(p.scheduled_at || ''))}">${esc(cta)}</span>`;
     }
     return `<div class="pz-hoy-hoy"><div class="pz-hoy-hoy-head"><h3>${titulo}</h3><span class="pz-hoy-hoy-right">${cuentaHtml}<span class="pz-hoy-hoy-pill">${esc(pillTxt)}</span></span></div>`
       + pzHoyCardHTML(p, { cartita: false, sinCuando: true, en, tz, prop: (o && o.prop) || null, hero: true })
@@ -34403,14 +34403,20 @@ async function inicioView() {
   //      es él, con su píldora de salida y su cuenta regresiva;
   //  (2) si ya salió y la grilla ya trae la carta del próximo listo
   //      (la tile 'oculta' de homeGridCompose, ya con su freno), el
-  //      bloque pasa al próximo («Se postea mañana · HH:MM»);
-  //  (3) si ya salió y todavía NO hay próximo listo, el bloque
-  //      muestra el que salió con el aviso «YA SALIÓ ✓» — y el
-  //      aviso PERMANECE hasta que el próximo esté listo.
-  // La regla del publicado de hoy es la misma que la de la marca
-  // de la grilla (homeGridCompose, t.salio): el publicado más
-  // reciente cuyo día (published_at o, en su defecto, scheduled_at,
-  // en la zona de la cuenta) es hoy. En la composición final el
+  //      bloque pasa al próximo («Se postea mañana · HH:MM»).
+  //  (CORRECCIÓN BLOQUE-SALE-AL-SALIR · dueño 30/11 22:11) El
+  //  estado (3) de v1452 — mostrar el que salió con el aviso
+  //  «YA SALIÓ ✓» hasta que el próximo esté listo — SALE por su
+  //  orden: «Una vez que sale el posteo del día, no tiene que
+  //  aparecer el posteo de hoy, arriba del feed. Eso sacalo.
+  //  Solamente aparece a partir de cuando el próximo posteo está
+  //  disponible.» Si el de hoy salió y todavía no hay próximo
+  //  listo, NO hay bloque ni hueco: el Inicio queda semana →
+  //  perfil → grilla, y el publicado vive solo en su casilla (con
+  //  su píldora verde «YA SALIÓ» de la grilla, que no se toca).
+  //  Si el próximo ya está armado (la producción corre un día
+  //  adelantada), el bloque pasa directo de (1) a (2) al salir el
+  //  de hoy — jamás muestra el de hoy publicado. En la composición final el
   // bloque va DESPUÉS de la tira de la semana y ANTES del perfil y
   // la grilla (semana → bloque → perfil → grilla): no es el primer
   // hijo (eso era v1431) ni va debajo del feed (v1427). Sin
@@ -34421,22 +34427,9 @@ async function inicioView() {
   let bloqueEstadoR1 = '';
   try {
     if (!HF_VISITOR) {
-      let pubHoyR1 = null;
-      try {
-        let btPubR1 = -Infinity;
-        for (const p of published) {
-          if (!p || String(p.media_type || '') === 'story') continue;
-          const isoPubR1 = p.published_at || p.scheduled_at || '';
-          if (!isoPubR1) continue;
-          if (pzHoyPostDiaKey({ scheduled_at: isoPubR1 }, tz) !== hoyKeyR1) continue;
-          const tPubR1 = Date.parse(String(isoPubR1).replace(' ', 'T'));
-          if (Number.isFinite(tPubR1) && tPubR1 > btPubR1) { btPubR1 = tPubR1; pubHoyR1 = p; }
-        }
-      } catch (e) { pubHoyR1 = null; }
       const ocultaR1 = tiles.find((t) => t && t.kind === 'oculta' && t.post) || null;
       if (hoyPostR1) { bloquePostR1 = hoyPostR1; bloqueEstadoR1 = 'sale'; }
       else if (ocultaR1) { bloquePostR1 = ocultaR1.post; bloqueEstadoR1 = 'sale'; }
-      else if (pubHoyR1) { bloquePostR1 = pubHoyR1; bloqueEstadoR1 = 'salio'; }
       if (bloquePostR1) hoyBloqueHTML = pzHoyHoyHTML(bloquePostR1, { en: enHome, tz, estado: bloqueEstadoR1 });
     }
   } catch (e) { hoyBloqueHTML = ''; bloquePostR1 = null; bloqueEstadoR1 = ''; }
