@@ -415,13 +415,30 @@ function pendientesDe(db, uid, nowMs) {
   const casos = safe(() => db.prepare(
     `SELECT COUNT(*) AS c FROM support_cases WHERE user_id = ? AND estado <> 'cerrado'`).get(Number(uid)), { c: 0 }).c || 0;
   let revision = 0;
+  // (LOTE CONSERJE-IMAGEN-COMPLETA-Y-SIMPLE · verdad de estados) La
+  // revisión pendiente cuenta como «pieza de mañana» SOLO si el
+  // candidato está armado para mañana (programado para la fecha, o
+  // propuesta con horario de esa fecha: media + caption + horario).
+  // Un borrador sin fecha — el eterno que nunca se programó — NO es
+  // la pieza de mañana aunque viva en la cola: es una revisión
+  // pendiente, y la tarjeta lo dice así (caso probado: usuario 106,
+  // borrador #686 sin fecha pintando «Pieza de mañana para decidir»
+  // con la semana de mañana vacía).
+  let revisionManana = 0;
   try {
     const fecha = conserjeRevision.fechaRevision(db, nowMs);
     const tz = conserjeRevision.accountTz(db, Number(uid));
     const hay = conserjeRevision.posteoDeManana(db, Number(uid), fecha, tz);
-    if (hay && hay.post && !conserjeRevision.revisionDe(db, Number(uid), fecha)) revision = 1;
+    if (hay && hay.post && !conserjeRevision.revisionDe(db, Number(uid), fecha)) {
+      revision = 1;
+      if (hay.origen === 'programado') revisionManana = 1;
+      else if (hay.post.scheduled_at) {
+        const k = safe(() => dayKeyInTz(new Date(String(hay.post.scheduled_at).replace(' ', 'T')), tz), '');
+        if (k && fecha && k === fecha) revisionManana = 1;
+      }
+    }
   } catch (e) { /* sin cola: no se cuenta lo que no se pudo leer */ }
-  return { chat, voz, casos, revision, total: chat + voz + casos + revision };
+  return { chat, voz, casos, revision, revision_manana: revisionManana, total: chat + voz + casos + revision };
 }
 
 // ---------------------------------------------------------------------
@@ -489,7 +506,7 @@ function filaRoster(db, u, opts, nowMs) {
     dot = 'grey';
     estado = plan ? 'Semana armada · esperando la conexión' : 'Esperando la conexión de Instagram';
   }
-  else if (pend.revision) { dot = 'yellow'; estado = 'Pieza de mañana para decidir'; }
+  else if (pend.revision) { dot = 'yellow'; estado = pend.revision_manana ? 'Pieza de mañana para decidir' : 'Revisión pendiente'; }
   else if (pend.voz) { dot = 'yellow'; estado = 'Nota de voz por resolver'; }
   else if (pend.chat) { dot = 'yellow'; estado = pend.chat === 1 ? '1 mensaje sin responder' : pend.chat + ' mensajes sin responder'; }
   else if (pend.casos) { dot = 'yellow'; estado = pend.casos === 1 ? '1 caso abierto' : pend.casos + ' casos abiertos'; }

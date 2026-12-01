@@ -31,7 +31,7 @@
    cliente del chunk-conserje de la app suma la misma caja
    (estáticos A9–A11; la ruta #/app/conserje hoy sale a la
    consola, así que su render no se ejercita por la app).
-   Sellos: BUILD/PZ_BUILD v1446, app.js?v=1026, conserje.js?v=35.
+   Sellos: BUILD/PZ_BUILD v1455, app.js?v=1030, conserje.js?v=36.
    Uso: node test-lote-precio-especial-pase.js — sale 0 si pasa. */
 'use strict';
 const fs = require('fs');
@@ -71,8 +71,8 @@ ok(CONS_JS.includes("document.querySelector('#pzStage .precio-box')") && CONS_JS
   'A4 · cada render del pase sincroniza la caja contra la cuenta visible');
 ok(CONS_JS.includes('keep.peUid') && CONS_JS.includes("keep.peMonto"),
   'A5 · lo tipeado en monto/motivo sobrevive a los re-render del pase solo en su cuenta (keep por uid)');
-ok(CONS_HTML.includes('.pz-precio-box{') && CONS_HTML.includes('conserje.js?v=35'),
-  'A6 · conserje.html viste la caja con los tokens del pase y sella conserje.js?v=35');
+ok(CONS_HTML.includes('.pz-precio-box{') && CONS_HTML.includes('conserje.js?v=36'),
+  'A6 · conserje.html viste la caja con los tokens del pase y sella conserje.js?v=36');
 ok(SRV.includes("app.get('/api/admin/conserje/precio-especial'") && SRV.includes("app.post('/api/admin/conserje/precio-especial'"),
   'A7 · el endpoint del v1445 sigue vivo (sin backend nuevo)');
 ok(CONS_JS.includes('function mPrecioHtml(') && CONS_JS.includes('+ mPrecioHtml(c)'),
@@ -89,8 +89,8 @@ ok(CHUNK_CJ.includes('+ conserjePrecioHTML(it)') && CHUNK_CJ.includes('conserjeP
   'A10 · el detalle del cliente de la app ensambla la caja tras la ficha y la carga al renderizar');
 ok(CHUNK_CJ.includes("acc === 'precio-guardar'") && CHUNK_CJ.includes("acc === 'precio-quitar'"),
   'A11 · el toque delegado de la app guarda y quita el especial (data-cj precio-guardar / precio-quitar)');
-ok(SRV.includes("const BUILD_ID = '20261105-v1446'") && APP_JS.includes("const PZ_BUILD = '20261105-v1446'") && INDEX_HTML.includes('app.js?v=1026'),
-  'A12 · sellos del lote: BUILD_ID v1446 + PZ_BUILD en paridad + index sirve app.js?v=1026');
+ok(SRV.includes("const BUILD_ID = '20261105-v1455'") && APP_JS.includes("const PZ_BUILD = '20261105-v1455'") && INDEX_HTML.includes('app.js?v=1030'),
+  'A12 · sellos del lote: BUILD_ID v1455 + PZ_BUILD en paridad + index sirve app.js?v=1030');
 {
   const iIni = CONS_JS.indexOf('function mInicioHtml(');
   const iComp = CONS_JS.indexOf('function mFichaCompletaHtml(');

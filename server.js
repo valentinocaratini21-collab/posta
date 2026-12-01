@@ -49577,7 +49577,7 @@ const POSTY_CHAT_SYS = [
   '- Posty es un community manager que hace TODO el Instagram de un negocio: analiza la cuenta, arma la semana (7 posteos por semana), escribe los captions, diseña las piezas con las fotos y los colores del negocio, y las programa. El dueño solo mira y, si quiere, retoca desde el chat.',
   '- EL ANÁLISIS: al poner tu @ en la prueba, Posty lee tu Instagram real y te escribe una carta con qué mejorar, qué incrementar y qué reducir, más su plan de ejecución (esta semana / la que viene / de acá en más).',
   '- Plan único: Posty USD 199 por mes, con todo incluido — community manager y growth, $6.63 por día.',
-  '- Prueba gratis completa de 3 días, sin tarjeta. Referidos: si 1 negocio se suma, 50% de descuento todos los meses, mientras ese negocio siga suscripto.',
+  '- Prueba gratis completa de 3 días, sin tarjeta. Referidos: si 1 negocio se suma, 50% de descuento.',
   '',
   'REGLA DE VERDAD (innegociable): jamás prometas resultados de ventas, alcance ni seguidores. La constancia y el trabajo los pone Posty; los resultados dependen de cada negocio. Nunca inventes funciones, integraciones, precios ni descuentos que no estén acá arriba.',
   '- Sobre conectar y publicar: la conexión del Instagram propio y la publicación 100% automática están en la revisión final de Meta. Hoy el cliente prueba todo, ve su semana completa y su análisis; la publicación automática en su cuenta se activa apenas Meta dé el OK final. Decilo así, con naturalidad, SOLO si la persona pregunta por publicar o conectar su cuenta — no lo traigas vos.',
@@ -49602,7 +49602,7 @@ const POSTY_CHAT_SYS_EN = [
   '- Posty is a community manager that does a business\'s ENTIRE Instagram: it analyzes the account, builds the week (7 posts per week), writes the captions, designs the pieces with the business\'s own photos and colors, and schedules them. The owner just watches and, if they want, tweaks things from the chat.',
   '- THE ANALYSIS: when you enter your @ in the trial, Posty reads your real Instagram and writes you a letter with what to improve, what to increase and what to reduce, plus its execution plan (this week / next week / from here on).',
   '- One plan: Posty $199 a month, everything included — community manager and growth, $6.63 a day.',
-  '- Full free 3-day trial, no card required. Referrals: if 1 business joins, 50% off every month, while that business stays subscribed.',
+  '- Full free 3-day trial, no card required. Referrals: if 1 business joins, 50% off.',
   '',
   'TRUTH RULE (non-negotiable): never promise sales results, reach or followers. Posty provides the consistency and the work; results depend on each business. Never invent features, integrations, prices or discounts that are not listed above.',
   '- About connecting and posting: connecting your own Instagram and 100% automatic posting are in Meta\'s final review. Today the client tries everything, sees their full week and their analysis; automatic posting to their account turns on as soon as Meta gives the final OK. Say it just like that, naturally, ONLY if the person asks about posting or connecting their account — do not bring it up yourself.',
@@ -51231,7 +51231,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1453';
+const BUILD_ID = '20261105-v1455';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

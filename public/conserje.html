@@ -650,6 +650,16 @@
     .ini-alt .at{font-weight:750;font-size:13.5px}
     .ini-alt .as{font-size:12px;color:#7A7264}
     .ini-sheet .btn{min-height:46px;justify-content:center}
+    /* (LOTE CONSERJE-IMAGEN-COMPLETA) La hoja del posteo muestra la
+       pieza ENTERA bajo el encabezado, con su formato real: el
+       carrusel desliza lámina por lámina, el video se reproduce. */
+    .hoja-media{margin:4px 0 2px;border-radius:14px;overflow:hidden;background:#0A1E33;position:relative}
+    .hoja-media img.hm-img{width:100%;height:auto;display:block}
+    .hoja-media video{width:100%;height:auto;display:block;background:#000}
+    .hoja-slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    .hoja-slides::-webkit-scrollbar{display:none}
+    .hoja-slides img{flex:0 0 100%;width:100%;height:auto;display:block;scroll-snap-align:start}
+    .hoja-count{position:absolute;bottom:8px;right:8px;background:rgba(6,18,30,.55);color:#fff;font-size:11px;font-weight:800;padding:3px 8px;border-radius:99px}
   }
   /* (LOTE CONSERJE-ENTRADA) La bandeja en pantalla ancha: columna
      centrada de ancho de teléfono sobre el marino de la casa, con su
@@ -1032,7 +1042,13 @@
   .pz-phone-sec{ padding:16px 16px 4px }
   .pz-phone-sec h4{ font-size:11.5px; font-weight:900; letter-spacing:.09em; text-transform:uppercase; color:var(--pz-muted); margin:0 0 8px }
   .pz-post-card{ border:1px solid var(--pz-line2); border-radius:14px; overflow:hidden; margin-bottom:12px; background:var(--pz-card) }
-  .pz-post-card .pz-thumb{ height:124px }
+  /* (LOTE CONSERJE-IMAGEN-COMPLETA) La tarjeta del pase muestra la
+     pieza ENTERA: sin altura fija ni cover — la imagen manda con su
+     formato real y el marco se adapta. El degradé sin imagen conserva
+     su altura de marcador. */
+  .pz-post-card .pz-thumb{ height:auto; padding:0; display:block }
+  .pz-post-card .pz-thumb img{ position:static; width:100%; height:auto; object-fit:initial; display:block }
+  .pz-post-card .pz-thumb:has(.pz-thumb-grad){ min-height:124px; display:grid; padding:10px }
   .pz-pc-body{ padding:12px }
   .pz-pc-body b{ font-size:14.5px; display:block; line-height:1.35; color:var(--pz-ink) }
   .pz-pc-body span{ font-size:12.5px; color:var(--pz-muted); font-weight:600; display:block; margin-top:2px }
@@ -1298,9 +1314,18 @@
   .pz-lb-card{ background:var(--pz-card); border-radius:20px; max-width:430px; width:100%; overflow:hidden; box-shadow:var(--pz-shadow-lg); animation:pzPop .25s var(--pz-ease); position:relative; max-height:calc(100vh - 40px); overflow-y:auto }
   .pz-lb-close{ position:absolute; top:12px; right:12px; z-index:5; width:40px; height:40px; border-radius:50%; border:none; background:rgba(6,18,30,.55); backdrop-filter:blur(3px); color:#fff; font-size:19px; font-weight:900; display:grid; place-items:center; cursor:pointer }
   .pz-lb-close:active{ transform:scale(.92) }
-  .pz-lb-media{ position:relative; height:320px; background:var(--pz-card2); overflow:hidden }
-  .pz-lb-media img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
-  .pz-lb-media .pz-grad{ position:absolute; inset:0; display:grid; place-items:center; padding:18px }
+  /* (LOTE CONSERJE-IMAGEN-COMPLETA) El visor del pase muestra la
+     pieza ENTERA, con su formato real: nada de caja fija de 320px con
+     cover. La tarjeta scrollea si la pieza es muy alta (9:16). El
+     carrusel desliza lámina por lámina, cada una completa. */
+  .pz-lb-media{ position:relative; background:var(--pz-card2); overflow:hidden }
+  .pz-lb-media img.pz-lb-img{ position:static; width:100%; height:auto; display:block }
+  .pz-lb-media video.pz-lb-video{ width:100%; height:auto; display:block; background:#000 }
+  .pz-lb-slides{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; -webkit-overflow-scrolling:touch }
+  .pz-lb-slides::-webkit-scrollbar{ display:none }
+  .pz-lb-slides img{ flex:0 0 100%; width:100%; height:auto; display:block; scroll-snap-align:start }
+  .pz-lb-count{ position:absolute; z-index:3; bottom:10px; right:10px; background:rgba(6,18,30,.55); backdrop-filter:blur(3px); color:#fff; font-size:11px; font-weight:800; padding:4px 9px; border-radius:99px; letter-spacing:.03em }
+  .pz-lb-media .pz-grad{ position:relative; min-height:240px; display:grid; place-items:center; padding:18px }
   .pz-lb-media .pz-grad .pz-tt{ font-weight:900; font-size:23px; line-height:1.25; color:#fff; text-shadow:0 1px 8px rgba(0,0,0,.45); text-align:center }
   .pz-lb-media .pz-kind{ position:absolute; z-index:3; top:10px; left:10px; background:rgba(6,18,30,.55); backdrop-filter:blur(3px); color:#fff; font-size:10.5px; font-weight:800; padding:4px 8px; border-radius:99px; letter-spacing:.04em }
   .pz-lb-body{ padding:18px 20px 20px }
@@ -1445,7 +1470,6 @@
         <div class="pz-lb-btns">
           <button class="pz-btn blue sm" id="pzLbGo" type="button">Ir a la decisión de mañana</button>
           <button class="pz-btn white sm" id="pzLbChat" type="button">💬 Pedile algo a bamboo sobre esta pieza</button>
-          <button class="pz-btn white sm" id="pzLbCerrar" type="button">Cerrar</button>
         </div>
         <p class="pz-lb-hint">Tocá fuera de la tarjeta o apretá Esc para cerrar</p>
       </div>
@@ -1491,6 +1515,6 @@
 </div>
 
 <div class="toast-wrap" id="toasts" aria-live="polite"></div>
-<script src="/conserje.js?v=35"></script>
+<script src="/conserje.js?v=36"></script>
 </body>
 </html>

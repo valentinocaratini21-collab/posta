@@ -1378,12 +1378,16 @@
     // Misma caja de la ficha (mPrecioHtml); cargarCliente ya pide
     // el precio de la cuenta abierta, como en las demás superficies.
     html += mPrecioHtml(c);
+    // (LOTE CONSERJE-IMAGEN-COMPLETA-Y-SIMPLE) Las alertas suben
+    // ARRIBA de su inicio: el problema de la cuenta se ve antes de
+    // scrollear su semana — es de lo primero que el dueño busca al
+    // abrir un negocio (hoy, mañana, el problema si lo hay).
+    if ((c.alertas || []).length) {
+      html += '<div style="margin:12px 0 2px">' + c.alertas.map(function (a) { return '<div class="ini-alert ' + esc(a.tono || 'ambar') + '">⚠ ' + esc(a.texto || '') + '</div>'; }).join('') + '</div>';
+    }
     // 3 · SU INICIO LITERAL: su perfil + su semana en su lugar
     html += iniLiteralHtml(c);
     // 4 · el resto (la capa del operador, debajo de su inicio)
-    if ((c.alertas || []).length) {
-      html += '<div style="margin-top:12px">' + c.alertas.map(function (a) { return '<div class="ini-alert ' + esc(a.tono || 'ambar') + '">⚠ ' + esc(a.texto || '') + '</div>'; }).join('') + '</div>';
-    }
     html += '<div class="sec-t">Pidió por el chat</div>' + iniPedidosHtml(c);
     html += '<div class="sec-t">Subió</div>' + iniSubidosHtml(c);
     html += iniPlataHtml(c);
@@ -1453,6 +1457,21 @@
       hojaPost.caption = j.caption || '';
       var ta = $('hojaCap');
       if (ta && document.activeElement !== ta) ta.value = hojaPost.caption;
+      // La media fina (láminas del carrusel / video) re-pinta el
+      // bloque de la pieza completa apenas llega.
+      var hm = $('hojaMedia');
+      if (hm) { hm.innerHTML = hojaMediaHtml(hojaPost.post, j); hojaAtarSlides(); }
+      else if (j.image_url || j.poster_url || (j.slides && j.slides.length) || j.video_url) {
+        var sheet = document.querySelector('#iniSheet .ini-sheet');
+        var head = sheet ? sheet.querySelector('.sh-head') : null;
+        if (sheet && head) {
+          var div = document.createElement('div');
+          div.className = 'hoja-media'; div.id = 'hojaMedia';
+          div.innerHTML = hojaMediaHtml(hojaPost.post, j);
+          head.insertAdjacentElement('afterend', div);
+          hojaAtarSlides();
+        }
+      }
     }).catch(function () { /* queda el caption de la vista */ });
     api('/api/admin/support/conserje/material?user_id=' + c.user_id + '&limit=24').then(function (j) {
       if (!hojaPost || Number(hojaPost.post.id) !== Number(postId)) return;
@@ -1482,6 +1501,34 @@
     }).join('');
     return out || '<div class="ini-calm">No hay otra pieza para poner en su lugar.</div>';
   }
+  // (LOTE CONSERJE-IMAGEN-COMPLETA) La media de la hoja: la pieza
+  // ENTERA con su formato real. Al abrir se pinta con lo que la
+  // vista ya trae (la portada completa); cuando posteo-media
+  // responde, el bloque se re-pinta con las láminas del carrusel o
+  // el video reproducible.
+  function hojaMediaHtml(p, media) {
+    var slides = media && media.slides ? media.slides.filter(Boolean) : [];
+    var video = media && media.video_url ? media.video_url : '';
+    var img = (media && (media.poster_url || media.image_url)) || p.poster_url || p.image_url || '';
+    if (video) return '<video src="' + esc(video) + '" poster="' + esc(img) + '" controls playsinline></video>';
+    if (slides.length > 1) {
+      return '<div class="hoja-slides" id="hojaSlides">' + slides.map(function (s) { return '<img src="' + esc(s) + '" alt="" loading="lazy">'; }).join('') + '</div>'
+        + '<span class="hoja-count" id="hojaCount">1/' + slides.length + '</span>';
+    }
+    var one = slides.length ? slides[0] : img;
+    return one ? '<img class="hm-img" src="' + esc(one) + '" alt="">' : '';
+  }
+  function hojaAtarSlides() {
+    var strip = $('hojaSlides');
+    if (!strip) return;
+    strip.addEventListener('scroll', function () {
+      var cnt = $('hojaCount');
+      if (cnt && strip.clientWidth) {
+        var total = strip.children.length;
+        cnt.textContent = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) + '/' + total;
+      }
+    }, { passive: true });
+  }
   function pintarHojaPost() {
     var hp = hojaPost;
     cerrarHojaPost();
@@ -1495,10 +1542,11 @@
     fondo.className = 'ini-sheet-fondo';
     fondo.id = 'iniSheet';
     fondo.innerHTML = '<div class="ini-sheet">'
-      + '<div class="sh-head">' + (img ? '<img class="ini-thumb" src="' + esc(img) + '" alt="">' : '<span class="ini-thumb ph">' + esc(iniciales(c.business_name)) + '</span>')
+      + '<div class="sh-head">'
       + '<div style="flex:1;min-width:0"><div class="sh-title">' + esc(p.titulo || 'Posteo') + '</div>'
       + iniChipDe(p.estado) + (esVid ? '<span class="ini-chip gris">Video</span>' : '') + '</div>'
       + '<button class="ini-swbtn" data-hoja-cerrar type="button" style="background:#F2EDE3;color:#0A1E33" aria-label="Cerrar">✕</button></div>'
+      + (img ? '<div class="hoja-media" id="hojaMedia">' + hojaMediaHtml(p, null) + '</div>' : '')
       + '<div class="sec-t">El texto</div>'
       + '<textarea id="hojaCap" maxlength="2200" placeholder="El texto completo del posteo…">' + esc(hp.caption || '') + '</textarea>'
       + '<div class="ini-acts"><button class="btn primary" data-hoja-caption type="button">Guardar el texto</button></div>'
@@ -2466,7 +2514,7 @@
     if (t.manana) {
       manCard = '<div class="pz-phone-sec"><h4>Sale mañana · ' + esc(hora) + '</h4><div class="pz-post-card">'
         + pzThumbBtn(c, t.manana.img, t.manana.tipo_label, t.manana.titulo, 'lb-manana')
-        + '<div class="pz-pc-body"><b>' + esc(t.manana.titulo) + '</b><span>' + esc(t.manana.tipo_label) + ' · mañana · ' + esc(hora) + '</span><span class="pz-pill pz-pill-next">Listo para mañana</span></div></div></div>';
+        + '<div class="pz-pc-body"><b>' + esc(t.manana.titulo) + '</b><span>' + esc(t.manana.tipo_label) + '</span><span class="pz-pill pz-pill-next">Listo para mañana</span></div></div></div>';
     } else {
       var dec = det.manana ? det.manana.decision : null;
       var tit = 'Sin posteo para mañana', txt = 'La semana se cubre igual: Posty lo arma desde su Instagram.', pill = '<span class="pz-pill pz-pill-miss">A cubrir</span>';
@@ -2481,7 +2529,7 @@
       var sym = d.estado === 'done' ? '✓' : d.estado === 'today' ? d.letra : d.estado === 'miss' ? '✕' : '–';
       return '<span class="pz-wd ' + d.estado + '">' + esc(sym) + '</span>';
     }).join('');
-    return '<div class="pz-phone-zone"><div class="pz-phone-label">La cuenta, como la ve el cliente · tocá una imagen para verla en grande</div>'
+    return '<div class="pz-phone-zone"><div class="pz-phone-label">La cuenta, como la ve el cliente</div>'
       + '<div class="pz-phone"><div class="pz-phone-top"><div class="pz-hi">Su Posty · hoy</div><h3>Hola, ' + esc(c.business_name) + '</h3><p>' + esc(greet) + '</p></div>'
       + hoyCard + manCard
       + '<div class="pz-phone-sec"><h4>Su semana</h4></div><div class="pz-phone-week">' + dots + '</div>'
@@ -2950,23 +2998,54 @@
   }
 
   // ---------- visor ----------
+  // (LOTE CONSERJE-IMAGEN-COMPLETA) La media del visor se pinta
+  // ENTERA, con el formato real de la pieza: la foto completa, el
+  // carrusel deslizable lámina por lámina, el video reproducible.
+  // Si el cfg trae postId, la media fina (láminas / video) se pide a
+  // posteo-media — la misma puerta que ya usa la hoja del inicio
+  // móvil — y reemplaza a la portada apenas llega.
+  function pzLbMediaHtml(cfg) {
+    var kind = cfg.kind ? '<span class="pz-kind">' + esc(cfg.kind) + '</span>' : '';
+    if (cfg.video) return '<video class="pz-lb-video" src="' + esc(cfg.video) + '" poster="' + esc(cfg.img || '') + '" controls playsinline></video>' + kind;
+    if (cfg.slides && cfg.slides.length > 1) {
+      return '<div class="pz-lb-slides" id="pzLbSlides">' + cfg.slides.map(function (s) { return '<img src="' + esc(s) + '" alt="" loading="lazy">'; }).join('') + '</div>'
+        + '<span class="pz-lb-count" id="pzLbCount">1/' + cfg.slides.length + '</span>' + kind;
+    }
+    if (cfg.img) return '<img class="pz-lb-img" src="' + esc(cfg.img) + '" alt="">' + kind;
+    var c = pzCuenta();
+    return '<span class="pz-grad" style="background:' + pzGrad(c) + '"><span class="pz-tt">' + esc(cfg.gradText || cfg.title) + '</span></span>' + kind;
+  }
+  function pzLbPintarMedia(cfg) {
+    var media = $('pzLbMedia');
+    if (!media) return;
+    media.innerHTML = pzLbMediaHtml(cfg);
+    var strip = $('pzLbSlides');
+    if (strip) strip.addEventListener('scroll', function () {
+      var cnt = $('pzLbCount');
+      if (cnt && strip.clientWidth) cnt.textContent = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) + '/' + cfg.slides.length;
+    }, { passive: true });
+  }
   function pzOpenLb(cfg) {
     pzLb = cfg;
-    var c = pzCuenta();
-    var media = $('pzLbMedia');
-    if (media) {
-      media.innerHTML = cfg.img
-        ? '<img src="' + esc(cfg.img) + '" alt="">' + (cfg.kind ? '<span class="pz-kind">' + esc(cfg.kind) + '</span>' : '')
-        : '<span class="pz-grad" style="background:' + pzGrad(c) + '"><span class="pz-tt">' + esc(cfg.gradText || cfg.title) + '</span></span>' + (cfg.kind ? '<span class="pz-kind">' + esc(cfg.kind) + '</span>' : '');
-    }
+    pzLbPintarMedia(cfg);
     var t = $('pzLbTitle'); if (t) t.textContent = cfg.title || '';
     var d = $('pzLbDetail'); if (d) d.textContent = cfg.detail || '';
     var f = $('pzLbFicha');
     if (f) f.innerHTML = (cfg.ficha || []).map(function (x) { return '<div class="pz-f"><small>' + esc(x[0]) + '</small><b class="' + (x[2] || '') + '">' + esc(x[1]) + '</b></div>'; }).join('');
     var go = $('pzLbGo'); if (go) go.style.display = cfg.canDecide ? '' : 'none';
     var lb = $('pzLightbox'); if (lb) lb.classList.add('open');
+    if (cfg.postId && !cfg.slides && !cfg.video) {
+      var cu = pzCuenta();
+      api('/api/admin/support/conserje/posteo-media?user_id=' + (cu ? cu.user_id : 0) + '&post_id=' + cfg.postId).then(function (j) {
+        if (!pzLb || pzLb !== cfg || !j || !j.ok) return;
+        var slides = (j.slides || []).filter(Boolean);
+        if (j.video_url) { cfg.video = j.video_url; if (j.poster_url) cfg.img = j.poster_url; pzLbPintarMedia(cfg); }
+        else if (slides.length > 1) { cfg.slides = slides; pzLbPintarMedia(cfg); }
+        else if (slides.length === 1 && slides[0] !== cfg.img) { cfg.img = slides[0]; pzLbPintarMedia(cfg); }
+      }).catch(function () { /* queda la portada, completa */ });
+    }
   }
-  function pzCloseLb() { var lb = $('pzLightbox'); if (lb) lb.classList.remove('open'); pzLb = null; }
+  function pzCloseLb() { var lb = $('pzLightbox'); if (lb) lb.classList.remove('open'); var m = $('pzLbMedia'); if (m) m.innerHTML = ''; pzLb = null; }
 
   function pzLbForPost(c, det, which) {
     var t = det.telefono;
@@ -2974,7 +3053,7 @@
     if (which === 'hoy') {
       var h = t.hoy;
       pzOpenLb({
-        img: h.img, kind: h.tipo_label, title: h.titulo || 'Tu posteo de hoy', gradText: h.titulo,
+        img: h.img, postId: t.hoy.post_id || 0, kind: h.tipo_label, title: h.titulo || 'Tu posteo de hoy', gradText: h.titulo,
         detail: (h.tipo_label || 'Posteo') + ' · hoy · ' + (h.hora || hora) + ' · ' + (det.cuenta.business_name || c.business_name),
         ficha: [['Tipo', h.tipo_label || '—'], ['Cuándo', 'Hoy · ' + (h.hora || hora)], ['Estado', h.estado === 'publicado' ? 'Publicado' : h.estado === 'fallido' ? 'No salió' : 'Programado', h.estado === 'publicado' ? 'ok' : h.estado === 'fallido' ? 'bad' : 'next']],
         anchorLabel: 'Sobre el posteo de hoy · ' + (h.tipo_label || '') + ' · ' + (h.titulo || ''),
@@ -2984,7 +3063,7 @@
       var m = t.manana;
       if (!m) return;
       pzOpenLb({
-        img: m.img, kind: m.tipo_label, title: m.titulo, gradText: m.titulo,
+        img: m.img, postId: t.manana.post_id || 0, kind: m.tipo_label, title: m.titulo, gradText: m.titulo,
         detail: (m.tipo_label || 'Posteo') + ' · mañana · ' + hora + ' · ' + (det.cuenta.business_name || c.business_name),
         ficha: [['Tipo', m.tipo_label || '—'], ['Cuándo', 'Mañana · ' + hora], ['Estado', 'Sale mañana', 'next']],
         anchorLabel: 'Sobre el posteo de mañana · ' + (m.tipo_label || '') + ' · ' + m.titulo,
@@ -3051,7 +3130,7 @@
     if (act === 'lb-mini' && det) {
       var mp = (det.ultimos || [])[Number(el.getAttribute('data-i') || 0)];
       if (mp) pzOpenLb({
-        img: mp.img, kind: mp.tipo_label, title: mp.titulo, gradText: mp.titulo,
+        img: mp.img, postId: mp.id || 0, kind: mp.tipo_label, title: mp.titulo, gradText: mp.titulo,
         detail: mp.cuando + ' · ' + c.business_name,
         ficha: [['Cuándo', mp.cuando.split('·')[0].trim()], ['Estado', mp.status === 'published' ? 'Publicado' : mp.status === 'failed' ? 'No salió' : 'Programado', mp.status === 'published' ? 'ok' : mp.status === 'failed' ? 'bad' : '']],
         anchorLabel: 'Sobre: ' + mp.titulo + ' · ' + mp.cuando, canDecide: false,
@@ -3091,7 +3170,7 @@
           });
         } else {
           pzOpenLb({
-            img: cell.img, kind: cell.tipo_label, title: cell.titulo, gradText: cell.titulo,
+            img: cell.img, postId: cell.post_id || 0, kind: cell.tipo_label, title: cell.titulo, gradText: cell.titulo,
             detail: cell.detalle + ' · ' + c.business_name,
             ficha: [['Tipo', cell.tipo_label], ['Cuándo', cell.es_manana ? 'Mañana · ' + (det.hora_salida || '19:00') : cell.es_hoy ? 'Hoy' : (cell.dia_key || '')], ['Estado', cell.estado === 'publicado' ? 'Publicado' : 'Programado', cell.estado === 'publicado' ? 'ok' : 'next']],
             anchorLabel: (cell.es_manana ? 'Sobre el posteo de mañana' : cell.estado === 'programado' ? 'Sobre un posteo que se viene' : 'Sobre un posteo publicado') + ' · ' + cell.tipo_label + ' · ' + cell.titulo,
