@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1463';
+const PZ_BUILD = '20261105-v1465';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -20483,7 +20483,20 @@ async function paintChatQuota(mount, q0) {
    Acciones por UN listener delegado en document ([data-pc-act]).
    ============================================================ */
 function pcTz() {
-  try { return (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.timezone) || 'America/Argentina/Buenos_Aires'; }
+  // (LOTE BORDES-MARCO-IG · v1465) La zona que manda es la del NEGOCIO:
+  // /api/auth/me ya expone zona_posteo (el userTz del servidor: país del
+  // negocio primero, HORA-DEL-NEGOCIO v1443) y el cliente no la leía —
+  // las superficies de Hoy rendían con la zona del aparato guardada en
+  // settings (posteo 844: armado a las 19:00 de Buenos Aires y su
+  // píldora decía 17:00, la hora de Nueva York de settings). La
+  // precedencia espeja la del servidor: zona_posteo → settings →
+  // Buenos Aires. Zona inválida en el payload: se ignora y cae al
+  // respaldo de siempre.
+  try {
+    const zp = (typeof ME !== 'undefined' && ME && ME.zona_posteo) ? String(ME.zona_posteo) : '';
+    if (zp) { try { new Intl.DateTimeFormat('en-US', { timeZone: zp }); return zp; } catch (e) {} }
+    return (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.timezone) || 'America/Argentina/Buenos_Aires';
+  }
   catch (e) { return 'America/Argentina/Buenos_Aires'; }
 }
 // Misma convención de parseo que el Schedule: "YYYY-MM-DD HH:MM" (16) = hora local,
