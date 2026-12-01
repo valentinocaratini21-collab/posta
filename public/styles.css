@@ -7610,6 +7610,32 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
 .bb-app:has(.pz-ads) .pz-shell-head,
 .app-shell:has(.pz-ads) .pz-shell-head{position:fixed;top:0;-webkit-backdrop-filter:none;backdrop-filter:none;background:#fff;-webkit-transform:translateZ(0);transform:translateZ(0)}
 
+/* (LOTE ENCABEZADO-FIJO-POST · 1/12 · orden del dueño con VIDEO de su
+   iPhone: «la parte de arriba tiene que estar fija arriba» +
+   precisión: «Esto sucede cuando aprieto en el posteo del dia y me
+   lleva a la otra pantalla») La pantalla del posteo (#/app/post/:id,
+   raíz .apv-wrap de approvalPostView con el héroe pzHoyCardHTML)
+   sufre la misma divergencia que Ads curó en ADS-CABECERA-FIJA: la
+   barra del shell es fixed global desde HEADER-FIJO v1368, pero en
+   la cáscara web (.app-shell) conserva el fondo translúcido
+   rgba(255,255,255,.88) + backdrop-filter blur(12px) que
+   SCROLL-ADS-REPAINT v1341 solo limpió dentro de .bb-app, y la capa
+   de video del héroe se compone por su cuenta al deslizar — en la
+   grabación el reel se ve POR ENCIMA de la barra. Este bloque,
+   acotado a la pantalla que contiene .apv-wrap (su raíz existe una
+   sola vez en todo el cliente: la vista del posteo), deja la barra
+   clavada con el tratamiento completo: fixed reafirmado, SIN
+   backdrop-filter y fondo blanco opaco en LAS DOS cáscaras y capa
+   de composición propia (translateZ(0)) para que el WebView no la
+   repinte con el contenido que pasa debajo. Mismo alto (64px),
+   misma barra, misma compensación de flujo: el contenido arranca
+   donde arrancaba y pasa DEBAJO de la barra en las tres posiciones
+   de scroll. Inicio no se toca (su barra relative es decisión del
+   dueño) y ninguna otra pantalla contiene .apv-wrap: fuera del
+   detalle del posteo, cero cambios. */
+.bb-app:has(.apv-wrap) .pz-shell-head,
+.app-shell:has(.apv-wrap) .pz-shell-head{position:fixed;top:0;-webkit-backdrop-filter:none;backdrop-filter:none;background:#fff;-webkit-transform:translateZ(0);transform:translateZ(0)}
+
 /* ===== LOTE FEED-COMO-INSTAGRAM (dueño 29/11: «que el feed del
    producto se vea como el feed de Instagram») =====
    Solo la zona perfil+grilla de Inicio, solo presentación: mismos
