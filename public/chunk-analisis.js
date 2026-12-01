@@ -1782,8 +1782,10 @@ async function anaBilleteraFetchDatos() {
 
 // Constructor de anaBilleteraDatos desde las lecturas. El recomendado va
 // pre-seleccionado; si había selección, se conserva si el posteo sigue
-// elegible. Sin mejor, se pre-selecciona el primer elegible (antes quedaba
-// sin selección y el botón Impulsar deshabilitado hasta tocar uno).
+// elegible. Sin mejor, NO se pre-selecciona ninguno (LOTE
+// RECOMENDACION-UNICA · 30/11: sin ganador de la fuente única no hay
+// sugerencia; el botón Impulsar queda deshabilitado hasta que el
+// cliente elija un posteo de la lista).
 // (LOTE ADS-SOLO-PUBLICADOS) `preferReciente`: en el tab Ads el
 // destacado por defecto es el posteo PUBLICADO más reciente (el primero
 // del feed que sigue elegible); el posteo de hoy programado NUNCA es el
@@ -1828,7 +1830,14 @@ function anaBilleteraConstruirDatos(f, prevSel, preferReciente) {
   // hay ninguno elegible, no hay destacado (vacío honesto, nunca el hoy).
   const feedOrden = Array.isArray(datos.feed) ? datos.feed : [];
   const reciente = (preferReciente ? feedOrden.find((p) => ids.has(p.post_id)) : null) || null;
-  const defecto = reciente ? reciente.post_id : (tieneMejor ? d.mejor.post_id : (elegibles[0] ? elegibles[0].post_id : 0));
+  // (LOTE RECOMENDACION-UNICA · 30/11 · orden Valentino 23:53) Sin
+  // ganador de la fuente única NO hay pre-selección en ningún camino:
+  // el defecto anterior caía a elegibles[0] — la lista viene ordenada
+  // por publicación descendente, o sea el último posteo publicado — y
+  // el bloque lo presentaba elegido con el botón de impulso armado. Lo
+  // «reciente» (preferReciente) tampoco reemplaza a la recomendación:
+  // sin mejor, la selección queda vacía hasta que el cliente elija.
+  const defecto = tieneMejor ? d.mejor.post_id : 0;
   // (LOTE ADS-PANTALLA) La selección sobrevive a la recarga si el posteo
   // sigue elegible; si venía del buscador (fuera de los 20), sobrevive
   // con su objeto guardado (selPost) y se vuelve a mostrar como fila.
@@ -2138,7 +2147,9 @@ function anaRecomendacionHTML() {
     ? anaT('Fue el posteo que más rindió esta semana: ', 'It was your best-performing post this week: ') + partes.join(', ') + '.'
     : anaT('Fue el posteo que más rindió esta semana.', 'It was your best-performing post this week.');
   const img = mejor.image_path ? `<img src="${esc(mejor.image_path)}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:10px;flex-shrink:0">` : '';
-  const cap = mejor.caption ? `<p style="margin:0;font-size:13px;font-weight:700;color:#0A1E33;line-height:1.4">${esc(anaCortarCaption(mejor.caption, 90))}</p>` : '';
+  // (LOTE RECOMENDACION-UNICA · 30/11 · orden Valentino 23:56) El texto
+  // de esta tarjeta es el motivo con su dato real (el «porque» de
+  // arriba), nunca el caption: el posteo se identifica por su miniatura.
   const yaElegido = Number(d.selId || 0) === Number(mejor.post_id);
   const enFeed = (d.feed || []).find((p) => Number(p.post_id) === Number(mejor.post_id)) || null;
   const yaImpulsado = !!(enFeed && enFeed.ya_impulsado);
@@ -2152,7 +2163,7 @@ function anaRecomendacionHTML() {
       <span style="font-size:20px;line-height:1">💡</span>
       <div style="flex:1;min-width:0">
         <p style="margin:0;font-size:14px;line-height:1.55;color:#0A1E33"><b>${esc(anaT('Recomendación de Posty:', 'Posty recommends:'))}</b> ${esc(porque)}</p>
-        <div style="display:flex;gap:10px;align-items:center;margin-top:10px">${img}<div style="flex:1;min-width:0">${cap}</div></div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:10px">${img}</div>
         ${accion}
         <div class="ana-boostrec-msg" id="anaRecMsg"></div>
       </div>

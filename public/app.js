@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1462';
+const PZ_BUILD = '20261105-v1463';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -24533,7 +24533,9 @@ function pzAdsHTML() {
   // tarjeta de filas (quedan Conexión · Tus impulsos); con saldo
   // corto el botón único es «Cargar los US$X que faltan» por el
   // circuito de siempre y el desglose se dice siempre.
-  const kickHTML = `<div class="pz-ads-kick">${esc(p && !p.recomendado ? (en ? 'YOUR PICK' : 'TU ELECCIÓN') : (en ? 'POSTY RECOMMENDS' : 'POSTY RECOMIENDA'))}</div>`;
+  // (LOTE RECOMENDACION-UNICA) Sin posteo elegido no hay recomendación
+  // que anunciar: el kicker neutro acompaña la nota honesta de abajo.
+  const kickHTML = `<div class="pz-ads-kick">${esc(!p ? (en ? 'BOOST A POST' : 'IMPULSAR UN POSTEO') : (p.recomendado ? (en ? 'POSTY RECOMMENDS' : 'POSTY RECOMIENDA') : (en ? 'YOUR PICK' : 'TU ELECCIÓN')))}</div>`;
   let recHTML = '';
   // (LOTE TARJETA-IMPULSAR + ADDENDUM 13/11 13:35 — modelo decidido
   // por Valentino: la pauta corre desde la cuenta publicitaria del
@@ -25473,8 +25475,15 @@ async function pzBoostLoad(opts) {
   // de la billetera salía «US$11000»).
   if (s.billetera && pzBoostEsMP() && [20, 50, 100].includes(Number(s.selMonto))) s.selMonto = 10000;
   else if (s.billetera && !pzBoostEsMP() && [5000, 10000, 20000].includes(Number(s.selMonto))) s.selMonto = 50;
-  // Pre-selección: el recomendado; si está impulsado, el primer elegible
-  // no impulsado; si el anterior sigue elegible, se conserva.
+  // (LOTE RECOMENDACION-UNICA · 30/11 · orden Valentino 23:53) La
+  // pre-selección automática es SOLO el recomendado de la fuente única
+  // (elegirMejorPosteoSemana, que el servidor marca con recomendado).
+  // Sin ganador — o con el ganador ya impulsado — NO se pre-selecciona
+  // ningún posteo: el fallback anterior caía al primer elegible, que
+  // viene ordenado por publicación descendente = el último posteo
+  // publicado, y la tarjeta lo presentaba como si fuera la sugerencia.
+  // La elección manual del cliente (una selección anterior que sigue
+  // elegible) se conserva, como siempre.
   // (v846) La selección es por clave (pzBoostKey): el reciente de IG
   // sin fila se identifica por su ig_media_id, no por post_id 0.
   const prev = s.selId || '';
@@ -25482,10 +25491,9 @@ async function pzBoostLoad(opts) {
   if (sigue) { s.selId = prev; }
   else {
     const rec = s.elegibles.find((e) => e.recomendado && !e.ya_impulsado && !pzBoostImpulsados.has(pzBoostKey(e)));
-    const primero = s.elegibles.find((e) => !e.ya_impulsado && !pzBoostImpulsados.has(pzBoostKey(e)));
-    s.selId = rec ? pzBoostKey(rec) : (primero ? pzBoostKey(primero) : '');
+    s.selId = rec ? pzBoostKey(rec) : '';
   }
-  s.selPost = s.elegibles.find((e) => pzBoostKey(e) === s.selId) || s.selPost;
+  s.selPost = s.elegibles.find((e) => pzBoostKey(e) === s.selId) || (s.selId ? s.selPost : null);
   return s;
 }
 
@@ -25504,7 +25512,7 @@ function pzBoostEnsureSheets() {
   pickOv.innerHTML = `<div class="pubsheet" role="dialog" aria-modal="true" aria-label="${esc(gzT('Elegir posteo a impulsar', 'Choose a post to boost'))}">
     <div class="pubsheet-grip"></div>
     <div class="pz-boost-head"><b>${esc(gzT('¿Cuál querés impulsar?', 'Which post do you want to boost?'))}</b><button type="button" class="pz-boost-x" onclick="pzBoostCerrar()" aria-label="${esc(gzT('Cerrar', 'Close'))}">×</button></div>
-    <p class="pz-boost-rec" style="margin-top:13px">${esc(gzT('Ya viene elegido el que Posty recomienda. La mayoría de las veces no elegís nada: solo seguís y confirmás.', 'The one Posty recommends already comes selected. Most of the time you pick nothing: you just go on and confirm.'))}</p>
+    <p class="pz-boost-rec" id="pzBoostPickIntro" style="margin-top:13px">${esc(gzT('Ya viene elegido el que Posty recomienda. La mayoría de las veces no elegís nada: solo seguís y confirmás.', 'The one Posty recommends already comes selected. Most of the time you pick nothing: you just go on and confirm.'))}</p>
     <div id="pzBoostPickBody"></div>
     <button type="button" class="btn btn-primary btn-block" id="pzBoostPickGo" onclick="pzBoostPickConfirmar()">${esc(gzT('Impulsar este posteo →', 'Boost this post →'))}</button>
     <p class="pz-boost-note">${esc(gzT('Elegir otro posteo queda para cuando querés impulsar uno viejo.', 'Picking another post is for when you want to boost an old one.'))}</p>
@@ -25581,6 +25589,17 @@ function pzBoostPintarPick() {
     return;
   }
   const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  // (LOTE RECOMENDACION-UNICA) El intro de la hoja dice la verdad del
+  // estado: si no hay recomendado elegido, no promete uno.
+  try {
+    const intro = document.getElementById('pzBoostPickIntro');
+    if (intro) {
+      const selRec = list.some((e) => e.recomendado && pzBoostKey(e) === s.selId);
+      intro.textContent = selRec
+        ? gzT('Ya viene elegido el que Posty recomienda. La mayoría de las veces no elegís nada: solo seguís y confirmás.', 'The one Posty recommends already comes selected. Most of the time you pick nothing: you just go on and confirm.')
+        : gzT('Posty todavía no tiene un posteo para recomendarte esta semana. Si querés impulsar uno, elegilo vos de la lista.', 'Posty doesn’t have a post to recommend this week yet. If you want to boost one, pick it yourself from the list.');
+    }
+  } catch (e) {}
   const filtrados = pzBoostPickFiltrados();
   body.innerHTML = `<input type="search" id="pzBoostPickQ" value="${esc(pzBoostPickQTxt)}" placeholder="${esc(en ? 'Search by a word from the post…' : 'Buscá por una palabra del posteo…')}" oninput="pzBoostPickBuscar(this.value)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:11px 13px;border:2px solid #DCEFFF;border-radius:12px;font-size:14.5px;margin:2px 0 10px">`
     + `<div class="pz-boost-list" id="pzBoostPickList" role="radiogroup" aria-label="${esc(gzT('Posteos para impulsar', 'Posts to boost'))}">`
@@ -32093,11 +32112,38 @@ function pzHoyTiraDetalleHTML(d, o) {
     // es la etiqueta misma, no su caption: «Recomendación de Posty» /
     // "Recommended by Posty" (la voz EN de la sección: POSTY
     // RECOMMENDS). Cualquier otro posteo conserva su título de siempre.
-    const titulo = esRecomendado ? (en ? 'Recommended by Posty' : 'Recomendación de Posty') : (cap1 || nombre);
+    // (LOTE RECOMENDACION-UNICA · 30/11 · orden Valentino 23:53 + 23:56)
+    // En la tarjeta CON botón Impulsar (posteo publicado no archivado),
+    // el texto NO es el caption: si el posteo es el recomendado de la
+    // fuente única, debajo de la etiqueta va el MOTIVO con su dato real
+    // (el alcance del ganador y, si suman, guardados/compartidos — la
+    // misma familia del push semanal); sin dato real, el motivo
+    // genérico honesto, sin números. Si NO es el recomendado, la
+    // tarjeta nombra el día: el posteo se identifica por su miniatura y
+    // nada se presenta como sugerencia de impulso. Las tarjetas sin
+    // botón (programado, borrador) conservan su título de siempre.
+    const titulo = esRecomendado ? (en ? 'Recommended by Posty' : 'Recomendación de Posty') : (imp ? nombre : (cap1 || nombre));
+    let motivo = '';
+    if (esRecomendado) {
+      const mm = (typeof PZ_HOY_MEJOR !== 'undefined' && PZ_HOY_MEJOR) || {};
+      const alc = Number(mm.reach || 0);
+      const gua = Number(mm.saved || 0);
+      const comp = Number(mm.shares || 0);
+      if (alc > 0) {
+        const extras = [];
+        if (gua > 0) extras.push(en ? gua + ' saves' : gua + ' guardados');
+        if (comp > 0) extras.push(en ? comp + ' shares' : comp + ' compartidos');
+        motivo = en
+          ? 'Your most-viewed post this week reached ' + alc.toLocaleString('en-US') + ' people' + (extras.length ? ' (' + extras.join(' · ') + ')' : '') + ' — it can go further.'
+          : 'Tu posteo más visto de la semana llegó a ' + alc.toLocaleString('es-AR') + ' personas' + (extras.length ? ' (' + extras.join(' · ') + ')' : '') + ' — puede llegar más lejos.';
+      } else {
+        motivo = en ? 'It’s the post that stood out most this week.' : 'Es el posteo que más se destacó esta semana.';
+      }
+    }
     // (TARJETA-FECHA-REAL) La tarjeta abre su detalle al tocarla, igual
     // que el héroe y la compacta (data-pz-hoy-detalle → #/app/post/<id>,
     // cableado en pzHoyTiraBindDetalle). Sin id no se inventa apertura.
-    return `<div class="pz-hoy-tira-detalle${esPubReal ? ' pub-finita' : ''}"${p.id ? ` data-pz-hoy-detalle="${esc(String(p.id))}" data-post-id="${esc(String(p.id))}"` : ''}>${img}<div class="t"><b>${esc(titulo)}</b>${esPubReal ? '' : `<small>${esc(cuando || '')}</small>`}</div><div class="side">${pill ? `<span class="pz-hoy-hoy-pill">${esc(pill)}</span>` : ''}${cuenta ? `<span class="pz-hoy-cuenta">${esc(cuenta)}</span>` : ''}${imp}</div></div>`;
+    return `<div class="pz-hoy-tira-detalle${esPubReal ? ' pub-finita' : ''}"${p.id ? ` data-pz-hoy-detalle="${esc(String(p.id))}" data-post-id="${esc(String(p.id))}"` : ''}>${img}<div class="t"><b>${esc(titulo)}</b>${esRecomendado ? `<small>${esc(motivo)}</small>` : (esPubReal ? '' : `<small>${esc(cuando || '')}</small>`)}</div><div class="side">${pill ? `<span class="pz-hoy-hoy-pill">${esc(pill)}</span>` : ''}${cuenta ? `<span class="pz-hoy-cuenta">${esc(cuenta)}</span>` : ''}${imp}</div></div>`;
   } catch (e) { return ''; }
 }
 
