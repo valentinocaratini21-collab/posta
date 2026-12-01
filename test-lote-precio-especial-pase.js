@@ -31,7 +31,7 @@
    cliente del chunk-conserje de la app suma la misma caja
    (estáticos A9–A11; la ruta #/app/conserje hoy sale a la
    consola, así que su render no se ejercita por la app).
-   Sellos: BUILD/PZ_BUILD v1455, app.js?v=1030, conserje.js?v=36.
+   Sellos: BUILD/PZ_BUILD v1457, app.js?v=1033, conserje.js?v=36.
    Uso: node test-lote-precio-especial-pase.js — sale 0 si pasa. */
 'use strict';
 const fs = require('fs');
@@ -89,8 +89,8 @@ ok(CHUNK_CJ.includes('+ conserjePrecioHTML(it)') && CHUNK_CJ.includes('conserjeP
   'A10 · el detalle del cliente de la app ensambla la caja tras la ficha y la carga al renderizar');
 ok(CHUNK_CJ.includes("acc === 'precio-guardar'") && CHUNK_CJ.includes("acc === 'precio-quitar'"),
   'A11 · el toque delegado de la app guarda y quita el especial (data-cj precio-guardar / precio-quitar)');
-ok(SRV.includes("const BUILD_ID = '20261105-v1455'") && APP_JS.includes("const PZ_BUILD = '20261105-v1455'") && INDEX_HTML.includes('app.js?v=1030'),
-  'A12 · sellos del lote: BUILD_ID v1455 + PZ_BUILD en paridad + index sirve app.js?v=1030');
+ok(SRV.includes("const BUILD_ID = '20261105-v1457'") && APP_JS.includes("const PZ_BUILD = '20261105-v1457'") && INDEX_HTML.includes('app.js?v=1033'),
+  'A12 · sellos del lote: BUILD_ID v1457 + PZ_BUILD en paridad + index sirve app.js?v=1033');
 {
   const iIni = CONS_JS.indexOf('function mInicioHtml(');
   const iComp = CONS_JS.indexOf('function mFichaCompletaHtml(');

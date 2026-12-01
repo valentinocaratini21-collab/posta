@@ -3599,7 +3599,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1456';
+const PZ_BUILD = '20261105-v1457';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -3984,7 +3984,7 @@ function rsShareSheetHTML() {
       <h2>Invitá a otros negocios con tu link.</h2>
       <p class="rs-share-sub">Cuando 1 negocio se suma a Posty con tu invitación, tenés 50% off.</p>
       <div class="rs-sheet-hero">50% OFF</div>
-      <p class="rs-share-sub">1 negocio = 50% off en tu próxima factura. Se aplica solo, sin códigos raros.</p>
+      <p class="rs-share-sub">1 negocio = 50% off todos los meses, mientras ese negocio siga en Posty. Se aplica solo, sin códigos raros.</p>
       <div class="rs-share-link"><span id="rsShareLink">Cargando tu link…</span><button type="button" class="rs-btn-copy" onclick="rsShareCopy()">Copiar</button></div>
       <div class="rs-share-steps">
         <div class="rs-share-step"><b>1</b><span>Compartís tu link</span></div>
@@ -22725,7 +22725,7 @@ function celebRefHTML() {
   return `
   <div class="celeb-ref">
     <p class="celeb-ref-t">${en ? '' + pzIc('gift', 16) + ' Who else could use this?' : '' + pzIc('gift', 16) + ' ¿A quién más le vendría bien esto?'}</p>
-    <p class="d">${en ? 'Share your link: they save 20% every month, and with 1 referred business you pay half.' : 'Compartí tu link: ellos ahorran 20% todos los meses, y con 1 negocio referido vos pagás la mitad.'}</p>
+    <p class="d">${en ? 'Share your link: they save 20% every month, and with 1 referred business you pay half every month.' : 'Compartí tu link: ellos ahorran 20% todos los meses, y con 1 negocio referido vos pagás la mitad todos los meses.'}</p>
     <div class="celeb-ref-btns">
       <button class="btn btn-wa btn-sm" data-cref="wa">WhatsApp</button>
       <button class="btn btn-ghost btn-sm" data-cref="copy">${en ? 'Copy link' : 'Copiar link'}</button>

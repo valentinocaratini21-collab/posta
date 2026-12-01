@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* LOTE CONSERJE-IMAGEN-COMPLETA-Y-SIMPLE v1455 (pedido de Valentino,
+/* LOTE CONSERJE-IMAGEN-COMPLETA-Y-SIMPLE v1457 (pedido de Valentino,
    chat Posty, 30/11 21:40 ART: «quiero mejorar aún más este
    conserje, que sea aún más simple y también cuando veo los posteos
    en cada negocio que me aparezca la imagen completa. Porque no se
@@ -31,7 +31,7 @@
    §A estáticos · §B API real (roster + posteo-media + pase) ·
    §C Chromium escritorio (tarjetas + visor del pase) · §D Chromium
    móvil (el inicio del cliente y su hoja).
-   Sellos: BUILD/PZ_BUILD v1455, app.js?v=1030, conserje.js?v=36.
+   Sellos: BUILD/PZ_BUILD v1457, app.js?v=1033, conserje.js?v=36.
    Uso: node test-lote-conserje-imagen-completa.js — sale 0 si pasa. */
 'use strict';
 const fs = require('fs');
@@ -93,9 +93,9 @@ ok(!CONS_JS.includes("tipo_label) + ' · mañana · '"),
   'A11 · QUITA: la tarjeta de mañana ya no repite «· mañana · hora» (lo dice el título)');
 ok(VISTA.includes('revision_manana') && VISTA.includes("'Revisión pendiente'") && VISTA.includes("pend.revision_manana ? 'Pieza de mañana para decidir'"),
   'A12 · VERDAD: la línea de mañana exige candidato armado (revision_manana); el resto es «Revisión pendiente»');
-ok(SRV.includes("BUILD_ID = '20261105-v1455'") && APPJS.includes("PZ_BUILD = '20261105-v1455'")
-  && INDEX.includes('app.js?v=1030') && CONS_HTML.includes('conserje.js?v=36'),
-  'A13 · sellos del lote: BUILD/PZ_BUILD v1455, app.js?v=1030, conserje.js?v=36');
+ok(SRV.includes("BUILD_ID = '20261105-v1457'") && APPJS.includes("PZ_BUILD = '20261105-v1457'")
+  && INDEX.includes('app.js?v=1033') && CONS_HTML.includes('conserje.js?v=36'),
+  'A13 · sellos del lote: BUILD/PZ_BUILD v1457, app.js?v=1033, conserje.js?v=36');
 
 // ===================== media + siembra =====================
 // Piezas con formato real y bandas en los bordes: si algo las
@@ -207,7 +207,7 @@ const ratio = (w, h) => (h ? w / h : 0);
     }
     ok(up, 'B1 · el servidor del lote levanta', serverLog.slice(-300));
     const ver = await (await fetch(base + '/api/version')).json();
-    ok(String(ver.build || ver.version || '').includes('v1455'), 'B1b · /api/version sella v1455', JSON.stringify(ver).slice(0, 120));
+    ok(String(ver.build || ver.version || '').includes('v1457'), 'B1b · /api/version sella v1457', JSON.stringify(ver).slice(0, 120));
 
     // ---- la verdad de estados, por API ----
     const vista = await (await fetch(adm('/api/admin/conserje/vista'))).json();

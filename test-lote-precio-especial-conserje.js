@@ -210,9 +210,9 @@ const APP = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const IDX = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
 console.log('\n— A. Estáticos: sellos y forma —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1455'"), 'A1 · BUILD de server.js en v1455');
-ok(APP.includes("const PZ_BUILD = '20261105-v1455'"), 'A2 · PZ_BUILD de app.js en v1455 (paridad)');
-ok(IDX.includes('app.js?v=1030'), 'A3 · index ES sirve app.js?v=1030');
+ok(SRV.includes("const BUILD_ID = '20261105-v1457'"), 'A1 · BUILD de server.js en v1457');
+ok(APP.includes("const PZ_BUILD = '20261105-v1457'"), 'A2 · PZ_BUILD de app.js en v1457 (paridad)');
+ok(IDX.includes('app.js?v=1033'), 'A3 · index ES sirve app.js?v=1033');
 ok(CH.includes('/conserje.js?v=36'), 'A4 · conserje.html sirve conserje.js?v=36');
 ok(DBJS.includes('ADD COLUMN precio_especial REAL') && DBJS.includes('ADD COLUMN precio_especial_moneda') && DBJS.includes('ADD COLUMN precio_especial_sync')
   && DBJS.includes('CREATE TABLE IF NOT EXISTS precio_especial_historial'), 'A5 · db.js: columnas del especial + tabla de historial');

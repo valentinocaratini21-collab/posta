@@ -19,7 +19,7 @@
       casilla lleva la pastillita de vidrio «HOY · <hora>» (v1447,
       intacta); cuando SALE, la casilla cambia su pastilla por la
       de vidrio verde «YA SALIÓ» (EN «POSTED»).
-      (CORRECCIÓN v1456 · dueño 30/11 22:11, el mismo día: «Una
+      (CORRECCIÓN v1457 · dueño 30/11 22:11, el mismo día: «Una
       vez que sale el posteo del día, no tiene que aparecer el
       posteo de hoy, arriba del feed. Eso sacalo. Solamente
       aparece a partir de cuando el próximo posteo está
@@ -70,9 +70,9 @@ const TZ = 'America/Los_Angeles';
 const cnt = (s, sub) => s.split(sub).length - 1;
 
 console.log('\n— A. Estáticos: sellos, forma, censos y frentes —');
-ok(SRV.includes("const BUILD_ID = '20261105-v1456'"), 'A1 · BUILD de server.js en v1456');
-ok(APP.includes("const PZ_BUILD = '20261105-v1456'"), 'A2 · PZ_BUILD de app.js en v1456 (paridad)');
-ok(IDX.includes('app.js?v=1032'), 'A3 · index ES sirve app.js?v=1032');
+ok(SRV.includes("const BUILD_ID = '20261105-v1457'"), 'A1 · BUILD de server.js en v1457');
+ok(APP.includes("const PZ_BUILD = '20261105-v1457'"), 'A2 · PZ_BUILD de app.js en v1457 (paridad)');
+ok(IDX.includes('app.js?v=1033'), 'A3 · index ES sirve app.js?v=1033');
 ok(IDX.includes('styles.css?v=20261452') && IDXEN.includes('styles.css?v=20261452'), 'A4 · styles?v=20261452 en AMBOS index (este lote NO toca styles.css: el sello de v1452 queda)');
 {
   const fns = new Set();
@@ -143,7 +143,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
     for (let i = 0; i < 60 && !up; i++) { try { const r = await fetch(`${BASE}/api/version`); if (r.ok) up = true; } catch (e) {} await new Promise((r) => setTimeout(r, 500)); }
     if (!up) throw new Error('sin boot: ' + srvLog.slice(-400));
     const ver = await (await fetch(`${BASE}/api/version`)).json();
-    ok(ver.build === '20261105-v1456', 'C1 · /api/version sirve v1456', JSON.stringify(ver));
+    ok(ver.build === '20261105-v1457', 'C1 · /api/version sirve v1457', JSON.stringify(ver));
     async function req(method, p, body, cookie) {
       const r = await fetch(`${BASE}${p}`, { method, redirect: 'manual', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
       const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) {}
@@ -210,10 +210,10 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       salioIdD = publicadoHoy(uidD, '/media/es-4.jpg', 'Today\u2019s post, already out');
       db.close();
     }
-    const bundle = await (await fetch(`${BASE}/app.js?v=1032`)).text();
-    ok(bundle.includes("const PZ_BUILD = '20261105-v1456'") && bundle.includes('hf-hoy-pill-salio') && bundle.includes('YA SALIÓ') && bundle.includes('${hoyBloqueHTML}') && !bundle.includes('pubHoyR1'), 'C3 · el bundle servido es el del lote (bloque solo por-salir + pastilla «YA SALIÓ» de la casilla, sin estado publicado)');
+    const bundle = await (await fetch(`${BASE}/app.js?v=1033`)).text();
+    ok(bundle.includes("const PZ_BUILD = '20261105-v1457'") && bundle.includes('hf-hoy-pill-salio') && bundle.includes('YA SALIÓ') && bundle.includes('${hoyBloqueHTML}') && !bundle.includes('pubHoyR1'), 'C3 · el bundle servido es el del lote (bloque solo por-salir + pastilla «YA SALIÓ» de la casilla, sin estado publicado)');
     const idxHtml = await (await fetch(`${BASE}/`, { headers: { Cookie: `${cA.cname}=${cA.cvalue}` } })).text();
-    ok(idxHtml.includes('app.js?v=1032') && idxHtml.includes('styles.css?v=20261452'), 'C4 · el index servido (con sesión) apunta a app.js?v=1032 y styles.css?v=20261452');
+    ok(idxHtml.includes('app.js?v=1033') && idxHtml.includes('styles.css?v=20261452'), 'C4 · el index servido (con sesión) apunta a app.js?v=1033 y styles.css?v=20261452');
 
     console.log('\n— D. Chromium: el bloque con estado, la pastilla y el brillo —');
     let pw = null;
@@ -376,7 +376,7 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
       await ctx.close();
     }
 
-    // (B) YA SALIÓ (corrección v1456): el bloque DESAPARECE del
+    // (B) YA SALIÓ (corrección v1457): el bloque DESAPARECE del
     // Inicio — semana → perfil → grilla, sin hueco — y la casilla
     // cambia su pastilla por la de vidrio verde (no se toca).
     {
@@ -440,6 +440,6 @@ function shiftYmd(ymd, n) { const [y, m, d] = ymd.split('-').map(Number); const 
   } finally {
     await kill();
   }
-  console.log(`\nPOSTEO-HOY-ARRIBA-YA-SALIO + BLOQUE-SALE-AL-SALIR (v1456): ${pass} ok / ${fail} mal`);
+  console.log(`\nPOSTEO-HOY-ARRIBA-YA-SALIO + BLOQUE-SALE-AL-SALIR (v1457): ${pass} ok / ${fail} mal`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });

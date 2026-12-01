@@ -1,7 +1,7 @@
 'use strict';
 /* =====================================================================
  * test-lote-referidos-regla-recurrente.js — LOTE REFERIDOS-REGLA-
- * RECURRENTE-COPY (v1453)
+ * RECURRENTE-COPY (v1457)
  *
  * Corrección del dueño (30/11 22:03): el beneficio de referidos NO es
  * un descuento único en la próxima factura — desde que el negocio
@@ -76,9 +76,9 @@ check('A6 la mecánica NO se tocó: gatillo 1 y lectura de estado vivo intactos'
 check('A7 el email de ganancia ya decía la regla real y no se tocó',
   srv.includes('Mientras tu negocio referido siga suscripto, el descuento sigue.')
   && srv.includes('As long as your referred business stays subscribed, the discount stays.'));
-check('A8 sellos del lote: BUILD/PZ_BUILD v1453 y app.js?v=1031 en el index ES',
-  srv.includes("const BUILD_ID = '20261105-v1453'") && app.includes("PZ_BUILD = '20261105-v1453'")
-  && idxEs.includes('app.js?v=1031'));
+check('A8 sellos del lote: BUILD/PZ_BUILD v1457 y app.js?v=1033 en el index ES',
+  srv.includes("const BUILD_ID = '20261105-v1457'") && app.includes("PZ_BUILD = '20261105-v1457'")
+  && idxEs.includes('app.js?v=1033'));
 
 // ---------- §B prueba temporal por HTTP ----------
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'posta-test-refrec-'));
