@@ -3607,7 +3607,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1474';
+const PZ_BUILD = '20261105-v1475';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -24002,6 +24002,16 @@ function pzAdsRecLinea(p) {
   if (Number(p.reach || 0) > 0) parts.push(Number(p.reach) + (en ? ' reach' : ' de alcance'));
   if (Number(p.likes || 0) > 0) parts.push(Number(p.likes) + (en ? ' likes' : ' me gusta'));
   const nums = parts.join(en ? ' and ' : ' y ');
+  // (LOTE RECOMENDACION-SIEMPRE) Respaldo: el posteo ES el máximo del
+  // conjunto reciente por el puntaje de la casa (hecho verificable),
+  // pero NO superó el destaque del nivel fuerte: la línea lo dice
+  // como lo que es — el que más rindió de los recientes, con sus
+  // números reales — sin «tu mejor posteo de la semana» ni motivo
+  // inventado.
+  if (p.recomendado && p.respaldo) {
+    return (en ? 'The best performer among your recent posts' : 'El que más rindió de tus posteos recientes')
+      + (nums ? ': ' + nums : '') + (en ? '. Show it to more people.' : '. Mostralo más.');
+  }
   if (p.recomendado) {
     return (en ? 'This was your best post of the week' : 'Este fue tu mejor posteo de la semana')
       + (nums ? ': ' + nums : '') + (en ? '. Show it to more people.' : '. Mostralo más.');
@@ -24614,7 +24624,11 @@ function pzAdsHTML() {
     // estado reducido ahora cubre también 'ads_not_connected', que
     // antes pintaba la tarjeta completa con el texto rojo al pie.
     const img = pzAdsThumb(p);
-    const lineaAut = p.recomendado
+    // (LOTE RECOMENDACION-SIEMPRE) Con respaldo, la tarjeta reducida
+    // nombra el máximo reciente, no «tu mejor posteo de la semana».
+    const lineaAut = (p.recomendado && p.respaldo)
+      ? (en ? 'This is the best performer among your recent posts. One tap is all it takes to boost it: connect your ad account.' : 'Este es el posteo que más rindió de tus recientes. Para impulsarlo falta un solo toque: conectar tu cuenta publicitaria.')
+      : p.recomendado
       ? (en ? 'This was your best post of the week. One tap is all it takes to boost it: connect your ad account.' : 'Este fue tu mejor posteo de la semana. Para impulsarlo falta un solo toque: conectar tu cuenta publicitaria.')
       : (en ? 'One tap is all it takes to boost it: connect your ad account.' : 'Para impulsarlo falta un solo toque: conectar tu cuenta publicitaria.');
     recHTML = `<section class="pz-ads-rec"><div class="pz-boost-3d3 pz-ads-rec-card">${pzAdsBilleteraBloqueHTML(false)}${kickHTML}<div class="pz-ads-rec-top"><div class="pz-ads-rec-thumb">${img}</div><div><p>${esc(lineaAut)}</p></div></div><button type="button" class="pz-ads-big" style="background:linear-gradient(180deg,#ffd97a,#FEC14D 55%,#f5b93f);color:#0A1E33;box-shadow:0 5px 0 #d99a16,0 14px 24px rgba(254,193,77,.35),inset 0 1px 0 rgba(255,255,255,.5)" onclick="pzAdsAutorizarPagina(this)">${esc(en ? 'Connect my ad account' : 'Conectar mi cuenta publicitaria')}</button><p class="pz-ads-credito">${esc(en ? 'Nothing was spent.' : 'No se gastó nada.')}</p>${gate.motivo === 'sin_cuenta_publicitaria' ? pzAdsGuiaSinCuentaHTML() : ''}<p class="pz-boost-msg" id="pzAdsRecMsg"></p></div></section>`;
@@ -25385,6 +25399,10 @@ function pzBoostNormPost(p) {
     comments: Number(p.comments || 0),
     saves: Number(p.saves != null ? p.saves : p.saved || 0),
     recomendado: !!p.recomendado,
+    // (LOTE RECOMENDACION-SIEMPRE) El nivel respaldo sobrevive a la
+    // normalización: sin esto la tarjeta no puede distinguir la línea
+    // honesta del respaldo de la del ganador fuerte.
+    respaldo: !!p.respaldo,
     ya_impulsado: !!p.ya_impulsado,
     viejo: !!p.viejo,
     publicado_en: p.publicado_en || '',
@@ -25424,6 +25442,10 @@ function pzBoostRecTexto(p) {
   const nums = (r > 0 || l > 0 || c > 0)
     ? [r > 0 ? gzT(r + ' de alcance', r + ' reach') : '', l > 0 ? gzT(l + ' me gusta', l + ' likes') : '', c > 0 ? gzT(c + ' comentarios', c + ' comments') : ''].filter(Boolean).join(', ')
     : '';
+  // (LOTE RECOMENDACION-SIEMPRE) Respaldo: máximo real del conjunto
+  // reciente, sin el «por eso» del ganador fuerte (ese motivo afirma
+  // el destaque contra el promedio, que el respaldo no tiene).
+  if (p.recomendado && p.respaldo && nums) return gzT('El que más rindió de tus posteos recientes: ' + nums + '.', 'The best performer among your recent posts: ' + nums + '.');
   if (p.recomendado && nums) return gzT('El mejor de tu semana: ' + nums + '. Por eso Posty te recomienda este y no otro.', 'Your best post this week: ' + nums + '. That’s why Posty recommends this one.');
   if (p.viejo && nums) return gzT('Un posteo de la semana pasada que todavía puede rendir: ' + nums + ' en su momento. Impulsarlo lo vuelve a mostrar por 7 días.', 'A post from last week that can still perform: ' + nums + ' back then. Boosting it shows it again for 7 days.');
   if (nums) return gzT('Ya salió y viene sumando: ' + nums + '.', 'It’s already out and picking up: ' + nums + '.');
@@ -25748,7 +25770,12 @@ function pzBoostPintarBoost() {
     : '';
   const img = pzAdsThumb(p);
   const nums = pzBoostNumerosComa(p);
-  const linea = (p.recomendado && nums)
+  // (LOTE RECOMENDACION-SIEMPRE) Con respaldo, la hoja dice el máximo
+  // reciente con sus números; «El mejor de tu semana» queda solo para
+  // el ganador fuerte.
+  const linea = (p.recomendado && p.respaldo && nums)
+    ? `${esc(gzT('El que más rindió de tus recientes', 'The best performer among your recent posts'))} · <b>${esc(nums)}</b>`
+    : (p.recomendado && nums)
     ? `${esc(gzT('El mejor de tu semana', 'Your best post this week'))} · <b>${esc(nums)}</b>`
     : `<b>${esc(nums || gzT('Publicado', 'Published'))}</b>`;
   body.innerHTML = `<div class="pz-boost-3d3">${xBtn}

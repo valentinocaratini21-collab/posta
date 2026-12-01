@@ -15239,6 +15239,55 @@ function elegirMejorPosteoSemana(rows, ahoraMs) {
   return top;
 }
 
+// (LOTE RECOMENDACION-SIEMPRE · 1/12 · orden del dueño con captura de
+// la pantalla Ads de la casa: «aca deberia aparecer siempre un posteo
+// recomendado, no puede ser que no recomendemos ninguno») La
+// recomendación CON NIVEL: una sola función que devuelve
+// { nivel, posteo } y cada superficie decide su piso.
+//  · nivel 'fuerte': el ganador de siempre — elegirMejorPosteoSemana
+//    sin tocar (supera ≥1,5× el promedio de 30 días de la cuenta).
+//  · nivel 'respaldo': sin ganador fuerte, el mejor posteo reciente
+//    por el MISMO puntaje (alcance + guardados + compartidos) y la
+//    MISMA higiene de dato real de los «medidos» (alcance medido e
+//    interacción medida, ≥48 h de vida, dentro de los 30 días),
+//    excluyendo los posteos de excluirIds (el que ya está impulsado
+//    en este momento). Ventana preferida: los últimos 7 días; si la
+//    semana no tiene candidato, se amplía a los 30 días de las filas.
+//    SIN el piso de 3 medidos: ese piso es el del promedio del nivel
+//    fuerte, no el del respaldo.
+//  · posteo null SOLO cuando la cuenta no tiene ningún posteo
+//    publicado con datos reales (cuenta nueva sin historia).
+// Consumidores: SOLO la pantalla Ads (el picker
+// /api/ads/billetera/elegibles marca el elegido con recomendado y,
+// si es respaldo, con respaldo). Las superficies de piso fuerte NO
+// consumen esta función: la push del martes (mejorPosteoSemanaDe) y
+// /api/estrategia/mejor-posteo (carta de Estrategia + bloque de
+// Inicio) siguen con elegirMejorPosteoSemana, intactas.
+function elegirRecomendacionSemana(rows, ahoraMs, excluirIds) {
+  const fuerte = elegirMejorPosteoSemana(rows, ahoraMs);
+  if (fuerte) return { nivel: 'fuerte', posteo: fuerte };
+  const ahora = Number.isFinite(ahoraMs) ? ahoraMs : Date.now();
+  const H48 = 48 * 3600 * 1000, D7 = 7 * 86400 * 1000, D30 = 30 * 86400 * 1000;
+  const excl = excluirIds instanceof Set ? excluirIds : new Set(excluirIds || []);
+  const score = (r) => Number(r.reach || 0) + Number(r.saved || 0) + Number(r.shares || 0);
+  const fecha = (r) => {
+    const t = Date.parse(String((r && (r.published_at || r.created_at)) || '').replace(' ', 'T'));
+    return Number.isFinite(t) ? t : NaN;
+  };
+  const pool = (rows || []).filter((r) => {
+    if (!r || excl.has(r.id) || excl.has(Number(r.id))) return false;
+    const t = fecha(r);
+    if (!Number.isFinite(t) || t > ahora - H48 || t < ahora - D30) return false;
+    const inter = Number(r.likes || 0) + Number(r.comments || 0) + Number(r.saved || 0) + Number(r.shares || 0);
+    return Number(r.reach || 0) > 0 && inter > 0;
+  });
+  if (!pool.length) return { nivel: null, posteo: null };
+  const recientes = pool.filter((r) => fecha(r) >= ahora - D7);
+  const cands = recientes.length ? recientes : pool;
+  cands.sort((a, b) => (score(b) - score(a)) || (Number(b.reach || 0) - Number(a.reach || 0)) || (Number(b.id || 0) - Number(a.id || 0)));
+  return { nivel: 'respaldo', posteo: cands[0] };
+}
+
 // (LOTE PUSHES-SEMANALES · v1459) El ganador de la regla única,
 // resuelto fuera del endpoint para la push semanal de impulsar: la
 // MISMA consulta, el MISMO filtro de vivos y la MISMA función
@@ -16040,7 +16089,9 @@ app.get('/api/ads/billetera/elegibles', requireAuth, async (req, res) => {
     // higiene y el filtro de vivos de arriba; la función aplica ventana,
     // madurez y destaque adentro. wk sigue para la marca de semana del
     // payload (semanaActual), no para elegir.
-    const mejor = elegirMejorPosteoSemana(rows);
+    // (LOTE RECOMENDACION-SIEMPRE) El recomendado del picker ya no se
+    // resuelve acá: sale más abajo de elegirRecomendacionSemana, una
+    // vez conocido el conjunto de impulsados (el respaldo lo excluye).
     // (v846) El feed entero: los medios de IG sin fila local se suman
     // (dedup por ig_media_id: la fila local manda, con sus métricas).
     // El recomendado sigue saliendo solo de las filas locales con
@@ -16052,6 +16103,14 @@ app.get('/api/ads/billetera/elegibles', requireAuth, async (req, res) => {
     const todos = rows.concat(extra).sort((a, b) => String(b.published_at || '').localeCompare(String(a.published_at || '')));
     let impulsados = new Set();
     try { impulsados = new Set(db.prepare(`SELECT post_id FROM ad_boosts WHERE user_id = ? AND (status IN ('pending','active') OR (status = 'error' AND COALESCE(meta_campaign_id, '') != '' AND created_at >= datetime('now', '-48 hours')))`).all(uid).map((r) => r.post_id)); } catch (e) { impulsados = new Set(); }
+    // (LOTE RECOMENDACION-SIEMPRE) El recomendado del picker sale de
+    // la fuente con nivel (elegirRecomendacionSemana): el ganador
+    // fuerte de siempre o, sin ganador, el respaldo — el mejor posteo
+    // reciente real, sin el que ya está impulsado. La pantalla Ads es
+    // la única superficie que acepta el nivel respaldo; su marca
+    // viaja a elegiblesParaAds como opts.respaldo.
+    const recSemana = elegirRecomendacionSemana(rows, Date.now(), impulsados);
+    const mejor = recSemana.posteo;
     // (LOTE REDISEÑO SIMPLE RS-4 · 9/11) ?incluir_impulsados=1: la hoja
     // «¿Cuál querés impulsar?» ve los ya impulsados (deshabilitados, no
     // ausentes) + el día de publicación. Sin el flag, la respuesta es
@@ -16080,7 +16139,7 @@ app.get('/api/ads/billetera/elegibles', requireAuth, async (req, res) => {
     // nombrarlo tal cual en la pantalla.
     const motivoIgAds = (!gate.ready && gate.code === 'ig_fuera_de_cuenta_publicitaria')
       ? (() => { try { const p = getProfile(uid); return (p && p.ig_username) || ''; } catch (e) { return ''; } })() : '';
-    res.json({ ok: true, ads_ready: !!gate.ready, ...(gate.ready ? { riel: gate.via === 'cliente' ? 'cliente' : 'billetera' } : { motivo: gate.code || 'page_not_authorized' }), ...(connectUrlAds ? { connect_url: connectUrlAds } : {}), conexion: adsConexionDetalle(pzAdsTitularId(uid)), ...(motivoIgAds ? { motivo_ig_username: motivoIgAds } : {}), elegibles: adsBilletera.elegiblesParaAds(todos, mejor ? mejor.id : null, impulsados, { incluirImpulsados: incluirImp, semanaActual: wk }) });
+    res.json({ ok: true, ads_ready: !!gate.ready, ...(gate.ready ? { riel: gate.via === 'cliente' ? 'cliente' : 'billetera' } : { motivo: gate.code || 'page_not_authorized' }), ...(connectUrlAds ? { connect_url: connectUrlAds } : {}), conexion: adsConexionDetalle(pzAdsTitularId(uid)), ...(motivoIgAds ? { motivo_ig_username: motivoIgAds } : {}), elegibles: adsBilletera.elegiblesParaAds(todos, mejor ? mejor.id : null, impulsados, { incluirImpulsados: incluirImp, semanaActual: wk, respaldo: recSemana.nivel === 'respaldo' }) });
   } catch (e) { res.status(500).json({ ok: false, error: 'No se pudieron cargar tus posteos' }); }
 });
 
@@ -51275,7 +51334,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1474';
+const BUILD_ID = '20261105-v1475';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

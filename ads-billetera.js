@@ -528,6 +528,12 @@ function elegiblesParaAds(rows, mejorPostId, yaImpulsados, opts) {
       comments: Number(r.comments || 0),
       saves: Number(r.saves || r.saved || 0),
       recomendado: mejorPostId != null && Number(r.id) === Number(mejorPostId),
+      // (LOTE RECOMENDACION-SIEMPRE) El recomendado puede ser de nivel
+      // respaldo (opts.respaldo del picker: sin ganador fuerte, el
+      // mejor reciente real): la marca viaja para que la tarjeta de
+      // Ads lo presente con su línea honesta, sin el motivo del
+      // ganador fuerte. Aditivo: sin opts.respaldo, siempre false.
+      respaldo: !!(opts && opts.respaldo) && mejorPostId != null && Number(r.id) === Number(mejorPostId),
       publicado_en: r.published_at || '',
       viejo: !!(semanaActual && r.week_key && String(r.week_key) !== semanaActual),
       ...(incluir ? { ya_impulsado: impulsados.has(r.id) } : {}),
