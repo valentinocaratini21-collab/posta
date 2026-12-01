@@ -338,7 +338,11 @@ async function publishSinglePost(db, post, opts = {}) {
       isFirstPost = (c && c.n <= 1);
     } catch (e) {}
     const wasAuto = post.approval !== 'approved'; // 'pending'→auto o 'auto' ya marcado
-    const notifyPublished = (isFirstPost || wasAuto) && !result.demo;
+    // (HISTORIA-ES-HISTORIA, 1/12) El email «ya salió» es del POSTEO
+    // (su cuerpo es el permalink, y una historia no tiene): una historia
+    // publicada NO dispara el email de posteo — su aviso es la push de
+    // historia de más abajo.
+    const notifyPublished = (isFirstPost || wasAuto) && !result.demo && !isStory;
     // (PUSH-PUBLICADO-DIARIO · 5/11, Valentino: la push llega CADA DÍA
     // cuando sale el posteo, para verlo primero.) La push ya NO comparte
     // el gate del email: sale en cada publicación real.
@@ -386,13 +390,41 @@ async function publishSinglePost(db, post, opts = {}) {
           // para que el próximo posteo normal no herede el texto.
           let cierre = false;
           try {
-            const f = db.prepare("SELECT id FROM events WHERE user_id = ? AND name = 'post_failed_push' AND created_at >= datetime('now', '-24 hours') ORDER BY id DESC LIMIT 1").get(post.user_id);
+            const f = db.prepare("SELECT id, props FROM events WHERE user_id = ? AND name = 'post_failed_push' AND created_at >= datetime('now', '-24 hours') ORDER BY id DESC LIMIT 1").get(post.user_id);
             if (f) {
               const c = db.prepare("SELECT id FROM events WHERE user_id = ? AND name = 'post_recovered_push' AND id > ? LIMIT 1").get(post.user_id, f.id);
-              cierre = !c;
+              // (HISTORIA-ES-HISTORIA, 1/12) El cierre solo conecta con
+              // una falla de la MISMA familia: una historia no cierra la
+              // falla de un posteo ni al revés. Los eventos viejos sin
+              // kind cuentan como familia posteo.
+              let fKind = 'post';
+              try { const pr = JSON.parse(f.props || '{}'); if (pr && pr.kind) fKind = String(pr.kind); } catch (e) {}
+              cierre = !c && (isStory ? fKind === 'story' : fKind !== 'story');
             }
           } catch (e) { /* sin eventos no hay cierre: sale el texto normal */ }
-          const payload = cierre ? (enP ? {
+          // (HISTORIA-ES-HISTORIA, 1/12 — suma del dueño: «hay una
+          // diferencia grande ahí») Una HISTORIA publicada avisa como
+          // historia: su propio texto ES/EN y aterriza en el Inicio
+          // (el perfil con su historia), NUNCA el «ya salió» del posteo
+          // ni el detalle del posteo. La familia historia va PRIMERA:
+          // una historia jamás es «tu primer posteo».
+          const payload = isStory ? (cierre ? (enP ? {
+            title: "It's out \u2713",
+            body: 'The story that got stuck is now published on your Instagram.',
+            url: '/#/app/inicio',
+          } : {
+            title: 'Ya salió \u2713',
+            body: 'La historia que se había trabado ya está publicada en tu Instagram.',
+            url: '/#/app/inicio',
+          }) : (enP ? {
+            title: 'Your story is live \u2713',
+            body: 'Posty published it on your Instagram.',
+            url: '/#/app/inicio',
+          } : {
+            title: 'Tu historia ya salió \u2713',
+            body: 'Posty la publicó en tu Instagram.',
+            url: '/#/app/inicio',
+          })) : cierre ? (enP ? {
             title: "It's out \u2713",
             body: 'The post that got stuck is now published on your Instagram.',
             url: `/#/app/post/${post.id}`,

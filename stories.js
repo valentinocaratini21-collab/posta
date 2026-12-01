@@ -27,6 +27,16 @@
 //     gemela NO estampa el medallón con ese mismo avatar. Para fotos de
 //     producto del cliente y logos gráficos distintos del sujeto, el
 //     medallón va como siempre.
+//   · (HISTORIA-GEMELA-CONTENIDA, 1/12 — papelón de las gemelas 842/843:
+//     la portada 4:5 de la casa entró en COVER a 9:16 y salió con el
+//     texto cortado a los bordes, el titular duplicado como fantasma
+//     sobre el texto propio de la pieza, el velo oscuro encima y el
+//     medallón pegado abajo a la derecha) La gemela es el SHARE de la
+//     pieza: entra ENTERA contenida en el 9:16 sobre el fondo de marca
+//     (brand-card.py --fit contain), sin recorte, sin velo, sin titular
+//     dibujado y sin medallón — SIEMPRE, no solo cuando la fuente trae
+//     avatar protagonista (la guarda v330 no alcanzó: la portada cargada
+//     a mano no tiene fila en image_meta y el medallón se estampó igual).
 //
 // Render: brand-card.py en modo story (paleta del cliente SIEMPRE, texto
 // grande y legible, safe areas de IG). Se guardan como posts con
@@ -222,7 +232,7 @@ function daysUntil(ymd) {
 // renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, photoAbs, outDir })
 // → '/media/xxx.png' (1080×1920). Lanza si PIL/python falla (no silencioso).
 // ---------------------------------------------------------------------------
-function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, photoAbs, outDir, band, meta }) {
+function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, photoAbs, outDir, band, meta, fit }) {
   const out = path.join(outDir, `story-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.png`);
   // (STORY-TEXTO-UNICO) La foto base no lleva texto: si la fuente trae el
   // titular quemado y existe su base limpia hermana, se renderiza sobre
@@ -234,6 +244,9 @@ function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, phot
     '--sub', clean(sub, 120),
     '--bg', String(bgHex || '#0A1E33'), '--text', String(textHex || '#FFFFFF'),
     '--business', clean(business, 48), '--out', out];
+  // (HISTORIA-GEMELA-CONTENIDA, 1/12) fit='contain': la foto entra ENTERA
+  // en el 9:16, sin recorte ni velo (brand-card.py, modo contain).
+  if (fit) args.push('--fit', String(fit));
   // (v231) Banda del bloque de texto: las historias no llevan palabras en
   // el medio — 'auto' deja que el renderer elija la banda tranquila.
   if (band) args.push('--band', String(band));
@@ -287,17 +300,29 @@ function generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt = null 
     if (suppressLogo) console.log(`[twin] sin medallón: la fuente ya trae al avatar de protagonista (uid ${uid})`);
   }
   const meta = {};
+  // (HISTORIA-GEMELA-CONTENIDA, 1/12 — papelón de las gemelas 842/843) La
+  // gemela (repost) es el SHARE de la pieza, no una tarjeta nueva: la
+  // pieza entra ENTERA contenida en el 9:16 (fit contain, sin recorte,
+  // sin velo oscuro), SIN titular dibujado encima (el gancho queda como
+  // caption de la historia, no quemado sobre la pieza — la portada ya
+  // trae su propio texto y el overlay lo duplicaba como fantasma) y SIN
+  // medallón/logo pegado (el «sticker» de la cara que el dueño vetó).
+  // Las demás historias (poll/question/countdown, foto de stock sin
+  // texto) siguen con la composición de siempre.
+  const isRepost = type === 'repost';
   const mediaPath = renderStoryPng({
-    headline: content.headline, sub: content.sub,
+    headline: isRepost ? '' : content.headline, sub: isRepost ? '' : content.sub,
     business: b.business || '', bgHex: b.bgHex, textHex: b.textHex,
-    logoAbs: suppressLogo ? null : (b.logoAbs || null), photoAbs, outDir: mediaDir, band: 'auto', meta,
+    logoAbs: isRepost ? null : (suppressLogo ? null : (b.logoAbs || null)),
+    photoAbs, outDir: mediaDir, band: 'auto', meta,
+    fit: isRepost ? 'contain' : undefined,
   });
   const status = scheduleAt ? 'scheduled' : 'draft';
   const r = db.prepare(
     `INSERT INTO posts (user_id, image_path, caption, hashtags, scheduled_at, status, media_type, tipo)
      VALUES (?,?,?,?,?,?, 'story', 'story')`
   ).run(uid, mediaPath, content.headline, '', scheduleAt || null, status);
-  return { id: Number(r.lastInsertRowid), path: mediaPath, band: meta.band || null, medallion: !suppressLogo };
+  return { id: Number(r.lastInsertRowid), path: mediaPath, band: meta.band || null, medallion: isRepost ? false : !suppressLogo };
 }
 
 // ---------------------------------------------------------------------------

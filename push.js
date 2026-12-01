@@ -504,6 +504,17 @@ async function notifyPostFailed(userId, opts = {}) {
   // Sin post_id (camino defensivo) cae al Inicio, como hasta hoy.
   const falloPostId = Number(opts.postId) > 0 ? Number(opts.postId) : null;
   const falloUrl = falloPostId ? '/#/app/post/' + falloPostId : '/#/app/inicio';
+  // (HISTORIA-ES-HISTORIA, 1/12) Si el que falló es una HISTORIA, el
+  // aviso es de historia: su propio texto y aterriza en el Inicio (el
+  // perfil con su historia), nunca el texto ni el detalle del posteo.
+  let failKind = 'post';
+  if (falloPostId) {
+    try {
+      const pr = db.prepare('SELECT media_type FROM posts WHERE id = ?').get(falloPostId);
+      if (pr && pr.media_type === 'story') failKind = 'story';
+    } catch (e) { /* sin fila no hay familia: sale la copia de posteo */ }
+  }
+  const esHistoria = failKind === 'story';
   const send = opts.sendFn || sendPush;
   let r;
   // (LOTE PUSH-HUMANA · regla del dueño 27/11 22:04) La push de falla
@@ -514,7 +525,15 @@ async function notifyPostFailed(userId, opts = {}) {
   // («Ya salió ✓») en scheduler.js, marcada por este mismo evento
   // post_failed_push. Destino: el posteo que falló (falloUrl, arriba).
   try {
-    r = await send(userId, en ? {
+    r = await send(userId, esHistoria ? (en ? {
+      title: multi ? "Today's stories didn't go out" : "Today's story didn't go out",
+      body: "We're already on it. I'll let you know as soon as it's published.",
+      url: '/#/app/inicio',
+    } : {
+      title: multi ? 'Tus historias de hoy no salieron' : 'Tu historia de hoy no salió',
+      body: 'Ya lo estamos resolviendo. Te aviso apenas esté publicada.',
+      url: '/#/app/inicio',
+    }) : (en ? {
       title: multi ? "Today's posts didn't go out" : "Today's post didn't go out",
       body: "We're already on it. I'll let you know as soon as it's published.",
       url: falloUrl,
@@ -522,13 +541,13 @@ async function notifyPostFailed(userId, opts = {}) {
       title: multi ? 'Tus posteos de hoy no salieron' : 'Tu posteo de hoy no salió',
       body: 'Ya lo estamos resolviendo. Te aviso apenas esté publicado.',
       url: falloUrl,
-    });
+    }));
   } catch (e) { r = { ok: false, reason: 'send_failed' }; }
   // El intento queda marcado SIEMPRE (haya o no suscripciones): es lo que
   // frena la repeteción durante 30 minutos aunque el push no haya salido.
   try {
     db.prepare('INSERT INTO events (user_id, session_id, name, props) VALUES (?,?,?,?)')
-      .run(userId || null, '', 'post_failed_push', JSON.stringify({ count: fails, sent: r && r.ok ? 1 : 0, reason: (r && r.reason) || '' }).slice(0, 2000));
+      .run(userId || null, '', 'post_failed_push', JSON.stringify({ count: fails, sent: r && r.ok ? 1 : 0, reason: (r && r.reason) || '', post_id: falloPostId || null, kind: failKind }).slice(0, 2000));
   } catch (e) { /* el marcador nunca bloquea */ }
   return r;
 }

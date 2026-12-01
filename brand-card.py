@@ -191,6 +191,7 @@ def main():
     ap.add_argument('--mode', default='card')  # card | story (1080x1920, respeta safe areas de IG)
     ap.add_argument('--sub', default='')  # subtítulo/línea secundaria (modo story)
     ap.add_argument('--band', default='')  # story: top|bottom|auto = banda del bloque (vacío = centrado heredado)
+    ap.add_argument('--fit', default='cover')  # cover | contain (contain: la foto entra ENTERA, sin recorte — gemela 1/12)
     a = ap.parse_args()
 
     W, H = a.w, a.h
@@ -200,16 +201,36 @@ def main():
     img = Image.new('RGB', (W, H), bg)
 
     # Foto del cliente como fondo (cover) con overlay oscuro para legibilidad.
+    # (HISTORIA-GEMELA-CONTENIDA, 1/12 — papelón de las gemelas 842/843) Con
+    # --fit contain la foto entra ENTERA centrada sobre el fondo de marca:
+    # NADA se recorta (el cover escalaba la portada 4:5 a 9:16 y le cortaba
+    # los bordes, con su texto), SIN velo oscuro encima, y el titular — si
+    # el llamador pasa uno — solo puede vivir en el MARGEN libre (arriba o
+    # abajo de la foto contenida); si ningún margen lo admite, NO se dibuja
+    # (print headline=skipped). La gemela se comparte como es la pieza.
+    contain = (a.fit == 'contain')
+    photo_rect = None  # (x0, y0, x1, y1) de la foto contenida
     if a.photo:
         try:
             ph = Image.open(a.photo).convert('RGB')
-            scale = max(W / ph.width, H / ph.height)
-            ph = ph.resize((int(ph.width * scale) + 1, int(ph.height * scale) + 1), Image.LANCZOS)
-            x = (ph.width - W) // 2
-            y = (ph.height - H) // 2
-            img.paste(ph.crop((x, y, x + W, y + H)), (0, 0))
-            overlay = Image.new('RGBA', (W, H), (0, 0, 0, 150))
-            img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
+            if contain:
+                scale = min(W / ph.width, H / ph.height)
+                nw = max(1, int(ph.width * scale))
+                nh = max(1, int(ph.height * scale))
+                ph = ph.resize((nw, nh), Image.LANCZOS)
+                px = (W - nw) // 2
+                py = (H - nh) // 2
+                img.paste(ph, (px, py))
+                photo_rect = (px, py, px + nw, py + nh)
+                print('fit=contain')
+            else:
+                scale = max(W / ph.width, H / ph.height)
+                ph = ph.resize((int(ph.width * scale) + 1, int(ph.height * scale) + 1), Image.LANCZOS)
+                x = (ph.width - W) // 2
+                y = (ph.height - H) // 2
+                img.paste(ph.crop((x, y, x + W, y + H)), (0, 0))
+                overlay = Image.new('RGBA', (W, H), (0, 0, 0, 150))
+                img = Image.alpha_composite(img.convert('RGBA'), overlay).convert('RGB')
         except Exception as e:
             print('brand-card: foto ignorada:', e, file=sys.stderr)
 
@@ -254,7 +275,24 @@ def main():
             if sub_lines:
                 sub_h = 30 + sum(d.textbbox((0, 0), ln, font=f_sub)[3] for ln in sub_lines) + (len(sub_lines) - 1) * 14
         block_total = total + sub_h
-        if band_req in ('top', 'bottom', 'auto'):
+        if contain and photo_rect is not None:
+            # El titular SOLO vive en un margen libre de la foto contenida.
+            top_room = photo_rect[1]
+            bot_room = H - photo_rect[3]
+            if block_total + 30 <= bot_room and bot_room >= top_room:
+                y = photo_rect[3] + (bot_room - block_total) // 2
+            elif block_total + 30 <= top_room:
+                y = (top_room - block_total) // 2
+            elif block_total + 30 <= bot_room:
+                y = photo_rect[3] + (bot_room - block_total) // 2
+            else:
+                print('headline=skipped')
+                lines = []
+                sub_lines = []
+                y = 0
+            if lines:
+                print('headline=margin')
+        elif band_req in ('top', 'bottom', 'auto'):
             chosen = choose_story_band(img, block_total) if band_req == 'auto' else band_req
             y = BAND_TOP_Y if chosen == 'top' else H - BAND_BOTTOM_MARGIN - block_total
             print('band=' + chosen)
