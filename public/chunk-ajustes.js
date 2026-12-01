@@ -1738,7 +1738,7 @@ function bindSettings() {
           }
         }
         if (refInfo && refInfo.discount_active) {
-          z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} <b>50% off por referidos</b>: se aplica automáticamente al suscribirte.</div>`);
+          z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} <b>50% off por referidos</b>: se aplica automáticamente al suscribirte, todos los meses, mientras tu negocio referido siga en Posty.</div>`);
         } else if (refInfo && refInfo.invited && !hasActive) {
           z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} <b>Tenés 20% off de invitado</b>: se aplica automáticamente al suscribirte, todos los meses.</div>`);
         }
