@@ -89,8 +89,8 @@ t(SRV.includes('Number(r.reach || 0) + Number(r.saved || 0) + Number(r.shares ||
   t(!el.includes('elegirMejorPosteoSemana(rows.filter'), '§A [FIX]: elegibles ya no pre-filtra por week_key');
 }
 // La tarjeta.
-t(APP.includes("'Recomendación de Posty'"), '§A [FIX]: etiqueta ES «Recomendación de Posty» en app.js');
-t(APP.includes("'Recommended by Posty'"), '§A [FIX]: etiqueta EN "Recommended by Posty" en app.js');
+t(APP.includes("'Posty recomienda impulsar este posteo'"), '§A [FIX]: etiqueta ES «Posty recomienda impulsar este posteo» en app.js (copy COPY-IMPULSAR v1480)');
+t(APP.includes("'Posty recommends boosting this post'"), '§A [FIX]: etiqueta EN "Posty recommends boosting this post" en app.js (copy COPY-IMPULSAR v1480)');
 t(APP.includes('Number(PZ_HOY_MEJOR.shares || 0)'), '§A [FIX]: la vara de dato real de la tarjeta suma shares');
 {
   const fn = extraer(APP, 'pzHoyTiraDetalleHTML') || '';
@@ -228,20 +228,20 @@ console.log('— §C: pzHoyTiraDetalleHTML en VM');
   };
   const mejor900 = { post_id: 900, reach: 800, likes: 40, comments: 5, saved: 12, shares: 3 };
   const c1 = render(post(900, 'Pan dulce de la casa'), mejor900);
-  t(c1.includes('Recomendación de Posty'), '§C [FIX]: el recomendado muestra «Recomendación de Posty» como título', c1.slice(0, 200));
+  t(c1.includes('Posty recomienda impulsar este posteo'), '§C [FIX]: el recomendado muestra «Posty recomienda impulsar este posteo» como título (copy v1480)', c1.slice(0, 200));
   t(c1.includes('data-pz-boost-post="900"'), '§C [FIX]: el recomendado CONSERVA su botón Impulsar (gate v858 invertido)');
   t(c1.includes('pub-finita'), '§C: la tarjeta del recomendado sigue finita (54px de v1403)');
   t(!c1.includes('Pan dulce de la casa'), '§C [FIX]: el caption ya no es el título del recomendado');
   const c2 = render(post(901, 'Torta de pera del domingo'), mejor900);
-  t(c2.includes('Torta de pera del domingo') && !c2.includes('Recomendación de Posty') && c2.includes('data-pz-boost-post="901"'),
+  t(c2.includes('Torta de pera del domingo') && !c2.includes('Posty recomienda impulsar este posteo') && c2.includes('data-pz-boost-post="901"'),
     '§C [FIX]: otro publicado conserva su título y su botón, sin etiqueta');
   const c3 = render(post(900, 'Pan dulce de la casa'), null);
-  t(c3.includes('Pan dulce de la casa') && !c3.includes('Recomendación de Posty') && c3.includes('data-pz-boost-post="900"'),
+  t(c3.includes('Pan dulce de la casa') && !c3.includes('Posty recomienda impulsar este posteo') && c3.includes('data-pz-boost-post="900"'),
     '§C [FIX]: sin recomendado (PZ_HOY_MEJOR null) ningún posteo lleva la etiqueta');
   const c4 = render(post(900, 'Pan dulce de la casa'), mejor900, 'en');
-  t(c4.includes('Recommended by Posty') && c4.includes('>Boost<'), '§C [FIX]: EN — "Recommended by Posty" + Boost', c4.slice(0, 200));
+  t(c4.includes('Posty recommends boosting this post') && c4.includes('>Boost<'), '§C [FIX]: EN — "Posty recommends boosting this post" + Boost (copy v1480)', c4.slice(0, 200));
   const c5 = render(post(900, 'Pan dulce de la casa'), { post_id: 900, reach: 300, likes: 0, comments: 0, saved: 0, shares: 7 });
-  t(c5.includes('Recomendación de Posty'), '§C [FIX]: un recomendado sostenido solo por compartidos también se etiqueta (vara con shares)');
+  t(c5.includes('Posty recomienda impulsar este posteo'), '§C [FIX]: un recomendado sostenido solo por compartidos también se etiqueta (vara con shares)');
 }
 
 // ---------- §D: boot (la verdad del servidor) ----------

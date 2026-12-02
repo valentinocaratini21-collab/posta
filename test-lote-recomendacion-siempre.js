@@ -280,7 +280,7 @@ async function parteD() {
       return html;
     };
     const hA = await rendir(payloadA, 'ads-respaldo-casa.png');
-    ok(hA.includes('POSTY RECOMIENDA'), 'D2 · respaldo: la tarjeta anuncia «POSTY RECOMIENDA»');
+    ok(hA.includes('Posty recomienda impulsar este posteo'), 'D2 · respaldo: la tarjeta anuncia «Posty recomienda impulsar este posteo» (copy COPY-IMPULSAR v1480)');
     ok(hA.includes('El que más rindió de tus posteos recientes') && hA.includes('120 de alcance'), 'D3 · respaldo: la línea honesta con los números reales del 103', hA.slice(0, 200));
     ok(!hA.includes('Todavía no hay un posteo'), 'D4 · respaldo: el estado vacío de la captura del dueño NO aparece');
     ok(!hA.includes('Este fue tu mejor posteo de la semana') && !hA.includes('El mejor de tu semana'), 'D5 · respaldo: ninguna línea del nivel fuerte se le atribuye');

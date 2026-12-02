@@ -3645,7 +3645,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1486';
+const PZ_BUILD = '20261105-v1487';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -18858,7 +18858,7 @@ function weekCardHTML(d, o) {
         ${statusHTML}${d.image_path ? `<button type="button" class="hf-crop-tog hf-crop-mini" data-hf-crop aria-pressed="false" aria-label="${enW ? 'See how it crops' : 'Ver cómo se recorta'}" title="${enW ? 'See how it crops' : 'Ver cómo se recorta'}">${pzIc('grid', 16)}</button>` : ''}</div>`;
   return `<div class="igmock igmock-fixed${simple ? ' igmock-simple' : ''}${simpleAccept ? ' igmock-has-accept' : ''}${o.dia ? ' igmock-dia' : ''}${d.status === 'draft' && !isPending ? ' igmock-draft' : ''}" data-post-id="${esc(String(d.id))}" data-sched-at="${esc(String(d.scheduled_at || ''))}" data-day-label="${esc(dayLabel)}" data-f3-status="${esc(String(d.status || ''))}" data-f3-appr="${esc(String(d.approval || ''))}">
       <div class="igmock-head">${avaHTML}<span class="igmock-name">${esc(headName)}</span>${o.count ? `
-        <span class="igmock-count">${esc(o.count)}</span>` : ''}${simple ? menuBtnHTML : '<span class="igmock-dots" aria-hidden="true">•••</span>'}${simpleMenuHTML}</div>
+        <span class="igmock-count">${esc(o.count)}</span>` : ''}${simple ? menuBtnHTML : ''}${simpleMenuHTML}</div>
       ${simple ? simpleWhenHTML : whenTopHTML}
       ${isPending
         ? `<div class="igmock-media igmock-pending">${media}</div>`
@@ -24663,7 +24663,7 @@ function pzAdsHTML() {
   // circuito de siempre y el desglose se dice siempre.
   // (LOTE RECOMENDACION-UNICA) Sin posteo elegido no hay recomendación
   // que anunciar: el kicker neutro acompaña la nota honesta de abajo.
-  const kickHTML = `<div class="pz-ads-kick">${esc(!p ? (en ? 'BOOST A POST' : 'IMPULSAR UN POSTEO') : (p.recomendado ? (en ? 'POSTY RECOMMENDS' : 'POSTY RECOMIENDA') : (en ? 'YOUR PICK' : 'TU ELECCIÓN')))}</div>`;
+  const kickHTML = `<div class="pz-ads-kick">${esc(!p ? (en ? 'BOOST A POST' : 'IMPULSAR UN POSTEO') : (p.recomendado ? (en ? 'Posty recommends boosting this post' : 'Posty recomienda impulsar este posteo') : (en ? 'YOUR PICK' : 'TU ELECCIÓN')))}</div>`;
   let recHTML = '';
   // (LOTE TARJETA-IMPULSAR + ADDENDUM 13/11 13:35 — modelo decidido
   // por Valentino: la pauta corre desde la cuenta publicitaria del
@@ -32333,7 +32333,7 @@ function pzHoyTiraDetalleHTML(d, o) {
     // la tarjeta principal de arriba ya mostraba el posteo de hoy en
     // grande. Sin héroe en el Inicio, el detalle del día seleccionado
     // ES la tarjeta del día — también hoy: la finita con su Impulsar
-    // y su «Recomendación de Posty» cuando el posteo es el recomendado
+    // y su «Posty recomienda impulsar este posteo» cuando el posteo es el recomendado
     // — y tocarla abre la pantalla propia del posteo
     // (data-pz-hoy-detalle). El posteo abierto sigue viviendo en un
     // solo lugar: su pantalla.
@@ -32491,9 +32491,10 @@ function pzHoyTiraDetalleHTML(d, o) {
       : (st === 'published' && archivadoIg)
         ? `<span class="pz-hoy-arch">${en ? 'Not available on Instagram while archived' : 'No disponible en Instagram mientras esté archivado'}</span>` : '';
     // (TARJETA-RECOMENDACION) El título de la tarjeta del recomendado
-    // es la etiqueta misma, no su caption: «Recomendación de Posty» /
-    // "Recommended by Posty" (la voz EN de la sección: POSTY
-    // RECOMMENDS). Cualquier otro posteo conserva su título de siempre.
+    // es la etiqueta misma, no su caption: «Posty recomienda
+    // impulsar este posteo» / "Posty recommends boosting this post"
+    // (COPY-IMPULSAR · 1/12 · orden de Valentino). Cualquier otro
+    // posteo conserva su título de siempre.
     // (LOTE RECOMENDACION-UNICA · 30/11 · orden Valentino 23:53 + 23:56)
     // En la tarjeta CON botón Impulsar (posteo publicado no archivado),
     // el texto NO es el caption: si el posteo es el recomendado de la
@@ -32504,7 +32505,7 @@ function pzHoyTiraDetalleHTML(d, o) {
     // tarjeta nombra el día: el posteo se identifica por su miniatura y
     // nada se presenta como sugerencia de impulso. Las tarjetas sin
     // botón (programado, borrador) conservan su título de siempre.
-    const titulo = esRecomendado ? (en ? 'Recommended by Posty' : 'Recomendación de Posty') : (imp ? nombre : (cap1 || nombre));
+    const titulo = esRecomendado ? (en ? 'Posty recommends boosting this post' : 'Posty recomienda impulsar este posteo') : (imp ? nombre : (cap1 || nombre));
     let motivo = '';
     if (esRecomendado) {
       const mm = (typeof PZ_HOY_MEJOR !== 'undefined' && PZ_HOY_MEJOR) || {};
@@ -32979,6 +32980,12 @@ function pzHoyMarcoIGHTML(p, o) {
     const isVid = String((p && p.media_type) || '') === 'video';
     let prof = null;
     try { prof = (typeof pzCurProfGet === 'function') ? pzCurProfGet() : null; } catch (e) { prof = null; }
+    // (ENCABEZADO-POSTEO · 1/12) Si el perfil en vivo todavía no cargó
+    // (o cargó sin foto), el marco cae al perfil de Inicio
+    // (pzHomeProfGet): la misma foto real de Instagram que el
+    // encabezado de Inicio ya muestra. La inicial queda SOLO si la
+    // cuenta no tiene foto en ningún perfil cargado.
+    if (!prof || !prof.pic) { try { const hp = (typeof pzHomeProfGet === 'function') ? pzHomeProfGet() : null; if (hp && hp.pic) prof = hp; else if (!prof && hp) prof = hp; } catch (e) {} }
     const user = String((prof && prof.username) || (typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_username) || '').replace(/^@/, '');
     const pic = String((prof && prof.pic) || '');
     const loc = String((prof && prof.location) || '').trim();
@@ -32991,7 +32998,7 @@ function pzHoyMarcoIGHTML(p, o) {
     const sub = isVid
       ? `<div class="pz-ig-sub">${pzIc('music', 12)} ${en ? 'Original audio' : 'Audio original'}</div>`
       : (loc ? `<div class="pz-ig-sub">${esc(loc)}</div>` : '');
-    const head = `<div class="pz-ig-head">${ava}<div class="pz-ig-names"><div class="pz-ig-user">${esc(headName)}${badge}</div>${sub}</div><span class="pz-ig-dots" aria-hidden="true">•••</span></div>`;
+    const head = `<div class="pz-ig-head">${ava}<div class="pz-ig-names"><div class="pz-ig-user">${esc(headName)}${badge}</div>${sub}</div></div>`;
     let paths = [];
     try { const cp = JSON.parse((p && p.carousel_paths) || '[]'); if (Array.isArray(cp)) paths = cp.map(String).filter(Boolean); } catch (e) { paths = []; }
     const slides = [];

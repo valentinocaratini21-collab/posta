@@ -152,7 +152,7 @@ async function main() {
 
     const adsVacia = await evaluate(`(() => { pzBoostState = pzBoostNewState(); pzBoostState.selPost = null; pzBoostState.elegibles = []; return pzAdsHTML(); })()`);
     ok(adsVacia.includes('Todavía no hay un posteo con resultados reales para recomendar'), 'B6 · sin posteo, la tarjeta de Ads muestra el estado honesto');
-    ok(!adsVacia.includes('pz-ads-kick">POSTY RECOMIENDA'), 'B7 · sin posteo, el kicker NO anuncia «POSTY RECOMIENDA»');
+    ok(!adsVacia.includes('pz-ads-kick">Posty recomienda'), 'B7 · sin posteo, el kicker NO anuncia la recomendación (copy COPY-IMPULSAR v1480)');
 
     console.log('\n— C. Tarjeta del día —');
     const diaHTML = (p, mejor) => evaluate(`(() => {
@@ -163,7 +163,7 @@ async function main() {
     const pubPost = (id, caption) => ({ id, status: 'published', caption, image_path: '/media/dia' + id + '.jpg', ig_media_id: 'igm' + id, ig_permalink: 'https://www.instagram.com/p/XYZ' + id + '/', ig_state: 'live', published_at: '2026-11-30 22:00:00', scheduled_at: '2026-11-30T22:00:00.000Z', approval: 'auto', media_type: 'image' });
 
     let h = await diaHTML(pubPost(99, 'CAPTION QUE NO VA'), { post_id: 99, reach: 1200, likes: 10, comments: 1, saved: 5, shares: 2 });
-    ok(h.includes('Recomendación de Posty'), 'C1 · ganador: el título es la etiqueta de recomendación');
+    ok(h.includes('Posty recomienda impulsar este posteo'), 'C1 · ganador: el título es la etiqueta de recomendación (copy COPY-IMPULSAR v1480)');
     ok(h.includes('llegó a 1.200 personas') && h.includes('5 guardados') && h.includes('2 compartidos'), 'C2 · ganador: el texto es el motivo con su dato real (alcance + guardados + compartidos)', h.slice(0, 300));
     ok(!h.includes('CAPTION QUE NO VA'), 'C3 · ganador: el caption NO aparece como texto');
     ok(h.includes('Impulsar'), 'C4 · ganador: conserva su botón Impulsar');
