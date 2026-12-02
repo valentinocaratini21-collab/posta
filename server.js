@@ -40848,6 +40848,45 @@ app.post('/api/admin/bandeja/repoll', requireAdminToken, express.json(), async (
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// POST /api/admin/bandeja/item/:id/descartar?token=...  body {motivo?, actor?}
+// (LOTE BANDEJA-AL-TIEMPO) Descarte de UN ítem de la bandeja por la
+// vía admin: el mismo dismissItem del dueño, detrás del token
+// admin. Hasta este lote la superficie admin de la bandeja era
+// lectura + censo + repoll: un borrador erróneo ya decidido por el
+// dueño (el del incidente de @confesionesdelagente1_, ítem 27: un
+// pitch de spam con respuesta de interés preparada un día tarde)
+// no tenía vía de descarte que no fuera la sesión del dueño — el
+// mismo hueco que DESCARTE-ADMIN cerró para los posteos. Guardas:
+// inexistente → 404 · ya descartado → idempotente (mismo
+// resultado, sin duplicar el registro) · estado cerrado
+// (enviado/ya_respondido/oculto) → no se toca. El descarte queda
+// en support_team_log (supportCases.logTeamAction), como toda
+// acción del equipo en la consola, y la respuesta devuelve el
+// estado final re-leído de la base.
+app.post('/api/admin/bandeja/item/:id/descartar', requireAdminToken, express.json(), (req, res) => {
+  const id = Number(req.params.id) || 0;
+  if (!id) return res.status(400).json({ ok: false, error: 'falta id' });
+  const body = req.body || {};
+  const motivo = String(body.motivo || '').slice(0, 500);
+  const item = db.prepare(`SELECT id, user_id, estado, clase, source FROM bandeja_items WHERE id = ?`).get(id);
+  if (!item) return res.status(404).json({ ok: false, error: 'no_existe' });
+  if (item.estado === 'descartado') {
+    return res.json({ ok: true, id: item.id, user_id: item.user_id, estado: 'descartado', descartado: false, ya_descartado: true });
+  }
+  if (!['pendiente', 'sin_permiso', 'error'].includes(item.estado)) {
+    return res.status(400).json({ ok: false, motivo: 'estado_' + item.estado, error: 'este ítem no se puede descartar (estado: ' + item.estado + ')' });
+  }
+  const r = require('./bandeja').dismissItem(db, item.user_id, item.id);
+  if (!r.ok) return res.status(500).json({ ok: false, error: 'no se pudo descartar' });
+  try {
+    supportCases.logTeamAction(db, { actor: String(body.actor || 'equipo').slice(0, 80), action: 'descartar_bandeja', userId: item.user_id,
+      detalle: 'Descarte admin del ítem de bandeja ' + item.id + ' (usuario ' + item.user_id + ', ' + item.source + ', clase ' + item.clase + ', estaba ' + item.estado + ')' + (motivo ? ': ' + motivo : '') });
+  } catch (e) { /* el registro del equipo no frena el descarte */ }
+  const fin = db.prepare(`SELECT id, user_id, estado, resolucion FROM bandeja_items WHERE id = ?`).get(item.id);
+  console.log(`[admin] descartar bandeja: ítem ${item.id} (usuario ${item.user_id}) ${item.estado} → descartado`);
+  res.json({ ok: true, id: fin.id, user_id: fin.user_id, estado: fin.estado, resolucion: fin.resolucion, estado_anterior: item.estado, descartado: true, ya_descartado: false });
+});
+
 // =====================================================================
 // ATENCIÓN TOTAL — agenda, seguimiento y cierre (cableado 2026-10-21)
 // Los motores son booking.js / followups.js / payment-close.js (build
@@ -51515,7 +51554,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1487';
+const BUILD_ID = '20261105-v1488';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

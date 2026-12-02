@@ -1481,17 +1481,32 @@ function startScheduler(db) {
     console.log('[posta] Preflight de la casa: 18:30 (Nueva York)');
   } catch (e) { console.error('[preflight-casa] no se pudo programar:', e.message); }
   try {
-    cron.schedule('0 9,18 * * *', () => {
+    cron.schedule('*/5 * * * *', () => {
       try {
         // BANDEJA-RESPONDE (2026-11-22): la ingesta de comentarios/DMs
         // alimenta la bandeja de borradores (tanda + un toque). El poll
         // legacy de community.js queda exportado y sin uso programado:
         // la cola vieja deja de llenarse; sus endpoints siguen vivos.
+        // (LOTE BANDEJA-AL-TIEMPO · 2026-12-02) La cadencia era dos
+        // veces por día (9:00 y 18:00) y ese era el atraso del
+        // incidente de @confesionesdelagente1_: el mensaje entró el
+        // 1/12 a las 15:30 y su borrador nació recién en la corrida
+        // del 2/12 a las 9:00. «Tenemos que leer inmediatamente
+        // cuando nos mandan un mensaje» (el dueño): la ingesta pasa
+        // a cada 5 minutos — el borrador nace en la misma pasada que
+        // detecta el mensaje; latencia real, a lo sumo ~5 minutos
+        // desde que entra (más lo que dura la pasada). Es la
+        // cadencia corta sostenible contra la API de Instagram
+        // (~7 llamadas por cuenta y pasada, bajo el límite por
+        // token); no hay webhooks en esta arquitectura: la lectura
+        // es por polling. Y lo que la pasada detecta ya viejo NO se
+        // resucita con borrador (la regla vive en bandeja.js,
+        // BANDEJA-AL-TIEMPO).
         require('./bandeja').pollBandeja(db, proBandejaDeps(db))
           .catch((e) => console.error('[bandeja]', e.message));
       } catch (e) { console.error('[bandeja] no se pudo ejecutar:', e.message); }
     }, { timezone: 'America/Argentina/Buenos_Aires' });
-    console.log('[posta] Bandeja (borradores): 9:00 y 18:00 (Buenos Aires)');
+    console.log('[posta] Bandeja (borradores): cada 5 minutos');
   } catch (e) { console.error('[community] no se pudo programar:', e.message); }
   try {
     cron.schedule('0 8 * * *', () => {

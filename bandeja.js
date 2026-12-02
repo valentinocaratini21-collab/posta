@@ -91,7 +91,46 @@
 //       la tanda en getOrCreateTanda; una sola por negocio cada
 //       7 días; sin faltas no hay pregunta — no se inventa).
 //
-// Exporta: { initBandejaTables, clasificar, esErrorPermiso,
+// BANDEJA-AL-TIEMPO (lote 2026-12-02) — el incidente de
+// @confesionesdelagente1_ y las tres reglas que salen de él. El
+// dueño leyó un DM el 1/12 (un pitch que le vendía publicidad en
+// 3 páginas, 700.000 seguidores) y decidió no responderlo; el
+// 2/12 a las 9:00 la corrida de la bandeja le preparó un borrador
+// que le abría la conversación con interés («Suena interesante tu
+// propuesta, pero dejame confirmarte algunos detalles»). Palabras
+// del dueño: «tenemos que leer inmediatamente cuando nos mandan
+// un mensaje» y «que la respuesta esté bien hecha, si no es una
+// carga esto». Las tres reglas:
+//   (1) TIEMPO — el borrador nace en la misma pasada que detecta
+//       el mensaje: la ingesta corre cada 5 minutos (scheduler.js),
+//       no dos veces por día. Latencia real: a lo sumo ~5 minutos
+//       desde que el mensaje entra (más lo que dura la pasada).
+//       Sin webhooks: la lectura es por polling, y esta es la
+//       cadencia corta sostenible contra la API de Instagram.
+//   (2) CLASE OFERTA — el que le VENDE un servicio al negocio
+//       (publicidad, difusión, seguidores, marketing) no es un
+//       cliente: clasificar() devuelve 'oferta'. En comentarios se
+//       oculta como el spam; en DMs entra SIN borrador, marcado
+//       «sugerido descartar». Jamás se le abre conversación con
+//       interés: las frases de apertura («suena interesante»,
+//       «dejame confirmarte detalles») no se generan para esta
+//       clase porque el borrador directamente no existe.
+//   (3) NO RESUCITAR — solo se redacta lo que Posty detecta
+//       RECIÉN LLEGADO: un mensaje cuya antigüedad al momento de
+//       la primera detección supera FRESCURA_BORRADOR_MS (1 h) ya
+//       estuvo disponible para el dueño en su Instagram — si lo
+//       leyó y no respondió, fue su decisión. Entra a la bandeja
+//       SIN borrador (sin_borrador='viejo', con su nota), visible
+//       y descartable, pero fuera de la cola de borradores: no
+//       cuenta para el aviso «respuestas listas» ni para la
+//       campana. La API de Instagram no expone el tilde de leído
+//       al polling: la frescura a la detección es la forma
+//       implementable de la regla, y jamás frena algo que no se
+//       puede probar viejo (sin fecha parseable, se redacta como
+//       siempre).
+//
+// Exporta: { initBandejaTables, clasificar, esOfertaComercial,
+//   esTardioParaBorrador, esErrorPermiso,
 //   pollBandeja, getBandeja, refreshTanda, editItem, dismissItem,
 //   undismissItem, approveTanda, countAcciones, novedades,
 //   conteoCampana, marcarNovedadesVistas,
@@ -166,6 +205,11 @@ function initBandejaTables(db) {
     // el acto de resolver ('' = todavía no resuelto, o resuelto antes
     // de este lote: la historia vieja no se reescribe).
     if (!cols.includes('resolucion')) db.exec(`ALTER TABLE bandeja_items ADD COLUMN resolucion TEXT DEFAULT ''`);
+    // (BANDEJA-AL-TIEMPO) sin_borrador: por qué un ítem pendiente
+    // no tiene (ni tendrá) borrador preparado. '' = la cola normal
+    // de borradores; 'viejo' = llegó antes de que Posty pudiera
+    // detectarlo fresco (regla NO RESUCITAR del encabezado).
+    if (!cols.includes('sin_borrador')) db.exec(`ALTER TABLE bandeja_items ADD COLUMN sin_borrador TEXT DEFAULT ''`);
   } catch (e) {}
   // (MEDIDA-TANDA) La pregunta de la semana vive en la tanda.
   try {
@@ -213,16 +257,36 @@ function initBandejaTables(db) {
 // Clasificación (determinística, sin IA)
 //   spam       → links/promo: se oculta, no se responde
 //   importante → sensible o de plata: arriba, marcada, CON borrador
+//   oferta     → le venden un servicio AL negocio: sin borrador jamás
 //   normal     → el resto
 // ---------------------------------------------------------------------------
 const SPAM_RE = /(https?:\/\/|www\.|seguidores\s+(gratis|baratos)|gan[aá]\s+dinero|cripto|onlyfans|follow\s*for\s*follow|comprar\s+seguidores|hacete\s+rico)/i;
 const PLATA_RE = /(me\s+cobraron|cobraron\s+dos|doble\s+cobro|cobro\s+duplicado|devoluci[oó]n|devuelv[ae]n|reembolso|me\s+deben|no\s+me\s+devolvieron|estafa|me\s+cargaron)/i;
 const SENSIBLE_RE = /(reclamo|denuncia|abogado|defensa\s+del\s+consumidor|p[eé]simo|horrible|nunca\s+m[aá]s|no\s+recomiendo|me\s+mintieron|queja|asco|verg[uü]enza|ladrones|chanta|pelotudo|idiota|forro|mierda|estafaron)/i;
 
+// (BANDEJA-AL-TIEMPO) La oferta comercial: alguien que le VENDE
+// un servicio AL negocio. No alcanza con nombrar el servicio —
+// un cliente puede preguntar por él («¿hacen publicidad para
+// eventos?» es un cliente) —: hace falta el marco de venta en
+// primera persona, o la propuesta ofrecida, o el diagnóstico de
+// necesidad («¿necesitás difusión?»). Determinístico, como todo
+// clasificar(). La queja y la plata se chequean ANTES (en
+// clasificar): un cliente enojado que nombra un servicio sigue
+// siendo 'importante', con su borrador y arriba de la lista.
+const OFERTA_VENTA_RE = /(ofrezco|ofrecemos|ofreciendo|ofrecerte|te\s+ofrezco|vendo|vendemos|venta\s+de)/i;
+const OFERTA_SERVICIO_RE = /(publicidad|difusi[oó]n|seguidores|followers|marketing|community\s+manager|dise[ñn]o\s+(web|gr[aá]fico|de\s+logo)|hacer\s+crecer\s+(tu|su|la)\s+(cuenta|instagram|p[aá]gina|perfil))/i;
+const OFERTA_PROPUESTA_RE = /((escuchar|conocer|recibir|pasarte|presentar(te)?)\s+(nuestra|mi|una|la)\s+propuesta|propuesta\s+(comercial|de\s+publicidad|para\s+(tu|su)\s+(negocio|marca|cuenta))|te\s+gustar[ií]a\s+escuchar|necesit[aá]s\s+(difusi[oó]n|publicidad|seguidores|clientes|marketing)|busc[aá]s\s+(difusi[oó]n|publicidad|seguidores|clientes))/i;
+function esOfertaComercial(text) {
+  const t = String(text || '');
+  if (OFERTA_PROPUESTA_RE.test(t)) return true;
+  return OFERTA_VENTA_RE.test(t) && OFERTA_SERVICIO_RE.test(t);
+}
+
 function clasificar(text) {
   const t = String(text || '');
   if (SPAM_RE.test(t)) return 'spam';
   if (PLATA_RE.test(t) || SENSIBLE_RE.test(t)) return 'importante';
+  if (esOfertaComercial(t)) return 'oferta';
   return 'normal';
 }
 
@@ -305,6 +369,26 @@ function motivoBloqueo(item, nowMs) {
   if (c === 'ventana') return NOTA_VENTANA;
   if (c === 'permiso') return NOTA_PERMISO;
   return '';
+}
+
+// ---------------------------------------------------------------------------
+// (BANDEJA-AL-TIEMPO) Frescura a la detección: la regla NO
+// RESUCITAR. Solo se prepara borrador para lo detectado recién
+// llegado; lo que ya llevaba más de FRESCURA_BORRADOR_MS en
+// Instagram cuando Posty lo ve por primera vez queda fuera de la
+// cola de borradores (ver el encabezado del archivo). Sin fecha
+// parseable no se puede probar viejo: no frena (la misma doctrina
+// que refEntranteMs — jamás se bloquea lo que no se puede probar).
+// ---------------------------------------------------------------------------
+const FRESCURA_BORRADOR_MS = 60 * 60 * 1000;
+const NOTA_SIN_BORRADOR_VIEJO = 'Llegó antes de que Posty pudiera leerlo: si ya lo viste y decidiste no responder, queda así, sin respuesta preparada.';
+const NOTA_OFERTA_DM = 'Oferta comercial: te quieren vender un servicio, no es un cliente. Sin respuesta preparada — sugerido descartar.';
+const NOTA_OFERTA_COMENTARIO = 'Oferta comercial: oculto, no se responde.';
+
+function esTardioParaBorrador(tsMs, nowMs) {
+  const t = Number(tsMs) || 0;
+  if (!t) return false;
+  return (Number(nowMs) || Date.now()) - t > FRESCURA_BORRADOR_MS;
 }
 
 // La fórmula retirada, para purgar el stock guardado. Vive en
@@ -526,7 +610,10 @@ function asegurarPreguntaTanda(db, tanda) {
 // primer ítem pendiente y notified_at sigue vacío.
 function quizasAvisar(db, deps, uid, tanda) {
   if (tanda.notified_at) return;
-  const n = db.prepare(`SELECT COUNT(*) AS n FROM bandeja_items WHERE tanda_id = ? AND estado = 'pendiente'`).get(tanda.id).n;
+  // (BANDEJA-AL-TIEMPO) El aviso «respuestas listas» cuenta solo
+  // la cola de borradores: lo que entró sin borrador por viejo no
+  // dispara ni engorda el aviso.
+  const n = db.prepare(`SELECT COUNT(*) AS n FROM bandeja_items WHERE tanda_id = ? AND estado = 'pendiente' AND sin_borrador = ''`).get(tanda.id).n;
   if (!n) return;
   db.prepare(`UPDATE bandeja_tandas SET notified_at = datetime('now') WHERE id = ?`).run(tanda.id);
   tanda.notified_at = 'now';
@@ -569,7 +656,7 @@ function esParticipantePropio(p, creds, bizHandle) {
 async function pollBandeja(db, deps, opts) {
   const d = deps || {};
   const F = d.fetchers || defaultFetchers;
-  const out = { users: 0, nuevos: 0, repreparados: 0, yaRespondidos: 0, spam: 0, errors: [] };
+  const out = { users: 0, nuevos: 0, repreparados: 0, yaRespondidos: 0, spam: 0, oferta: 0, sinBorrador: 0, errors: [] };
   let users = [];
   try {
     if (opts && opts.onlyUser) {
@@ -597,6 +684,7 @@ async function pollBandeja(db, deps, opts) {
       const bizHandle = String(creds.igUsername || prof.ig_username || '').toLowerCase().replace(/^@/, '');
       const argsBase = { business: prof.business_name || '', category: prof.category || '', tone: prof.tone || '' };
       const since = Date.now() - SINCE_MS;
+      const ahoraMs = Date.now();
       const tandasTocadas = new Set();
 
       // ---- Comentarios (por posteo) ----
@@ -632,6 +720,12 @@ async function pollBandeja(db, deps, opts) {
           }
 
           if (existing) {
+            // (BANDEJA-AL-TIEMPO) Si lo nuevo del hilo también llegó
+            // hace rato, no se re-prepara nada: la regla NO
+            // RESUCITAR vale igual para la re-preparación.
+            if (ultimo.id !== existing.last_msg_id && esTardioParaBorrador(parseFechaMs(ultimo.timestamp || c.timestamp), ahoraMs)) {
+              continue;
+            }
             // FRENO (3): escribió de nuevo en el hilo → re-preparar.
             if (['pendiente', 'sin_permiso', 'error'].includes(existing.estado) && ultimo.id !== existing.last_msg_id) {
               const contexto = entrantes.map(r => `@${r.username}: ${r.text}`).join('\n').slice(0, 600);
@@ -651,12 +745,24 @@ async function pollBandeja(db, deps, opts) {
 
           // Hilo nuevo.
           const clase = clasificar(c.text);
-          if (clase === 'spam') {
+          if (clase === 'spam' || clase === 'oferta') {
+            // (BANDEJA-AL-TIEMPO) La oferta comercial en comentarios
+            // recibe el trato del spam: se oculta y no se responde.
             try { await F.hideComment(creds, c.id); } catch (e) { /* sin permiso de ocultar: queda registrado igual */ }
             db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, note, decided_at)
-              VALUES (?,?, 'comment', ?, ?, ?, ?, ?, '', 'spam', 'oculto', 'Spam: oculto, no se responde.', datetime('now'))`)
-              .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(c.text).slice(0, 500));
-            out.spam++; tandasTocadas.add(tanda.id);
+              VALUES (?,?, 'comment', ?, ?, ?, ?, ?, '', ?, 'oculto', ?, datetime('now'))`)
+              .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(c.text).slice(0, 500), clase, clase === 'oferta' ? NOTA_OFERTA_COMENTARIO : 'Spam: oculto, no se responde.');
+            if (clase === 'oferta') out.oferta++; else out.spam++;
+            tandasTocadas.add(tanda.id);
+            continue;
+          }
+          // (BANDEJA-AL-TIEMPO) Hilo nuevo pero VIEJO a la detección:
+          // entra sin borrador (regla NO RESUCITAR).
+          if (esTardioParaBorrador(parseFechaMs(ultimo.timestamp || c.timestamp), ahoraMs)) {
+            db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, sin_borrador, note, last_in_at)
+              VALUES (?,?, 'comment', ?, ?, ?, ?, ?, '', ?, 'pendiente', 'viejo', ?, ?)`)
+              .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(c.text).slice(0, 500), clase, NOTA_SIN_BORRADOR_VIEJO, String(ultimo.timestamp || c.timestamp || ''));
+            out.sinBorrador++; tandasTocadas.add(tanda.id);
             continue;
           }
           const prep = await prepararBorrador(d, uid, { ...argsBase, username: c.username, text: c.text, postCaption: m.caption || '' });
@@ -698,6 +804,11 @@ async function pollBandeja(db, deps, opts) {
         if (!last.text) continue;
         const username = last.fromUsername || otro.username || '';
         if (existing) {
+          // (BANDEJA-AL-TIEMPO) Lo nuevo de la conversación también
+          // puede ser viejo a la detección: no se re-prepara.
+          if (last.id !== existing.last_msg_id && esTardioParaBorrador(parseFechaMs(last.created_time), ahoraMs)) {
+            continue;
+          }
           // FRENO (3) en DMs: mensaje nuevo en la conversación.
           if (['pendiente', 'sin_permiso', 'error'].includes(existing.estado) && last.id !== existing.last_msg_id) {
             const contexto = msgs.filter(m => !esMensajePropio(m, creds, bizHandle)).slice(0, 4).reverse().map(m => `@${m.fromUsername || username}: ${m.text}`).join('\n').slice(0, 600);
@@ -718,13 +829,26 @@ async function pollBandeja(db, deps, opts) {
         // negocio NUNCA nace como ítem, venga de la rama que venga.
         if (esMensajePropio(last, creds, bizHandle)) continue;
         const clase = clasificar(last.text);
-        if (clase === 'spam') {
+        if (clase === 'spam' || clase === 'oferta') {
           // En DMs el spam no se oculta en silencio (doctrina de la casa):
-          // entra sin borrador, marcado, y lo decide el dueño.
+          // entra sin borrador, marcado, y lo decide el dueño. La oferta
+          // comercial recibe el mismo trato, con su nombre propio:
+          // te venden un servicio, no es un cliente (BANDEJA-AL-TIEMPO).
           db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, author_id, text, draft, clase, estado, note, last_in_at)
-            VALUES (?,?, 'dm', ?, ?, ?, ?, ?, ?, '', 'spam', 'pendiente', 'Posible spam: sin borrador preparado.', ?)`)
-            .run(tanda.id, uid, cv.id, last.id, last.id, username, String(last.fromId || ''), String(last.text).slice(0, 500), String(last.created_time || ''));
-          out.nuevos++; touchTanda(db, tanda.id);
+            VALUES (?,?, 'dm', ?, ?, ?, ?, ?, ?, '', ?, 'pendiente', ?, ?)`)
+            .run(tanda.id, uid, cv.id, last.id, last.id, username, String(last.fromId || ''), String(last.text).slice(0, 500), clase, clase === 'oferta' ? NOTA_OFERTA_DM : 'Posible spam: sin borrador preparado.', String(last.created_time || ''));
+          if (clase === 'oferta') out.oferta++; else out.nuevos++;
+          touchTanda(db, tanda.id);
+          continue;
+        }
+        // (BANDEJA-AL-TIEMPO) Conversación nueva pero vieja a la
+        // detección: entra SIN borrador y sin aviso (regla NO
+        // RESUCITAR) — visible en la bandeja, fuera de la cola.
+        if (esTardioParaBorrador(parseFechaMs(last.created_time), ahoraMs)) {
+          db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, author_id, text, draft, clase, estado, sin_borrador, note, last_in_at)
+            VALUES (?,?, 'dm', ?, ?, ?, ?, ?, ?, '', ?, 'pendiente', 'viejo', ?, ?)`)
+            .run(tanda.id, uid, cv.id, last.id, last.id, username, String(last.fromId || ''), String(last.text).slice(0, 500), clase, NOTA_SIN_BORRADOR_VIEJO, String(last.created_time || ''));
+          out.sinBorrador++; touchTanda(db, tanda.id);
           continue;
         }
         const prep = await prepararBorrador(d, uid, { ...argsBase, username, text: last.text });
@@ -834,7 +958,9 @@ function tandaConItems(db, tanda) {
       // (con o sin borrador: el que espera un dato también se actúa,
       // escribiéndolo). Es el número que decide si la tarjeta se
       // pinta bajo «ESPERA TU TOQUE» y el que alimenta la campana.
-      accionables: pend.filter(i => !i.bloqueo_motivo).length,
+      // (BANDEJA-AL-TIEMPO) Lo que entró sin borrador por viejo no
+      // espera un toque: está fuera de la cola (ver encabezado).
+      accionables: pend.filter(i => !i.sin_borrador && !i.bloqueo_motivo).length,
       bloqueadas: pend.filter(i => i.bloqueo_motivo).length,
       esperando_dato: pend.filter(i => !String(i.draft || '').trim() && i.falta_dato).length,
       pendientes: pend.length,
@@ -924,6 +1050,7 @@ function censoBandeja(db, deps) {
         user_id: uid, por_estado: {}, en_error: [],
         formula: { cantidad: 0, mas_viejo: '', antiguedad_horas: 0 },
         bloqueadas_ventana: 0,
+        sin_borrador: 0,
         medida: null,
       });
     }
@@ -931,7 +1058,7 @@ function censoBandeja(db, deps) {
   };
   let items = [];
   try {
-    items = db.prepare(`SELECT id, user_id, source, estado, note, draft, created_at, last_in_at
+    items = db.prepare(`SELECT id, user_id, source, estado, note, draft, created_at, last_in_at, sin_borrador
       FROM bandeja_items WHERE estado != 'oculto' ORDER BY user_id ASC, id ASC`).all();
   } catch (e) { items = []; }
   for (const it of items) {
@@ -941,6 +1068,9 @@ function censoBandeja(db, deps) {
       f.en_error.push({ id: it.id, source: it.source, note: String(it.note || ''), note_visible: mapearErrorEnvio(it.note), created_at: it.created_at });
     }
     if (['pendiente', 'sin_permiso', 'error'].includes(it.estado) && causaTerminal(it, ahora) === 'ventana') f.bloqueadas_ventana++;
+    // (BANDEJA-AL-TIEMPO) El parte cuenta lo que quedó fuera de
+    // la cola de borradores por viejo: es la prueba de la regla.
+    if (it.sin_borrador) f.sin_borrador++;
     if (re && it.draft && re.test(String(it.draft))) {
       f.formula.cantidad++;
       if (!f.formula.mas_viejo || String(it.created_at) < f.formula.mas_viejo) f.formula.mas_viejo = String(it.created_at);
@@ -973,9 +1103,11 @@ function countAcciones(db, uid) {
   // para_salir en tandaConItems, sin exigir borrador: el ítem que
   // espera un dato SÍ es accionable (el dueño lo escribe).
   const now = Date.now();
-  const items = db.prepare(`SELECT source, estado, note, last_in_at, created_at FROM bandeja_items
+  const items = db.prepare(`SELECT source, estado, note, last_in_at, created_at, sin_borrador FROM bandeja_items
     WHERE user_id = ? AND estado IN ('pendiente','sin_permiso','error')`).all(uid);
-  return items.filter(it => !motivoBloqueo(it, now)).length;
+  // (BANDEJA-AL-TIEMPO) Lo sin-borrador-por-viejo no cuenta: no
+  // espera ningún toque (es la carga que el dueño mandó sacar).
+  return items.filter(it => !it.sin_borrador && !motivoBloqueo(it, now)).length;
 }
 
 // (CAMPANA-LIMPIABLE) La marca de lectura de las novedades: el
@@ -1129,6 +1261,10 @@ async function approveTanda(db, uid, tandaId, deps) {
 
   let cortoPorPermiso = false;
   for (const it of items) {
+    // (BANDEJA-AL-TIEMPO) Lo que entró sin borrador por viejo no
+    // es «esperando dato»: está fuera de la cola, no se cuenta ni
+    // se toca.
+    if (it.sin_borrador) continue;
     if (!String(it.draft || '').trim()) { out.esperando_dato++; continue; }
     if (cortoPorPermiso) {
       db.prepare(`UPDATE bandeja_items SET estado = 'sin_permiso', note = ?, updated_at = datetime('now') WHERE id = ?`).run(NOTA_PERMISO, it.id);
@@ -1175,7 +1311,9 @@ async function approveTanda(db, uid, tandaId, deps) {
 }
 
 module.exports = {
-  initBandejaTables, clasificar, esErrorPermiso, esErrorToken,
+  initBandejaTables, clasificar, esOfertaComercial, esTardioParaBorrador,
+  FRESCURA_BORRADOR_MS, NOTA_SIN_BORRADOR_VIEJO, NOTA_OFERTA_DM, NOTA_OFERTA_COMENTARIO,
+  esErrorPermiso, esErrorToken,
   pollBandeja, getBandeja, refreshTanda, editItem, dismissItem, undismissItem,
   approveTanda, countAcciones, novedades, defaultFetchers,
   conteoCampana, marcarNovedadesVistas, borrarNovedades,
