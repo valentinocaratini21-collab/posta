@@ -40,13 +40,13 @@ const mppJs = fs.readFileSync(path.join(ROOT, 'morning-post-push.js'), 'utf8');
 const appJs = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const idxEs = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
-ok(srvJs.includes("const BUILD_ID = '20261105-v1467';"), 'A1 · BUILD_ID v1467 en server.js');
-ok(appJs.includes("const PZ_BUILD = '20261105-v1467';"), 'A2 · PZ_BUILD v1467 en app.js (paridad)');
-ok(idxEs.includes('app.js?v=1041'), 'A3 · app.js?v=1041 en el index ES');
-ok(idxEs.includes('styles.css?v=20261465'), 'A4 · styles.css no lo toca este lote (queda el ?v= del HEAD, 20261465 de BORDES v1465)');
+ok(srvJs.includes("const BUILD_ID = '20261105-v1491';"), 'A1 · BUILD_ID v1491 en server.js (re-anclado por PUSH-HORA-ARGENTINA)');
+ok(appJs.includes("const PZ_BUILD = '20261105-v1491';"), 'A2 · PZ_BUILD v1491 en app.js (paridad, re-anclado)');
+ok(idxEs.includes('app.js?v=1064'), 'A3 · app.js?v=1064 en el index ES (re-anclado)');
+ok(idxEs.includes('styles.css?v=20261490'), 'A4 · styles.css no lo toca este lote (queda el ?v= del HEAD, 20261490 de FEED-COMO-INSTAGRAM v1490)');
 ok(srvJs.includes("app.get('/api/admin/push/morning', requireAdminToken"), 'A5 · ruta GET /api/admin/push/morning tras requireAdminToken');
-ok(srvJs.includes('morningPostPush.morningPushStatus(db, { tzOf: userTz })'), 'A6 · el endpoint sirve morningPushStatus con tzOf = userTz (zona del negocio)');
-ok(schJs.includes('tzOf: tzOfFn') && schJs.includes("typeof srv.userTz === 'function'"), 'A7 · el barrido matutino pasa tzOf (srv.userTz) al módulo');
+ok(srvJs.includes('morningPostPush.morningPushStatus(db, { tzOf: userPushTz })'), 'A6 · el endpoint sirve morningPushStatus con tzOf = userPushTz (zona efectiva de la push — re-pin PUSH-HORA-ARGENTINA v1491: antes userTz)');
+ok(schJs.includes('tzOf: tzOfFn') && schJs.includes("typeof srv.userPushTz === 'function'"), 'A7 · el barrido matutino pasa tzOf (srv.userPushTz — re-pin PUSH-HORA-ARGENTINA v1491: antes srv.userTz) al módulo');
 ok(mppJs.includes('function morningPushStatus') && mppJs.includes('function inCatchUpWindow') && mppJs.includes('function resolveTz'), 'A8 · el módulo define morningPushStatus, inCatchUpWindow y resolveTz');
 for (const m of ['sin_post_hoy', 'sin_suscripcion', 'publicacion_detenida', 'no_enviada']) {
   ok(mppJs.includes("'" + m + "'"), 'A9 · motivo «' + m + '» presente en el módulo');
@@ -171,7 +171,7 @@ async function main() {
       try { const rr = await fetch(`http://127.0.0.1:${PORT}/api/version`); if (rr.ok) version = await rr.json(); } catch (e) {}
       if (!version) await sleep(500);
     }
-    ok(!!version && version.build === '20261105-v1467', 'C1 · el servidor del árbol bootea con BUILD 20261105-v1467', version ? String(version.build) : 'sin boot');
+    ok(!!version && version.build === '20261105-v1491', 'C1 · el servidor del árbol bootea con BUILD 20261105-v1491 (re-anclado)', version ? String(version.build) : 'sin boot');
     if (version) {
       const noTok = await fetch(`http://127.0.0.1:${PORT}/api/admin/push/morning`);
       ok(noTok.status === 403, 'C2 · el endpoint sin token admin → 403');

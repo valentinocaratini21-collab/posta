@@ -2037,6 +2037,22 @@ try { db.exec(`ALTER TABLE users ADD COLUMN week_share_on INTEGER DEFAULT 0`); }
 // el riel de cobro cae al respaldo de siempre (país del aparato). Cuando
 // existe, MANDA sobre el aparato para el precio y el riel del plan único.
 try { db.exec(`ALTER TABLE users ADD COLUMN business_country TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+// (LOTE PUSH-HORA-ARGENTINA · 2026-12-02 · orden del dueño 11:22 «En
+// argentina, la push tiene que ser 9am de argentina y 7pm de
+// argentina») Zona horaria SOLO de las pushes temporizadas (la de la
+// mañana): desacopla el RELOJ de las pushes del país de facturación.
+// business_country sigue mandando el riel de pago (v1410) y la zona
+// del negocio (HORA-DEL-NEGOCIO) para todo lo demás; push_tz, cuando
+// trae una zona IANA válida, manda SOLO sobre el reloj de la push de
+// la mañana (userPushTz en server.js). '' = sin override: la push
+// sigue la zona del negocio, como hasta hoy — ningún cliente cambia
+// de comportamiento por esta columna.
+try { db.exec(`ALTER TABLE users ADD COLUMN push_tz TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+// Seed de la casa (idempotente, solo sobre el vacío): las cuentas de
+// la casa — 12 (ES) y 138 (EN) — reciben sus pushes en hora argentina
+// por orden del dueño, aunque su país de negocio siga siendo US (su
+// riel de pago NO se toca). Ningún otro usuario se siembra.
+try { db.exec(`UPDATE users SET push_tz = 'America/Argentina/Buenos_Aires' WHERE id IN (12, 138) AND COALESCE(push_tz, '') = ''`); } catch (e) {}
 // (LOTE PRECIO-ESPECIAL) Precio especial fijado A MANO por el dueño
 // desde el conserje, por negocio: reemplaza la base (fundador o
 // estándar) del plan único de Posty y suprime los multiplicadores

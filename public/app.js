@@ -3645,7 +3645,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1490';
+const PZ_BUILD = '20261105-v1491';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4317,6 +4317,11 @@ async function refreshSession(force) {
       // como respaldo aunque la sesión ya fuera otra.
       if (ident !== PZ_CACHE_USER) { pzCacheClear(); PZ_CACHE_USER = ident; try { HOME_PROF = null; HOME_PROF_UID = null; HF_CUR_PROF = null; HF_CUR_PROF_UID = null; } catch (e) {} }
       PZ_SESS_AT = Date.now();
+      // (LOTE PUSH-HORA-ARGENTINA) Con la sesión resuelta, este
+      // dispositivo refresca su token push (auto-reparación al abrir:
+      // si la app se reinstaló, el token de ESTA instalación llega al
+      // servidor con la sesión ya puesta). Silencioso, no bloquea.
+      try { if (user && typeof pzPushRefreshOnOpen === 'function') pzPushRefreshOnOpen(); } catch (e) {}
       return;
     } catch (e) {
       lastErr = e;
@@ -11333,6 +11338,60 @@ function pzPushRowPending() {
 function pzPushRowDenied() {
   if (pzNativePush()) return pzNativePermState() === 'denied';
   try { return pushPerm() === 'denied'; } catch (e) { return false; }
+}
+// (LOTE PUSH-HORA-ARGENTINA · 2026-12-02) Estado REAL de las
+// notificaciones EN ESTE dispositivo — el que muestra Ajustes. El
+// servidor puede guardar filas de instalaciones anteriores: lo que
+// manda acá es el permiso de este aparato y si ESTE aparato ya
+// registró su token (el localStorage lo marca solo tras el POST ok).
+// kinds: 'on' (permiso + este dispositivo registrado) ·
+// 'unregistered' (permiso dado pero este dispositivo todavía no
+// registró su token — el caso de borrar y reinstalar la app: el
+// botón dice «Registrar este teléfono») · 'off' (permiso sin pedir:
+// el botón dice «Activar notificaciones») · 'denied' (negado: se
+// arregla en los ajustes del teléfono) · 'unsupported'.
+function pzPushDeviceState() {
+  try {
+    if (pzNativePush()) {
+      const perm = pzNativePermState();
+      if (perm === 'denied') return { kind: 'denied', native: true };
+      if (perm !== 'granted') return { kind: 'off', native: true };
+      let tok = '';
+      try { tok = localStorage.getItem('pz-native-token') || ''; } catch (e) {}
+      if (tok && !pzNativePendGet()) return { kind: 'on', native: true };
+      return { kind: 'unregistered', native: true };
+    }
+    if (!pushSupported()) return { kind: 'unsupported', native: false };
+    const perm = pushPerm();
+    if (perm === 'denied') return { kind: 'denied', native: false };
+    if (perm !== 'granted') return { kind: 'off', native: false };
+    let sub = '';
+    try { sub = localStorage.getItem('push-sub') || ''; } catch (e) {}
+    return sub ? { kind: 'on', native: false } : { kind: 'unregistered', native: false };
+  } catch (e) { return { kind: 'off', native: false }; }
+}
+// (LOTE PUSH-HORA-ARGENTINA) Auto-reparación al abrir: con sesión
+// resuelta y permiso concedido, este dispositivo vuelve a presentar
+// su token (register → el listener lo guarda con pzNativeSaveToken)
+// y el servidor retira las filas nativas viejas del usuario al
+// recibirlo — borrar y reinstalar la app nunca más deja al servidor
+// apuntando a un token muerto. Silencioso, con freno de 60 s: sin
+// permiso concedido no llama a register() y nunca pide permiso acá
+// (pedirlo es del botón de Ajustes y de la tarjeta amable).
+let PZ_PUSH_REFRESH_AT = 0;
+async function pzPushRefreshOnOpen() {
+  try {
+    if (!pzNativePush()) return { ok: false, reason: 'web' };
+    const now = Date.now();
+    if (PZ_PUSH_REFRESH_AT && now - PZ_PUSH_REFRESH_AT < 60000) return { ok: false, reason: 'reciente' };
+    PZ_PUSH_REFRESH_AT = now;
+    if (pzNativePermState() !== 'granted') return { ok: false, reason: 'sin_permiso' };
+    const PN = pzNativePlugin();
+    if (!PN) return { ok: false, reason: 'unsupported' };
+    try { await PN.register(); } catch (e) { return { ok: false, reason: 'register' }; }
+    try { await pzNativeFlushPendiente(); } catch (e) {}
+    return { ok: true };
+  } catch (e) { return { ok: false, reason: 'error' }; }
 }
 // (LOTE PUSHFIX) Cola del token nativo: el token se guarda en local
 // ANTES del POST y nunca se descarta. Si el POST falla (sin sesión, sin

@@ -5492,6 +5492,14 @@ app.post('/api/push/subscribe', requireAuth, (req, res) => {
       db.prepare(`INSERT INTO push_subscriptions (user_id, endpoint, keys_json, transport)
         VALUES (?,?,?,?)
         ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, keys_json = excluded.keys_json, transport = excluded.transport`).run(req.session.userId, tok, '{}', t);
+      // (LOTE PUSH-HORA-ARGENTINA · auto-reparación) El token que el
+      // dispositivo PRESENTA en sesión es el vivo: las demás filas
+      // nativas del MISMO transporte de este usuario son de
+      // instalaciones anteriores (tras borrar y reinstalar la app, la
+      // fila vieja quedaba para siempre y el servidor seguía
+      // apuntando a un token muerto). Se retiran en el acto. Las
+      // webpush no se tocan: cada navegador es un dispositivo válido.
+      try { db.prepare('DELETE FROM push_subscriptions WHERE user_id = ? AND transport = ? AND endpoint != ?').run(req.session.userId, t, tok); } catch (e) {}
       return res.json({ ok: true, transport: t });
     }
     if (!endpoint || typeof endpoint !== 'string' || !endpoint.startsWith('https://')) {
@@ -11662,12 +11670,13 @@ app.post('/api/admin/push/test', requireAdminToken, express.json(), async (req, 
 // si la push de hoy ya salió (enviada, con post_id y sent_at) o el
 // motivo (sin_post_hoy | sin_suscripcion | publicacion_detenida |
 // no_enviada, con en_repesca si la repesca todavía corre). La zona
-// de cada cuenta es la del negocio (userTz = zonaDelNegocio), la
-// misma que usa el envío. Restaura el endpoint del lote del 6/11,
-// perdido en el corte del 22/11.
+// de cada cuenta es la EFECTIVA de la push (userPushTz: el override
+// users.push_tz manda cuando existe — LOTE PUSH-HORA-ARGENTINA —; si
+// no, la del negocio), la misma que usa el envío. Restaura el
+// endpoint del lote del 6/11, perdido en el corte del 22/11.
 app.get('/api/admin/push/morning', requireAdminToken, (req, res) => {
   try {
-    res.json(morningPostPush.morningPushStatus(db, { tzOf: userTz }));
+    res.json(morningPostPush.morningPushStatus(db, { tzOf: userPushTz }));
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
 });
 // 📣 PRUEBA SOCIAL REAL (v370): los casos y su estado, SOLO LECTURA —
@@ -26435,6 +26444,22 @@ function zonaDelNegocio(uid) {
 }
 function userTz(userId) {
   return zonaDelNegocio(userId);
+}
+// ---------- (LOTE PUSH-HORA-ARGENTINA · 2026-12-02 · orden del dueño 11:22) ----------
+// El reloj de las pushes se desacopla del país de facturación: la push
+// de la mañana (la única temporizada por zona) sale a las 9:00 de
+// users.push_tz cuando la cuenta trae una zona IANA válida ahí; si no,
+// manda la zona del negocio de siempre (userTz). El país del negocio
+// NO se toca: sigue mandando el riel de pago (v1410) y la zona de todo
+// lo demás. La casa (12 ES · 138 EN) trae push_tz argentina sembrada
+// en db.js: sus pushes caen 9:00 ART aunque su país siga US.
+function userPushTz(uid) {
+  try {
+    const r = db.prepare('SELECT push_tz FROM users WHERE id = ?').get(uid);
+    const z = r && r.push_tz ? String(r.push_tz).trim() : '';
+    if (z && zonaIanaValida(z)) return z;
+  } catch (e) { /* sin columna o sin fila: manda la zona del negocio */ }
+  return userTz(uid);
 }
 // UTC ISO → "AAAA-MM-DD HH:MM" en la zona del cliente (para la agenda que ve el chat).
 function wallInTz(iso, tz) {
@@ -51659,7 +51684,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1490';
+const BUILD_ID = '20261105-v1491';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
@@ -52354,4 +52379,4 @@ async function refreshAnalysesSweep(opts = {}) {
   return summary;
 }
 
-module.exports = { trialLogoIntegracion, LOGO_INT_PROMPT, LOGO_INT_REF_NOTE, logoSuperficieParaRubro, logoIntPromptEstrategico, nextWeekSweep, generateWeekDrafts, nextWeekEligible, planOrTrialOk, userOnHold, maybeStartRebuild, revalidateReferralDiscount, maybeReferralNudge, conceptShotGenerate: conceptShotGenerateQueued, autoArmWeek, scheduleAllDrafts, autoWeekEnabled, bilingualWeekEnabled, assignScheduleSlots, acceptAllDrafts, retrySweepFailures, backfillThisWeek, albumRitualSweep, albumRefsForPiece, runWeeklyIdeasLoop, runIdeasForUser, gridPatternFor, computeGridPattern, composeWeekFeed, planWeekTextModes, weekTextModeFor, kindOfTipo, runWeeklyDigestRefresh: refreshDigestsSweep, runWeeklyAnalysisRefresh: refreshAnalysesSweep, runPostpayIdea24Sweep, characterBlocksDelivery, ensureTodayPost, serieFeedSweep, rescateSemanaSweep, lineaManoSweep, trustLevel2Sweep, normalizarEstrategia, leerEstrategiaSemana, estrategiaSemanaParaBrief, estrategiaPorqueParaPos, aplicarEstrategiaAPicks, qaHeadlineFallbacks, homeRecentsUnion, homeLiveGridComplete, userTz, mejorPosteoSemanaDe };
+module.exports = { trialLogoIntegracion, LOGO_INT_PROMPT, LOGO_INT_REF_NOTE, logoSuperficieParaRubro, logoIntPromptEstrategico, nextWeekSweep, generateWeekDrafts, nextWeekEligible, planOrTrialOk, userOnHold, maybeStartRebuild, revalidateReferralDiscount, maybeReferralNudge, conceptShotGenerate: conceptShotGenerateQueued, autoArmWeek, scheduleAllDrafts, autoWeekEnabled, bilingualWeekEnabled, assignScheduleSlots, acceptAllDrafts, retrySweepFailures, backfillThisWeek, albumRitualSweep, albumRefsForPiece, runWeeklyIdeasLoop, runIdeasForUser, gridPatternFor, computeGridPattern, composeWeekFeed, planWeekTextModes, weekTextModeFor, kindOfTipo, runWeeklyDigestRefresh: refreshDigestsSweep, runWeeklyAnalysisRefresh: refreshAnalysesSweep, runPostpayIdea24Sweep, characterBlocksDelivery, ensureTodayPost, serieFeedSweep, rescateSemanaSweep, lineaManoSweep, trustLevel2Sweep, normalizarEstrategia, leerEstrategiaSemana, estrategiaSemanaParaBrief, estrategiaPorqueParaPos, aplicarEstrategiaAPicks, qaHeadlineFallbacks, homeRecentsUnion, homeLiveGridComplete, userTz, userPushTz, mejorPosteoSemanaDe };

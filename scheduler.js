@@ -787,6 +787,11 @@ function startScheduler(db) {
   // reglas viven en morning-post-push.js). Y la zona que manda es
   // la del NEGOCIO: se pasa tzOf = userTz (= zonaDelNegocio de
   // HORA-DEL-NEGOCIO), igual que en el barrido de weekly-pushes.
+  // (LOTE PUSH-HORA-ARGENTINA · 2026-12-02) El tzOf pasa a ser
+  // userPushTz: el override users.push_tz (la casa corre en hora
+  // argentina por orden del dueño) manda sobre la zona del negocio
+  // SOLO para esta push; sin override, userPushTz ES userTz y nada
+  // cambia. El barrido semanal sigue con userTz, como hasta hoy.
   try {
     const mpp = require('./morning-post-push');
     cron.schedule('*/15 * * * *', () => {
@@ -800,7 +805,8 @@ function startScheduler(db) {
         const srv = require('./server');
         if (srv) {
           if (typeof srv.ensureTodayPost === 'function') ensureFn = srv.ensureTodayPost;
-          if (typeof srv.userTz === 'function') tzOfFn = srv.userTz;
+          if (typeof srv.userPushTz === 'function') tzOfFn = srv.userPushTz;
+          else if (typeof srv.userTz === 'function') tzOfFn = srv.userTz;
         }
       } catch (e) {}
       mpp.sendMorningPostPush(db, { ensureTodayPost: ensureFn, tzOf: tzOfFn }).catch((e) => console.error('[morning-post-push]', e.message));

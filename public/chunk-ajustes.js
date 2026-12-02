@@ -146,6 +146,7 @@ function ajustesView() {
       <div class="row" data-ajnav="ritmo"><span class="k">${ajEn ? 'Posting rhythm' : 'Ritmo de posteos'}</span><span class="v" id="ajStRitmoMenu"></span><span class="chev">›</span></div>
       <div class="row" data-ajnav="horario"><span class="k">${ajEn ? 'Posting time' : 'Horario de posteo'}</span><span class="v" id="ajStHorarioMenu"></span><span class="chev">›</span></div>
       <div class="row" data-ajnav="notif"><span class="k">${ajEn ? 'Alerts' : 'Avisos'}</span><span class="v">${ajEn ? 'Before every post' : 'Antes de cada posteo'}</span><span class="st st-ok" id="rsAvisosChip">…</span><span class="chev">›</span></div>
+      <div class="row" data-ajnav="notif"><span class="k">${ajEn ? 'Notifications' : 'Notificaciones'}</span><span class="v" id="rsNotifVal">${ajEn ? 'Loading…' : 'Cargando…'}</span><span class="st st-off" id="rsNotifChip">…</span><span class="chev">›</span></div>
     </div>
     <div class="sec-head"><h2>${ajEn ? 'Connections' : 'Conexiones'}</h2></div>
     <div class="know">
@@ -1101,6 +1102,32 @@ function bindSettings() {
   // El aviso antes de publicar lo sigue pintando loadAp (su botón vive ahora
   // en esta tarjeta, con los mismos ids: btnPreNotifyToggle/preNotifyStatus).
   const loadNotifyPrefs = async () => {
+    // (LOTE PUSH-HORA-ARGENTINA · 2026-12-02) La fila «Notificaciones»
+    // del menú y el bloque de la sección muestran el estado REAL DE
+    // ESTE DISPOSITIVO (pzPushDeviceState de app.js: permiso de este
+    // aparato + si este aparato registró su token), no el «hay alguna
+    // fila en el servidor»: tras borrar y reinstalar la app, la fila
+    // vieja hacía que Ajustes dijera «activadas» sin botón para
+    // registrar este teléfono — el dueño lo buscó y no existía.
+    const ajDevState = () => { try { return (typeof pzPushDeviceState === 'function') ? pzPushDeviceState() : null; } catch (e) { return null; } };
+    const paintNotifRow = (ds) => {
+      try {
+        const v = $('#rsNotifVal'), c = $('#rsNotifChip');
+        if (!v && !c) return;
+        const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+        const map = {
+          on: [en ? 'On this phone' : 'En este teléfono', en ? 'On' : 'Activadas', 'st-ok'],
+          unregistered: [en ? "This phone isn't registered" : 'Este teléfono sin registrar', en ? 'Not registered' : 'Sin registrar', 'st-off'],
+          off: [en ? 'Off' : 'Sin activar', en ? 'Turn on' : 'Activar', 'st-off'],
+          denied: [en ? 'Off in phone settings' : 'Apagadas en el teléfono', en ? 'Off' : 'Apagadas', 'st-off'],
+          unsupported: [en ? 'Not available here' : 'No disponible acá', '—', 'st-off'],
+        };
+        const m = map[ds && ds.kind] || map.off;
+        if (v) v.textContent = m[0];
+        if (c) { c.textContent = m[1]; c.className = 'st ' + m[2]; }
+      } catch (e) {}
+    };
+    paintNotifRow(ajDevState());
     try {
       const r = await api.get('/api/settings/notify-prefs');
       if (!r || !r.ok) { const off0 = $('#ajPushOff'), on0 = $('#ajPushOn'); if (off0) off0.style.display = ''; if (on0) on0.style.display = 'none'; return; }
@@ -1108,10 +1135,23 @@ function bindSettings() {
       // Notificaciones; solo cambia su interior: sin suscripción NATIVA
       // (apns/fcm) muestra el botón — una suscripción web NO lo esconde —;
       // con suscripción nativa muestra el estado Activado.
+      // (LOTE PUSH-HORA-ARGENTINA) Con estado del dispositivo legible,
+      // manda ÉL: «Activado» solo si ESTE teléfono está registrado;
+      // permiso dado sin registro muestra el botón «Registrar este
+      // teléfono». ajPushNativeOn queda de respaldo sin el helper.
       const off = $('#ajPushOff'), on = $('#ajPushOn');
-      const nativeOn = ajPushNativeOn(r);
+      const ds0 = ajDevState();
+      const nativeOn = ds0 ? (ds0.kind === 'on') : ajPushNativeOn(r);
       if (off) off.style.display = nativeOn ? 'none' : '';
       if (on) on.style.display = nativeOn ? '' : 'none';
+      paintNotifRow(ds0);
+      if (ds0 && ds0.kind === 'unregistered') {
+        const en2 = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+        const t2 = $('#ajPushOffTxt'), h2 = $('#ajPushOffHint'), b2 = $('#btnPushEnable');
+        if (t2) t2.textContent = en2 ? 'Your phone already said yes to notifications, but this phone is not registered yet to receive them.' : 'Tu celu ya aceptó las notificaciones, pero este teléfono todavía no quedó registrado para recibirlas.';
+        if (h2) h2.textContent = en2 ? 'Tap the button and this phone gets registered right away.' : 'Tocá el botón y este teléfono queda registrado en el momento.';
+        if (b2) b2.textContent = en2 ? 'Register this phone' : 'Registrar este teléfono';
+      }
       // (LOTE PUSH-FUNCIONANDO) Permiso negado: iOS no vuelve a preguntar,
       // así que el botón no puede reintentarlo. Ajustes lo dice claro desde
       // el primer render — con el camino exacto donde se arregla — en vez
@@ -1176,7 +1216,19 @@ function bindSettings() {
         if ((typeof pzPushRowDenied === 'function') && pzPushRowDenied()) { pzPushErrMostrar({ ok: false, reason: 'denied' }); return; }
         btnPush.disabled = true;
         try {
-          if (typeof pushEnableFlow === 'function') {
+          // (LOTE PUSH-HORA-ARGENTINA) «Registrar este teléfono»: el
+          // permiso ya está dado — no va la tarjeta ni el pedido de
+          // permiso; se registra directo (nativo: pzNativeSubscribe;
+          // web: pushDoSubscribe) y el servidor retira las filas
+          // nativas viejas del usuario al recibir este token.
+          const dsB = ajDevState();
+          if (dsB && dsB.kind === 'unregistered') {
+            const pr = dsB.native
+              ? (typeof pzNativeSubscribe === 'function' ? await pzNativeSubscribe() : { ok: false, reason: 'error' })
+              : (typeof pushDoSubscribe === 'function' ? await pushDoSubscribe() : { ok: false, reason: 'error' });
+            if (pr && pr.ok) { pzPushErrMostrar(pr); await loadNotifyPrefs(); }
+            else pzPushErrMostrar(pr || { ok: false, reason: 'error' });
+          } else if (typeof pushEnableFlow === 'function') {
             const pr = await pushEnableFlow();
             if (pr && pr.ok) { pzPushErrMostrar(pr); await loadNotifyPrefs(); }
             else pzPushErrMostrar(pr || { ok: false, reason: 'error' });
