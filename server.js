@@ -31459,6 +31459,9 @@ app.get('/api/ig/unified/callback', async (req, res) => {
 // muestra como "próximamente". Publicar es SIEMPRE a pedido del usuario desde
 // un posteo existente; sin la auditoría de Direct Post de TikTok, lo que sale
 // queda en privado (SELF_ONLY) — el módulo respeta lo que creator_info ofrece.
+// LOTE TIKTOK-PREVIA: publicar pasa por la pantalla previa — el endpoint
+// exige las elecciones del dueño (privacidad elegida a mano desde
+// creator_info fresco) y las guarda como su preferencia semanal.
 const tiktok = require('./tiktok');
 const tiktokSemanal = require('./tiktok-semanal'); // TikTok semanal opt-in (Lote 7)
 const google = require('./google');
@@ -31469,7 +31472,7 @@ const tnInstall = require('./tn-install');
 app.get('/api/tiktok/status', requireAuth, (req, res) => {
   const acc = tiktok.getAccount(db, req.session.userId);
   // Semanal (Lote 7): campos aditivos, no cambian la forma que ya lee la UI manual.
-  let sem = { optin: false, audited: false, today: 0, last: [] };
+  let sem = { optin: false, audited: false, today: 0, last: [], prefs: null };
   try {
     tiktokSemanal.ensureTables(db);
     sem = {
@@ -31477,6 +31480,7 @@ app.get('/api/tiktok/status', requireAuth, (req, res) => {
       audited: tiktokSemanal.isAudited(),
       today: tiktokSemanal.todayCount(db, req.session.userId),
       last: tiktokSemanal.lastPublishes(db, req.session.userId, 5),
+      prefs: tiktokSemanal.getPrefs(db, req.session.userId),
     };
   } catch (e) { /* el status nunca bloquea por lo semanal */ }
   res.json({
@@ -31495,6 +31499,64 @@ app.post('/api/tiktok/optin', requireAuth, (req, res) => {
     const v = tiktokSemanal.setOptin(db, req.session.userId, on);
     res.json({ ok: true, optin: v });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+
+// Pantalla previa a publicar (LOTE TIKTOK-PREVIA): creator_info FRESCO
+// para rendir la pantalla tal cual la exige la auditoría de Direct Post
+// (nickname, opciones de privacidad, interacciones deshabilitadas por el
+// creador, duración máxima) + las preferencias ya guardadas del dueño.
+app.get('/api/tiktok/creator', requireAuth, async (req, res) => {
+  try {
+    if (!tiktok.configured()) return res.json({ configured: false, connected: false, creator: null, prefs: null });
+    const acc = tiktok.getAccount(db, req.session.userId);
+    if (!acc) return res.json({ configured: true, connected: false, creator: null, prefs: null });
+    const accessToken = await tiktok.getValidToken(db, req.session.userId);
+    if (!accessToken) return res.status(400).json({ error: 'Tu conexión con TikTok venció. Reconectala en Ajustes 🎵' });
+    const info = await tiktok.creatorInfo(accessToken);
+    const opts = Array.isArray(info.privacy_level_options) ? info.privacy_level_options : [];
+    let prefs = null;
+    try { prefs = tiktokSemanal.getPrefs(db, req.session.userId); } catch (e) { /* aditivo */ }
+    res.json({
+      configured: true,
+      connected: true,
+      creator: {
+        nickname: info.creator_nickname || '',
+        username: info.creator_username || acc.username || '',
+        avatar_url: info.creator_avatar_url || '',
+        privacy_level_options: opts,
+        comment_disabled: !!info.comment_disabled,
+        duet_disabled: !!info.duet_disabled,
+        stitch_disabled: !!info.stitch_disabled,
+        max_video_post_duration_sec: Number(info.max_video_post_duration_sec) || 0,
+        can_post: opts.length > 0,
+      },
+      prefs,
+    });
+  } catch (e) {
+    console.error('[tiktok/creator]', e.message);
+    res.status(502).json({ error: 'TikTok no respondió 😅 ' + String(e.message || '').slice(0, 140) });
+  }
+});
+
+// Guardar las elecciones que el dueño declaró en la pantalla previa como
+// su preferencia para el espejo semanal. Se validan contra creator_info
+// fresco: lo guardado es exactamente lo que TikTok ofrece para su cuenta.
+app.post('/api/tiktok/prefs', requireAuth, async (req, res) => {
+  try {
+    if (!tiktok.configured()) return res.status(503).json({ error: 'TikTok todavía no está activo en Posty. ¡Falta poquito! 🎵' });
+    if (!tiktok.getAccount(db, req.session.userId)) return res.status(400).json({ error: 'Conectá tu TikTok en Ajustes primero 🎵' });
+    const accessToken = await tiktok.getValidToken(db, req.session.userId);
+    if (!accessToken) return res.status(400).json({ error: 'Tu conexión con TikTok venció. Reconectala en Ajustes 🎵' });
+    const info = await tiktok.creatorInfo(accessToken);
+    let clean;
+    try { clean = tiktok.validateChoices(info, req.body || {}); }
+    catch (e) { return res.status(400).json({ error: e.message }); }
+    const saved = tiktokSemanal.setPrefs(db, req.session.userId, clean);
+    res.json({ ok: true, prefs: saved });
+  } catch (e) {
+    console.error('[tiktok/prefs]', e.message);
+    res.status(502).json({ error: 'No se pudieron guardar tus elecciones 😅 ' + String(e.message || '').slice(0, 140) });
+  }
 });
 
 app.get('/api/tiktok/connect', requireAuth, (req, res) => {
@@ -31543,6 +31605,7 @@ app.get('/api/tiktok/callback', async (req, res) => {
 app.post('/api/tiktok/disconnect', requireAuth, (req, res) => {
   tiktok.deleteAccount(db, req.session.userId);
   try { tiktokSemanal.setOptin(db, req.session.userId, false); } catch (e) {} // sin cuenta, sin semanal
+  try { tiktokSemanal.clearPrefs(db, req.session.userId); } catch (e) {} // sin cuenta, sin preferencias
   res.json({ ok: true });
 });
 
@@ -31556,26 +31619,50 @@ app.post('/api/tiktok/publish/:postId', requireAuth, async (req, res) => {
     if (!post.image_path) return res.status(400).json({ error: 'Ese posteo todavía no tiene imagen o video para compartir.' });
     const accessToken = await tiktok.getValidToken(db, req.session.userId);
     if (!accessToken) return res.status(400).json({ error: 'Tu conexión con TikTok venció. Reconectala en Ajustes 🎵' });
+    // Pantalla previa (LOTE TIKTOK-PREVIA): publicar exige las elecciones
+    // que el dueño hizo en la pantalla (privacidad elegida a mano, nunca
+    // un default del servidor). Sin elecciones no se publica nada.
+    const body = req.body || {};
+    const choices = {
+      privacy_level: body.privacy_level,
+      allow_comment: body.allow_comment === true || body.allow_comment === 1,
+      allow_duet: body.allow_duet === true || body.allow_duet === 1,
+      allow_stitch: body.allow_stitch === true || body.allow_stitch === 1,
+      brand_organic: body.brand_organic === true || body.brand_organic === 1,
+      brand_content: body.brand_content === true || body.brand_content === 1,
+    };
+    if (!choices.privacy_level) {
+      return res.status(400).json({ error: 'Elegí quién puede verlo en TikTok desde la pantalla de publicación 🎵' });
+    }
     const base = (process.env.BASE_URL || 'https://postycommunitymanager.com').replace(/\/$/, '');
     const abs = (p) => /^https?:\/\//i.test(p) ? p : base + (p.startsWith('/') ? p : '/' + p);
     const cap = String(post.caption || '').trim();
     const tags = String(post.hashtags || '').trim();
     const fullText = [cap, tags].filter(Boolean).join('\n');
+    const editedTitle = String(body.title || '').trim();
     const mt = String(post.media_type || 'image');
     let out;
-    if (mt === 'video' || /\.mp4($|\?)/i.test(post.image_path)) {
-      out = await tiktok.publishVideo({ accessToken, videoUrl: abs(post.image_path), title: fullText || 'Posteo de mi negocio' });
-    } else {
-      let paths = [post.image_path];
-      if (mt === 'carousel' && post.carousel_paths) {
-        try { const arr = JSON.parse(post.carousel_paths); if (Array.isArray(arr) && arr.length) paths = arr.map(String); } catch (e) { /* queda la portada */ }
+    try {
+      if (mt === 'video' || /\.mp4($|\?)/i.test(post.image_path)) {
+        out = await tiktok.publishVideo({ accessToken, videoUrl: abs(post.image_path), title: editedTitle || fullText || 'Posteo de mi negocio', choices });
+      } else {
+        let paths = [post.image_path];
+        if (mt === 'carousel' && post.carousel_paths) {
+          try { const arr = JSON.parse(post.carousel_paths); if (Array.isArray(arr) && arr.length) paths = arr.map(String); } catch (e) { /* queda la portada */ }
+        }
+        if (/\.png($|\?)/i.test(paths[0])) {
+          return res.status(400).json({ error: 'TikTok no acepta imágenes PNG 😅 Este posteo tiene un formato viejo: regenerá la imagen y probá de nuevo.' });
+        }
+        const firstLine = ((editedTitle || cap).split('\n')[0] || 'Mi negocio').slice(0, 90);
+        out = await tiktok.publishPhoto({ accessToken, imageUrls: paths.map(abs), title: firstLine, description: editedTitle || fullText, choices });
       }
-      if (/\.png($|\?)/i.test(paths[0])) {
-        return res.status(400).json({ error: 'TikTok no acepta imágenes PNG 😅 Este posteo tiene un formato viejo: regenerá la imagen y probá de nuevo.' });
-      }
-      const firstLine = (cap.split('\n')[0] || 'Mi negocio').slice(0, 90);
-      out = await tiktok.publishPhoto({ accessToken, imageUrls: paths.map(abs), title: firstLine, description: fullText });
+    } catch (e) {
+      if (e && e.code === 'tt_choices') return res.status(400).json({ error: e.message });
+      throw e;
     }
+    // Las elecciones de esta publicación quedan como la preferencia del
+    // dueño para el espejo semanal (nunca un default: son las suyas).
+    try { tiktokSemanal.setPrefs(db, req.session.userId, { ...choices, privacy_level: out.privacyLevel }); } catch (e) { /* la publicación ya salió */ }
     db.prepare('UPDATE posts SET tiktok_publish_id = ? WHERE id = ?').run(out.publishId, post.id);
     // Verificación diferida del estado real: TikTok procesa asincrónico y
     // publishStatus no tenía NINGÚN consumidor — un posteo rechazado del
@@ -51744,7 +51831,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1501';
+const BUILD_ID = '20261105-v1502';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

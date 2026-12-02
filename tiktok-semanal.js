@@ -14,6 +14,8 @@
 // ni tira el scheduler: queda fila failed y la función nunca lanza.
 // Solo videos: la API de publicación de TikTok es video (las fotos no van).
 // Sin opt-in, jamás se publica. Sin conexión, jamás se publica.
+// Sin preferencias declaradas por el dueño en la pantalla previa
+// (LOTE TIKTOK-PREVIA), jamás se publica: skipped 'sin_preferencias'.
 
 const DAILY_CAP = 15;
 
@@ -35,6 +37,58 @@ function ensureTables(db) {
     error TEXT DEFAULT '',
     created_at TEXT DEFAULT (datetime('now'))
   );`);
+  // Preferencias declaradas por el dueño en la pantalla previa
+  // (LOTE TIKTOK-PREVIA): el espejo semanal publica SOLO con estas
+  // elecciones — nunca con un default silencioso del servidor.
+  db.exec(`CREATE TABLE IF NOT EXISTS tiktok_prefs (
+    user_id INTEGER PRIMARY KEY,
+    privacy_level TEXT DEFAULT '',
+    allow_comment INTEGER DEFAULT 0,
+    allow_duet INTEGER DEFAULT 0,
+    allow_stitch INTEGER DEFAULT 0,
+    brand_organic INTEGER DEFAULT 0,
+    brand_content INTEGER DEFAULT 0,
+    updated_at TEXT DEFAULT (datetime('now'))
+  );`);
+}
+
+// Preferencias guardadas del dueño (las que declaró en la pantalla previa).
+// null = todavía no declaró ninguna: el automático NO publica.
+function getPrefs(db, userId) {
+  try {
+    const r = db.prepare('SELECT * FROM tiktok_prefs WHERE user_id = ?').get(userId);
+    if (!r || !r.privacy_level) return null;
+    return {
+      privacy_level: String(r.privacy_level),
+      allow_comment: r.allow_comment === 1,
+      allow_duet: r.allow_duet === 1,
+      allow_stitch: r.allow_stitch === 1,
+      brand_organic: r.brand_organic === 1,
+      brand_content: r.brand_content === 1,
+    };
+  } catch (e) { return null; }
+}
+
+// Guarda las elecciones tal cual las declaró el dueño. La validación fina
+// contra creator_info vive en tiktok.validateChoices (la hace la ruta);
+// acá solo se exige la forma mínima y la regla branded ≠ privado.
+function setPrefs(db, userId, choices) {
+  ensureTables(db);
+  const c = choices || {};
+  const privacy = String(c.privacy_level || '');
+  if (!privacy) throw new Error('Falta la privacidad elegida para TikTok.');
+  if (c.brand_content && privacy === 'SELF_ONLY') throw new Error('El contenido de marca no puede salir privado en TikTok.');
+  db.prepare(`INSERT INTO tiktok_prefs (user_id, privacy_level, allow_comment, allow_duet, allow_stitch, brand_organic, brand_content, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(user_id) DO UPDATE SET privacy_level=excluded.privacy_level, allow_comment=excluded.allow_comment,
+      allow_duet=excluded.allow_duet, allow_stitch=excluded.allow_stitch, brand_organic=excluded.brand_organic,
+      brand_content=excluded.brand_content, updated_at=datetime('now')`)
+    .run(userId, privacy, c.allow_comment ? 1 : 0, c.allow_duet ? 1 : 0, c.allow_stitch ? 1 : 0, c.brand_organic ? 1 : 0, c.brand_content ? 1 : 0);
+  return getPrefs(db, userId);
+}
+
+function clearPrefs(db, userId) {
+  try { ensureTables(db); db.prepare('DELETE FROM tiktok_prefs WHERE user_id = ?').run(userId); } catch (e) { /* nunca bloquea */ }
 }
 
 function getOptin(db, userId) {
@@ -107,8 +161,16 @@ async function publishWeeklyBestEffort(db, args, deps) {
     logRow(db, uid, pid, 'skipped', '', 'sin_video', '');
     return { skipped: 'sin_video' };
   }
+  // Puerta de preferencias (LOTE TIKTOK-PREVIA): sin elecciones declaradas
+  // por el dueño en la pantalla previa, el automático no publica — jamás
+  // con un default silencioso a público ni a privado.
+  const prefs = getPrefs(db, uid);
+  if (!prefs) {
+    logRow(db, uid, pid, 'skipped', '', 'sin_preferencias', '');
+    return { skipped: 'sin_preferencias' };
+  }
   try {
-    const out = await tt.publishVideo({ accessToken: token, videoUrl: args.videoUrl, title: args.title || 'Posteo de mi negocio' });
+    const out = await tt.publishVideo({ accessToken: token, videoUrl: args.videoUrl, title: args.title || 'Posteo de mi negocio', choices: prefs });
     const status = (out.privacyLevel === 'PUBLIC_TO_EVERYONE') ? 'published' : 'private';
     logRow(db, uid, pid, status, out.privacyLevel || '', '', out.publishId || '');
     return { ok: true, status, publishId: out.publishId || '', privacy: out.privacyLevel || '' };
@@ -120,5 +182,5 @@ async function publishWeeklyBestEffort(db, args, deps) {
 
 module.exports = {
   DAILY_CAP, isAudited, ensureTables, getOptin, setOptin, todayCount,
-  lastPublishes, publishWeeklyBestEffort,
+  lastPublishes, publishWeeklyBestEffort, getPrefs, setPrefs, clearPrefs,
 };

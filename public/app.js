@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1501';
+const PZ_BUILD = '20261105-v1502';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -20804,15 +20804,153 @@ async function ttEnhance() {
   } catch (e) {}
 }
 async function pcShareTikTok(id, btn) {
-  if (btn) { btn.disabled = true; btn.innerHTML = pzIc('music', 14) + ' Publicando…'; }
-  try {
-    const r = await api.post('/api/tiktok/publish/' + encodeURIComponent(id), {});
-    postToast({ text: (r && r.message) || '🎵 ¡Compartido en TikTok!', ms: 6000 });
-    try { render(); } catch (e) {}
-  } catch (e) {
-    postToast({ text: '😅 ' + ((e && e.message) || 'No se pudo compartir en TikTok'), ms: 6000 });
-    if (btn) { btn.disabled = false; btn.innerHTML = pzIc('music', 14) + ' Compartir en TikTok'; }
-  }
+  // (LOTE TIKTOK-PREVIA) Compartir ya no publica en un toque: abre la
+  // pantalla previa que la auditoría de Direct Post exige (creator_info
+  // fresco, privacidad elegida a mano, toggles y disclosure).
+  pcOpenTikTokSheet(id);
+}
+// --- Pantalla previa a publicar en TikTok (LOTE TIKTOK-PREVIA) ---
+// Cumple la UX oficial de la Content Posting API: nickname del creador
+// desde creator_info FRESCO, preview + título editable, selector de
+// privacidad construido SOLO con privacy_level_options y SIN default,
+// interacciones apagadas por defecto y grisadas según el creador, toggle
+// de contenido comercial apagado por defecto («Your brand»/«Branded
+// content», mínimo una si está encendido, branded nunca privado) y la
+// declaración de consentimiento con el texto exacto según el disclosure.
+// Las declaraciones citadas de TikTok van con su texto exacto en inglés
+// en los dos idiomas: son la declaración que el usuario acepta.
+const TT_CONSENT_BASE = "By posting, you agree to TikTok's Music Usage Confirmation";
+const TT_CONSENT_BRAND = "By posting, you agree to TikTok's Branded Content Policy and Music Usage Confirmation";
+const TT_BRANDED_NOT_PRIVATE = 'Branded content visibility cannot be set to private';
+function ttPrivacyLabel(v, en) {
+  const M = {
+    PUBLIC_TO_EVERYONE: ['Todos', 'Everyone'],
+    MUTUAL_FOLLOW_FRIENDS: ['Amigos (se siguen mutuamente)', 'Friends (mutual followers)'],
+    FOLLOWER_OF_CREATOR: ['Seguidores', 'Followers'],
+    SELF_ONLY: ['Solo yo', 'Only me'],
+  };
+  const p = M[v];
+  return p ? (en ? p[1] : p[0]) : String(v || '');
+}
+function pcOpenTikTokSheet(id) {
+  pcCloseSheet();
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  const bd = document.createElement('div');
+  bd.className = 'pcsheet-backdrop';
+  bd.innerHTML = `<div class="pcsheet pctt-sheet" data-post-id="${esc(String(id))}" role="dialog" aria-modal="true">
+    <div class="pcsheet-handle"></div>
+    <div class="pcsheet-title">${pzIc('music', 16)} ${en ? 'Share on TikTok' : 'Compartir en TikTok'}</div>
+    <div class="pctt-body"><div class="pcsheet-loading">${en ? 'Loading…' : 'Cargando…'}</div></div>
+    <div class="pcsheet-msg"></div>
+  </div>`;
+  document.body.appendChild(bd);
+  bd.addEventListener('click', (e) => { if (e.target === bd) pcCloseSheet(); });
+  const body = bd.querySelector('.pctt-body');
+  const msg = (t) => { const m = bd.querySelector('.pcsheet-msg'); if (m) m.textContent = t || ''; };
+  (async () => {
+    let cr = null, pr = null;
+    try { cr = await api.get('/api/tiktok/creator'); } catch (e) { cr = null; }
+    try { pr = await api.get('/api/posts/' + encodeURIComponent(id)); } catch (e) { pr = null; }
+    if (!document.body.contains(bd)) return;
+    const post = pr && pr.post;
+    if (!cr || !post) { body.innerHTML = `<div class="pcsheet-loading">${en ? 'Could not load the TikTok screen 😅' : 'No se pudo cargar la pantalla de TikTok 😅'}</div>`; return; }
+    if (!cr.configured || !cr.connected) {
+      body.innerHTML = `<div class="pcsheet-loading">${en ? 'Connect your TikTok in Settings → Connections to share your posts.' : 'Conectá tu TikTok en Ajustes → Conexiones para compartir tus posteos.'}</div>
+      <button type="button" class="pcsheet-close pctt-close">${en ? 'Close' : 'Cerrar'}</button>`;
+      body.querySelector('.pctt-close').onclick = () => pcCloseSheet();
+      return;
+    }
+    const c = cr.creator || {};
+    const nick = c.nickname || c.username || '';
+    if (!c.can_post || !(c.privacy_level_options || []).length) {
+      body.innerHTML = `<div style="font-size:13.5px;color:var(--txt);line-height:1.55;margin-bottom:10px">${pzIc('music', 15)} <b>@${esc(nick)}</b></div>
+      <div class="pcsheet-loading">${en ? "Your TikTok account can't post right now. Try again in a bit." : 'Tu cuenta de TikTok no puede publicar en este momento. Probá de nuevo en un rato.'}</div>
+      <button type="button" class="pcsheet-close pctt-close">${en ? 'Close' : 'Cerrar'}</button>`;
+      body.querySelector('.pctt-close').onclick = () => pcCloseSheet();
+      return;
+    }
+    const isV = String(post.media_type || '') === 'video' || /\.mp4($|\?)/i.test(String(post.image_path || ''));
+    const capFull = [String(post.caption || '').trim(), String(post.hashtags || '').trim()].filter(Boolean).join('\n');
+    const preview = !post.image_path ? ''
+      : isV ? `<video src="${esc(post.image_path)}"${post.cover_path ? ` poster="${esc(post.cover_path)}"` : ''} muted playsinline preload="metadata" style="width:100%;max-height:300px;border-radius:12px;background:#000"></video>`
+      : `<img src="${esc(post.image_path)}" alt="" style="width:100%;max-height:300px;object-fit:cover;border-radius:12px">`;
+    const disNote = en ? 'Disabled in your TikTok' : 'Deshabilitado en tu TikTok';
+    const tglRow = (k, label, dis) => `<label style="display:flex;align-items:center;gap:10px;padding:9px 2px;font-size:14px;font-weight:600;color:var(--txt);${dis ? 'opacity:.45' : ''}">
+      <input type="checkbox" class="pctt-tgl" data-k="${k}" ${dis ? 'disabled' : ''} style="width:19px;height:19px;flex:none"> <span>${label}${dis ? ` <small style="font-weight:500">· ${disNote}</small>` : ''}</span></label>`;
+    body.innerHTML = `
+      <div style="font-size:13.5px;color:var(--txt);margin-bottom:10px">${pzIc('music', 15)} ${en ? 'Posting as' : 'Publicás como'} <b>@${esc(nick)}</b></div>
+      ${preview}
+      <div style="font-size:12.5px;font-weight:700;color:var(--dim);margin:12px 0 4px">${en ? 'Title' : 'Título'}</div>
+      <textarea class="pcsheet-select pctt-title" rows="3" style="resize:vertical">${esc(capFull)}</textarea>
+      <div style="font-size:12.5px;font-weight:700;color:var(--dim);margin:12px 0 4px">${en ? 'Privacy' : 'Privacidad'}</div>
+      <select class="pcsheet-select pctt-privacy">
+        <option value="" selected>${en ? 'Choose who can see this…' : 'Elegí quién puede verlo…'}</option>
+        ${(c.privacy_level_options || []).map(v => `<option value="${esc(v)}">${esc(ttPrivacyLabel(v, en))}</option>`).join('')}
+      </select>
+      <div style="font-size:12.5px;font-weight:700;color:var(--dim);margin:12px 0 2px">${en ? 'Interactions' : 'Interacciones'}</div>
+      ${tglRow('comment', en ? 'Comments' : 'Comentarios', !!c.comment_disabled)}
+      ${isV ? tglRow('duet', 'Duet', !!c.duet_disabled) : ''}
+      ${isV ? tglRow('stitch', 'Stitch', !!c.stitch_disabled) : ''}
+      <label style="display:flex;align-items:center;gap:10px;padding:9px 2px;font-size:14px;font-weight:600;color:var(--txt)">
+        <input type="checkbox" class="pctt-commercial" style="width:19px;height:19px;flex:none"> <span>${en ? 'Commercial content' : 'Contenido comercial'}<small style="display:block;font-size:12px;font-weight:500;opacity:.62">${en ? 'This post promotes a brand, product or service' : 'Este posteo promociona una marca, producto o servicio'}</small></span></label>
+      <div class="pctt-brandbox" hidden style="margin:2px 0 4px 29px">
+        <label style="display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:13.5px;font-weight:600;color:var(--txt)">
+          <input type="checkbox" class="pctt-brand" data-k="organic" style="width:18px;height:18px;flex:none"> <span>Your brand<small style="display:block;font-size:12px;font-weight:500;opacity:.62">${en ? 'Promotes your own business — labeled "Promotional content"' : 'Promociona tu propio negocio — sale como «Contenido promocional»'}</small></span></label>
+        <label style="display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:13.5px;font-weight:600;color:var(--txt)">
+          <input type="checkbox" class="pctt-brand" data-k="content" style="width:18px;height:18px;flex:none"> <span>Branded content<small style="display:block;font-size:12px;font-weight:500;opacity:.62">${en ? 'Promotes a third-party brand — labeled "Paid partnership"' : 'Promociona una marca de terceros — sale como «Alianza pagada»'}</small></span></label>
+        <div class="pctt-brandnote" hidden style="font-size:12px;color:var(--dim);line-height:1.45;margin-top:2px">${en ? TT_BRANDED_NOT_PRIVATE : 'La visibilidad del contenido de marca no puede ser privada'}</div>
+      </div>
+      <div style="font-size:12px;color:var(--dim);line-height:1.45;margin-top:10px">${en ? 'TikTok may take a few minutes to process your video.' : 'TikTok puede tardar unos minutos en procesar el video.'}</div>
+      <div class="pctt-consent" style="font-size:12.5px;color:var(--txt);line-height:1.5;margin-top:10px">${TT_CONSENT_BASE}</div>
+      <button type="button" class="pcsheet-opt pctt-publish" disabled style="text-align:center;margin-top:12px;opacity:.5">${en ? 'Post to TikTok' : 'Publicar en TikTok'}</button>
+      <button type="button" class="pcsheet-close pctt-close">${en ? 'Cancel' : 'Cancelar'}</button>`;
+    const sel = body.querySelector('.pctt-privacy');
+    const comm = body.querySelector('.pctt-commercial');
+    const brandBox = body.querySelector('.pctt-brandbox');
+    const brandNote = body.querySelector('.pctt-brandnote');
+    const consent = body.querySelector('.pctt-consent');
+    const pubBtn = body.querySelector('.pctt-publish');
+    const selfOpt = sel.querySelector('option[value="SELF_ONLY"]');
+    const brandOn = (k) => { const b = body.querySelector('.pctt-brand[data-k="' + k + '"]'); return !!(b && b.checked); };
+    const sync = () => {
+      const commercial = !!comm.checked;
+      brandBox.hidden = !commercial;
+      const bc = commercial && brandOn('content');
+      if (selfOpt) selfOpt.disabled = bc;
+      if (bc && sel.value === 'SELF_ONLY') sel.value = '';
+      brandNote.hidden = !bc;
+      consent.textContent = bc ? TT_CONSENT_BRAND : TT_CONSENT_BASE;
+      const okPub = !!sel.value && (!commercial || brandOn('organic') || bc) && !(bc && sel.value === 'SELF_ONLY');
+      pubBtn.disabled = !okPub;
+      pubBtn.style.opacity = okPub ? '1' : '.5';
+    };
+    body.querySelectorAll('.pctt-tgl, .pctt-brand').forEach(x => x.addEventListener('change', sync));
+    comm.addEventListener('change', sync);
+    sel.addEventListener('change', sync);
+    sync();
+    body.querySelector('.pctt-close').onclick = () => pcCloseSheet();
+    pubBtn.onclick = async () => {
+      const tgl = (k) => { const b = body.querySelector('.pctt-tgl[data-k="' + k + '"]'); return !!(b && b.checked); };
+      pubBtn.disabled = true; pubBtn.textContent = en ? 'Posting…' : 'Publicando…'; msg('');
+      try {
+        const r = await api.post('/api/tiktok/publish/' + encodeURIComponent(id), {
+          title: body.querySelector('.pctt-title').value,
+          privacy_level: sel.value,
+          allow_comment: tgl('comment'),
+          allow_duet: isV ? tgl('duet') : false,
+          allow_stitch: isV ? tgl('stitch') : false,
+          brand_organic: comm.checked && brandOn('organic'),
+          brand_content: comm.checked && brandOn('content'),
+        });
+        pcCloseSheet();
+        postToast({ text: (r && r.message) || (en ? '🎵 Shared on TikTok!' : '🎵 ¡Compartido en TikTok!'), ms: 6000 });
+        try { render(); } catch (e) {}
+      } catch (e) {
+        msg('😅 ' + ((e && e.message) || (en ? 'Could not share on TikTok' : 'No se pudo compartir en TikTok')));
+        pubBtn.textContent = en ? 'Post to TikTok' : 'Publicar en TikTok'; sync();
+      }
+    };
+  })();
 }
 async function pcShareTikTokInbox(id, btn) {
   if (btn) { btn.disabled = true; btn.innerHTML = pzIc('download', 14) + ' Enviando…'; }

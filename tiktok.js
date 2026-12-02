@@ -133,44 +133,113 @@ async function pickPrivacy(accessToken) {
   return 'SELF_ONLY';
 }
 
+// ---- Elecciones del dueño en la pantalla previa (LOTE TIKTOK-PREVIA) ----
+// La auditoría de Direct Post exige que privacidad, interacciones y
+// disclosure comercial los elija EL USUARIO en la pantalla previa, sin
+// defaults del servidor. validateChoices contrasta lo elegido contra el
+// creator_info FRESCO: la privacidad tiene que estar entre las opciones
+// que TikTok ofrece para esa cuenta, lo que el creador tenga deshabilitado
+// en TikTok no se puede habilitar acá, y el contenido de marca (branded)
+// nunca puede salir privado. Lanza Error con code 'tt_choices'.
+function ttChoicesError(msg) { const e = new Error(msg); e.code = 'tt_choices'; return e; }
+
+function validateChoices(info, choices) {
+  if (!info || typeof info !== 'object') throw ttChoicesError('TikTok no devolvió la información del creador.');
+  const opts = Array.isArray(info.privacy_level_options) ? info.privacy_level_options : [];
+  if (!opts.length) throw ttChoicesError('Tu cuenta de TikTok no puede publicar en este momento.');
+  if (!choices || typeof choices !== 'object') throw ttChoicesError('Faltan tus elecciones para publicar en TikTok.');
+  const privacy = String(choices.privacy_level || '');
+  if (!privacy) throw ttChoicesError('Elegí quién puede ver el video en TikTok.');
+  if (!opts.includes(privacy)) throw ttChoicesError('Esa privacidad no está disponible para tu cuenta de TikTok.');
+  const out = {
+    privacy_level: privacy,
+    allow_comment: !!choices.allow_comment,
+    allow_duet: !!choices.allow_duet,
+    allow_stitch: !!choices.allow_stitch,
+    brand_organic: !!choices.brand_organic,
+    brand_content: !!choices.brand_content,
+  };
+  if (out.allow_comment && info.comment_disabled) throw ttChoicesError('Tenés los comentarios deshabilitados en TikTok.');
+  if (out.allow_duet && info.duet_disabled) throw ttChoicesError('Tenés los duetos deshabilitados en TikTok.');
+  if (out.allow_stitch && info.stitch_disabled) throw ttChoicesError('Tenés los cortes (stitch) deshabilitados en TikTok.');
+  if (out.brand_content && privacy === 'SELF_ONLY') throw ttChoicesError('El contenido de marca no puede salir privado en TikTok.');
+  return out;
+}
+
 // Direct Post de video desde una URL pública de nuestro dominio verificado.
-async function publishVideo({ accessToken, videoUrl, title }) {
+// Con `choices` (pantalla previa): se publica EXACTAMENTE lo que el dueño
+// eligió, validado contra creator_info fresco — ningún default del servidor.
+// Sin `choices` (camino legado): pickPrivacy como siempre.
+async function publishVideo({ accessToken, videoUrl, title, choices }) {
   if (!videoUrl) throw new Error('Falta la URL del video');
-  const privacy = await pickPrivacy(accessToken);
-  const data = await ttPost(accessToken, '/v2/post/publish/video/init/', {
-    post_info: {
+  let postInfo;
+  if (choices) {
+    const info = await creatorInfo(accessToken);
+    const c = validateChoices(info, choices);
+    postInfo = {
       title: String(title || '').slice(0, 2200),
-      privacy_level: privacy,
+      privacy_level: c.privacy_level,
+      disable_duet: !c.allow_duet,
+      disable_comment: !c.allow_comment,
+      disable_stitch: !c.allow_stitch,
+      brand_content_toggle: c.brand_content,
+      brand_organic_toggle: c.brand_organic,
+      video_cover_timestamp_ms: 1000,
+    };
+  } else {
+    postInfo = {
+      title: String(title || '').slice(0, 2200),
+      privacy_level: await pickPrivacy(accessToken),
       disable_duet: false,
       disable_comment: false,
       disable_stitch: false,
       video_cover_timestamp_ms: 1000,
-    },
+    };
+  }
+  const data = await ttPost(accessToken, '/v2/post/publish/video/init/', {
+    post_info: postInfo,
     source_info: { source: 'PULL_FROM_URL', video_url: videoUrl },
   });
   if (!data.publish_id) throw new Error('TikTok no devolvió el id de publicación');
-  return { publishId: data.publish_id, privacyLevel: privacy };
+  return { publishId: data.publish_id, privacyLevel: postInfo.privacy_level };
 }
 
 // Direct Post de foto(s): endpoint distinto (/content/init/), solo PULL_FROM_URL.
-async function publishPhoto({ accessToken, imageUrls, title, description }) {
+// Con `choices` (pantalla previa): lo elegido manda, validado contra
+// creator_info fresco (en fotos solo aplican comentarios y disclosure).
+async function publishPhoto({ accessToken, imageUrls, title, description, choices }) {
   const urls = (imageUrls || []).filter(Boolean).slice(0, 35);
   if (!urls.length) throw new Error('No hay imágenes para publicar');
-  const privacy = await pickPrivacy(accessToken);
-  const data = await ttPost(accessToken, '/v2/post/publish/content/init/', {
-    post_info: {
+  let postInfo;
+  if (choices) {
+    const info = await creatorInfo(accessToken);
+    const c = validateChoices(info, { ...choices, allow_duet: false, allow_stitch: false });
+    postInfo = {
       title: String(title || '').slice(0, 90),
       description: String(description || '').slice(0, 4000),
-      privacy_level: privacy,
+      privacy_level: c.privacy_level,
+      disable_comment: !c.allow_comment,
+      brand_content_toggle: c.brand_content,
+      brand_organic_toggle: c.brand_organic,
+      auto_add_music: true,
+    };
+  } else {
+    postInfo = {
+      title: String(title || '').slice(0, 90),
+      description: String(description || '').slice(0, 4000),
+      privacy_level: await pickPrivacy(accessToken),
       disable_comment: false,
       auto_add_music: true,
-    },
+    };
+  }
+  const data = await ttPost(accessToken, '/v2/post/publish/content/init/', {
+    post_info: postInfo,
     source_info: { source: 'PULL_FROM_URL', photo_cover_index: 0, photo_images: urls },
     post_mode: 'DIRECT_POST',
     media_type: 'PHOTO',
   });
   if (!data.publish_id) throw new Error('TikTok no devolvió el id de publicación');
-  return { publishId: data.publish_id, privacyLevel: privacy };
+  return { publishId: data.publish_id, privacyLevel: postInfo.privacy_level };
 }
 
 // Subida a la BANDEJA del dueño (scope video.upload): el video llega a
@@ -200,4 +269,5 @@ module.exports = {
   configured, buildAuthUrl, exchangeCode, refreshToken, fetchUserInfo,
   getAccount, saveAccount, deleteAccount, getValidToken,
   creatorInfo, publishVideo, publishVideoInbox, publishPhoto, publishStatus, SCOPES,
+  validateChoices,
 };

@@ -4,6 +4,9 @@
  * Cero red real: el módulo TikTok va por fake inyectado (deps.tiktok).
  * La puerta dura se prueba de verdad: sin TIKTOK_AUDITED=1 el camino
  * automático no toca la red (el fake cuenta llamadas) ni escribe filas.
+ * (LOTE TIKTOK-PREVIA: los caminos felices siembran las preferencias del
+ * dueño con setPrefs — sin ellas el automático salta 'sin_preferencias',
+ * que la suite del lote nuevo prueba a fondo.)
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -94,10 +97,12 @@ const savedAudit = process.env.TIKTOK_AUDITED;
     assert.equal(r.skipped, 'sin_token');
   });
 
-  // 5. Camino feliz PUBLIC.
+  // 5. Camino feliz PUBLIC. (LOTE TIKTOK-PREVIA: el automático exige las
+  // preferencias declaradas por el dueño; sin ellas salta sin_preferencias.)
   await ta('audit + optin + conexion + token: published PUBLIC', async () => {
     const db = freshDb();
     sem.setOptin(db, 1, true);
+    sem.setPrefs(db, 1, { privacy_level: 'PUBLIC_TO_EVERYONE' });
     const tt = fakeTt({ account: { access_token: 'x' }, privacy: 'PUBLIC_TO_EVERYONE' });
     const r = await sem.publishWeeklyBestEffort(db, { userId: 1, postId: 10, videoUrl: 'https://x/v.mp4', title: 't' }, { tiktok: tt });
     assert.equal(r.ok, true);
@@ -109,6 +114,7 @@ const savedAudit = process.env.TIKTOK_AUDITED;
   await ta('privacy SELF_ONLY: private', async () => {
     const db = freshDb();
     sem.setOptin(db, 1, true);
+    sem.setPrefs(db, 1, { privacy_level: 'SELF_ONLY' });
     const tt = fakeTt({ account: { access_token: 'x' }, privacy: 'SELF_ONLY' });
     const r = await sem.publishWeeklyBestEffort(db, { userId: 1, postId: 10, videoUrl: 'https://x/v.mp4', title: 't' }, { tiktok: tt });
     assert.equal(r.status, 'private');
@@ -118,6 +124,7 @@ const savedAudit = process.env.TIKTOK_AUDITED;
   await ta('publish tira: failed + fila, nunca lanza', async () => {
     const db = freshDb();
     sem.setOptin(db, 1, true);
+    sem.setPrefs(db, 1, { privacy_level: 'PUBLIC_TO_EVERYONE' });
     const tt = fakeTt({ account: { access_token: 'x' }, publishError: 'boom red' });
     const r = await sem.publishWeeklyBestEffort(db, { userId: 1, postId: 10, videoUrl: 'https://x/v.mp4', title: 't' }, { tiktok: tt });
     assert.equal(r.failed, true);
