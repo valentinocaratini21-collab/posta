@@ -1255,6 +1255,10 @@ try {
                 AND created_at IS NOT NULL AND created_at != ''`).run();
 } catch (e) { /* noop */ }
 try { db.exec(`ALTER TABLE users ADD COLUMN mp_base_amount INTEGER DEFAULT 0`); } catch (e) { /* ya existe */ }
+// (LOTE SOCIOS-CHOFERES) Socio de origen del alta (código del socio chofer
+// que trajo a la cuenta con su link/QR; '' = sin socio). Lo estampan las
+// altas; el panel del socio y la vista admin leen de acá.
+try { db.exec(`ALTER TABLE users ADD COLUMN ref_socio TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
 try { db.exec(`ALTER TABLE users ADD COLUMN mp_mult REAL DEFAULT 1`); } catch (e) { /* ya existe */ }
 // (v285) Stripe — espejo de las columnas MP para el cobro US (USD): customer y
 // suscripción del usuario + registro de eventos del webhook (idempotencia).

@@ -240,6 +240,11 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
 (function () {
   var LANG = 'es';
   var qs = new URLSearchParams(location.search);
+  // (LOTE SOCIOS-CHOFERES) El QR del socio aterriza acá con ?ref=<CODIGO>:
+  // el código queda guardado en este navegador y viaja en el alta
+  // invitada (guest/start) como socio, además de la cookie del servidor.
+  var qSocio = (qs.get('ref') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 24);
+  try { if (qSocio) localStorage.setItem('pz_socio_ref', qSocio); else qSocio = localStorage.getItem('pz_socio_ref') || ''; } catch (e) {}
   var TEST_KEY_QS = qs.get('test_key') ? ('?test_key=' + encodeURIComponent(qs.get('test_key'))) : '';
   var $ = function (id) { return document.getElementById(id); };
   var igEl = $('fIg'), webEl = $('fWeb'), emailEl = $('fEmail');
@@ -773,7 +778,7 @@ body{font-family:Montserrat,system-ui,sans-serif;background:var(--bg);color:var(
       var built = await buildFirstPost(ig, web);
       if (!built) { btn.disabled = false; btn.textContent = 'Ver mi semana planeada'; return; }
       showStatus('Entrando a tu producto…');
-      var gs = await postJSON('/api/guest/start' + TEST_KEY_QS, { ig: ig, email: email, domain: web, sin_web: noWeb ? 1 : 0, device: deviceId(), lang: LANG, tz: browserTz() });
+      var gs = await postJSON('/api/guest/start' + TEST_KEY_QS, { ig: ig, email: email, domain: web, sin_web: noWeb ? 1 : 0, device: deviceId(), lang: LANG, tz: browserTz(), socio: qSocio });
       if (!gs.ok) {
         if (gs.status === 409 || (gs.j && (gs.j.trial_used || gs.j.device_used))) {
           clearPending();

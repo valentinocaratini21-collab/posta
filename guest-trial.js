@@ -126,7 +126,7 @@ function findGuestByIdentity(db, igKey, domainKey) {
 // pero queda inerte — el reloj de 3 días arranca en la conexión de
 // Instagram (startTrialOnConnect), no en esta alta. NO verifica candados (el handler lo hace antes,
 // con allowlist y modo test): esta función solo persiste.
-function createGuest(db, { referralCode, lang, ig, domain, device, sinWeb }) {
+function createGuest(db, { referralCode, lang, ig, domain, device, sinWeb, socio }) {
   const email = guestPlaceholderEmail();
   const trialEnds = Date.now() + TRIAL_DAYS_GUEST * 24 * 3600 * 1000;
   const r = db.prepare(
@@ -140,6 +140,11 @@ function createGuest(db, { referralCode, lang, ig, domain, device, sinWeb }) {
   // si un esquema local no la tiene (fixtures viejos), se omite en
   // silencio — el alta nunca se cae por la marca.
   if (sinWeb) { try { db.prepare('UPDATE users SET guest_sin_web = 1 WHERE id = ?').run(r.lastInsertRowid); } catch (e) {} }
+  // (LOTE SOCIOS-CHOFERES) El socio que trajo al invitado queda estampado
+  // en su fila: la subida a cuenta real conserva LA MISMA fila, así que la
+  // atribución sobrevive al upgrade. Mismo patrón defensivo que
+  // guest_sin_web: si el esquema no tiene la columna, se omite en silencio.
+  if (socio) { try { db.prepare('UPDATE users SET ref_socio = ? WHERE id = ?').run(String(socio), r.lastInsertRowid); } catch (e) {} }
   return { userId: r.lastInsertRowid, email, trialEnds };
 }
 

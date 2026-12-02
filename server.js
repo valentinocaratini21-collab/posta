@@ -35,6 +35,7 @@ const wowConnect = require('./wow-connect'); // (LOTE CONEXIÓN POST-WOW) la age
 const supervisionChat = require('./supervision-chat'); // (SUPERVISIÓN) bamboo detrás de Posty
 const conserjeRevision = require('./conserje-revision'); // (LOTE CONSERJE-REVISION, base v748) revisión de la noche 19:00–00:00 + ficha del cliente
 const conserjeVista = require('./conserje-vista'); // (LOTE VISTA-CONSERJE) la consola del operador: roster, decisiones, cola y ficha en vivo
+const sociosMod = require('./socios'); // (LOTE SOCIOS-CHOFERES) socios que venden desde el auto: /app, atribución del alta, panel del socio y vista admin
 const patronesSerie = require('./patrones-serie'); // (LOTE PATRONES-DE-SERIE) rol de la pieza en su serie + candados C1–C5
 const serieFeed = require('./serie-feed'); // (LOTE SERIE-FEED-PROPIO) el DÍA de cada pieza en la serie del feed registrado: mapa derivado + candado + alerta
 const dogfood = require('./dogfood');
@@ -3763,7 +3764,10 @@ app.post('/api/auth/register', (req, res) => {
     const utmC = String((utm && utm.campaign) || '').slice(0, 80);
     // (LOTE TERMINOS-CONDICIONES) Aceptación de los T&C v1.0 en el alta: se guarda cuándo aceptó (ISO). Fail-open: sin el flag queda NULL (app.js cacheado viejo sigue pudiendo registrarse).
     const termsAt = terms_accepted ? new Date().toISOString() : null;
-    const r = db.prepare('INSERT INTO users (email, password_hash, referral_code, referred_by, trial_ends_at, utm_source, utm_campaign, trust_level, autopilot_enabled, lang, terms_accepted_at, trial_started_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0)').run(email.trim().toLowerCase(), hash, code, referredBy, trialEnds, utmS, utmC, regEn ? 'en' : 'es', termsAt);
+    // (LOTE SOCIOS-CHOFERES) Socio de origen: body.socio o la cookie que
+    // dejó /prueba?ref= (o /app). Solo códigos registrados; si no hay, ''.
+    const socioAlta = sociosMod.socioParaAlta(db, req, req.body || {});
+    const r = db.prepare('INSERT INTO users (email, password_hash, referral_code, referred_by, trial_ends_at, utm_source, utm_campaign, trust_level, autopilot_enabled, lang, terms_accepted_at, trial_started_at, ref_socio) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0, ?)').run(email.trim().toLowerCase(), hash, code, referredBy, trialEnds, utmS, utmC, regEn ? 'en' : 'es', termsAt, socioAlta);
     const newUserId = r.lastInsertRowid;
     // (LOTE PRUEBA-ENTRADA-DIRECTA) Email ya usado → sin prueba fresca
     // (trial_ends_at = ahora). Y el email queda registrado como "usó su
@@ -4935,12 +4939,16 @@ app.post('/api/auth/magic-request', async (req, res) => {
     const acctLang = (db.prepare('SELECT lang FROM users WHERE email = ?').get(em) || {}).lang;
     magicLang = acctLang === 'en' || acctLang === 'es' ? acctLang
       : (String((req.body || {}).lang || '').trim().toLowerCase() === 'en' ? 'en' : 'es');
+    // (LOTE SOCIOS-CHOFERES) El socio viaja en el payload del token: el
+    // canje puede ocurrir en otro dispositivo, donde la cookie no existe.
+    const socioMagic = sociosMod.socioParaAlta(db, req, req.body || {});
     const payload = JSON.stringify({
       trial_ig: trial_ig || null,
       ref: ref || null,
       utm: utm || null,
       trial_profile: trial_profile || null,
       lang: magicLang,
+      socio: socioMagic || null,
     });
     db.prepare('INSERT INTO magic_tokens (token_hash, email, payload, created_at, expires_at, used) VALUES (?,?,?,?,?,0)')
       .run(tokenHash, em, payload, Date.now(), Date.now() + 15 * 60 * 1000);
@@ -4968,8 +4976,8 @@ app.post('/api/auth/magic-request', async (req, res) => {
         }
         const trialEnds = Date.now() + TRIAL_DAYS * 24 * 3600 * 1000;
         const utmO = (utm && typeof utm === 'object') ? utm : {};
-        const r2 = db.prepare("INSERT INTO users (email, password_hash, referral_code, referred_by, trial_ends_at, utm_source, utm_campaign, trust_level, autopilot_enabled, lang, trial_started_at) VALUES (?, '', ?, ?, ?, ?, ?, 1, 1, ?, 0)")
-          .run(em, code, referredBy, trialEnds, String(utmO.source || '').slice(0, 40), String(utmO.campaign || '').slice(0, 80), magicLang);
+        const r2 = db.prepare("INSERT INTO users (email, password_hash, referral_code, referred_by, trial_ends_at, utm_source, utm_campaign, trust_level, autopilot_enabled, lang, trial_started_at, ref_socio) VALUES (?, '', ?, ?, ?, ?, ?, 1, 1, ?, 0, ?)")
+          .run(em, code, referredBy, trialEnds, String(utmO.source || '').slice(0, 40), String(utmO.campaign || '').slice(0, 80), magicLang, socioMagic);
         const userId = r2.lastInsertRowid;
         // (LOTE PRUEBA-ENTRADA-DIRECTA) Candado por email, espejo del
         // registro: email que ya usó una prueba → sin prueba fresca
@@ -5074,8 +5082,8 @@ app.get('/api/auth/magic', (req, res) => {
       const utm = (payload.utm && typeof payload.utm === 'object') ? payload.utm : {};
       const utmS = String(utm.source || '').slice(0, 40);
       const utmC = String(utm.campaign || '').slice(0, 80);
-      const r = db.prepare("INSERT INTO users (email, password_hash, referral_code, referred_by, trial_ends_at, utm_source, utm_campaign, trust_level, autopilot_enabled, lang, trial_started_at) VALUES (?, '', ?, ?, ?, ?, ?, 1, 1, ?, 0)")
-        .run(email, code, referredBy, trialEnds, utmS, utmC, payload.lang === 'en' ? 'en' : 'es');
+      const r = db.prepare("INSERT INTO users (email, password_hash, referral_code, referred_by, trial_ends_at, utm_source, utm_campaign, trust_level, autopilot_enabled, lang, trial_started_at, ref_socio) VALUES (?, '', ?, ?, ?, ?, ?, 1, 1, ?, 0, ?)")
+        .run(email, code, referredBy, trialEnds, utmS, utmC, payload.lang === 'en' ? 'en' : 'es', sociosMod.socioParaAlta(db, req, { socio: payload.socio }));
       const userId = r.lastInsertRowid;
       // (LOTE PRUEBA-ENTRADA-DIRECTA) Candado por email, espejo del
       // registro: email que ya usó una prueba → sin prueba fresca
@@ -11201,6 +11209,12 @@ const requireAdminToken = (req, res, next) => {
   if (!token || req.query.token !== token) return res.status(403).json({ error: 'no autorizado' });
   next();
 };
+// (LOTE SOCIOS-CHOFERES) Rutas del canal de socios: alias /app, panel
+// público del socio por token y vista admin. Viven acá porque
+// requireAdminToken se define recién en esta zona; el precio vigente de
+// cada cuenta lo deduce analyticsPriceFor (declarada más abajo, hoisted).
+try { sociosMod.registerSociosRoutes(app, db, { requireAdminToken, priceFor: analyticsPriceFor }); }
+catch (e) { console.error('[socios] no se pudieron registrar las rutas:', e.message); }
 // 💡 Loop de ideas (v218) — admin (verificación/ops): correr el loop para
 // una cuenta y materializar una idea como borrador. Viven acá porque
 // requireAdminToken se define recién en esta zona del archivo.
@@ -43611,6 +43625,10 @@ app.get('/terminos', (req, res) => {
 // (5 posteos: 4 imágenes + 1 video) → cartel de compra en el pico de emoción.
 app.get('/prueba', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
+  // (LOTE SOCIOS-CHOFERES) La entrada impresa del piloto es
+  // /prueba?ref=<CODIGO>: al aterrizar con un ref válido queda la cookie
+  // de atribución para el alta, aunque el visitante dé vueltas antes.
+  try { sociosMod.estamparCookieSiRef(db, req, res); } catch (e) {}
   res.sendFile(path.join(__dirname, 'public', 'prueba.html'));
 });
 
@@ -43624,6 +43642,7 @@ app.get('/fundadores', (req, res) => {
 // ---------- Frente EN: landing y prueba en inglés (mismo motor) ----------
 app.get('/en/prueba', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
+  try { sociosMod.estamparCookieSiRef(db, req, res); } catch (e) {} // (LOTE SOCIOS-CHOFERES) espejo EN
   res.sendFile(path.join(__dirname, 'public', 'en-prueba.html'));
 });
 app.get('/en/founders', (req, res) => {
@@ -43931,6 +43950,7 @@ app.post('/api/trial/chat-onboarding', express.json({ limit: '16kb' }), async (r
       const g = guestTrial.createGuest(db, {
         referralCode: typeof newReferralCode === 'function' ? newReferralCode() : '',
         lang, ig: igK, domain: domK, device,
+        socio: sociosMod.socioParaAlta(db, req, b),
       });
       uid = g.userId; trialEnds = g.trialEnds || 0;
       if (!testMode && !allowlisted) { try { guestTrial.recordDevice(db, device, ip, uid); } catch (e) {} }
@@ -44056,6 +44076,10 @@ app.post('/api/guest/start', async (req, res) => {
     // registrada como decisión (users.guest_sin_web), no como dato
     // faltante: la entrada no se bloquea ni se le reclama la web.
     const sinWebK = (body.sin_web === 1 || body.sin_web === true || body.sin_web === '1') ? 1 : 0;
+    // (LOTE SOCIOS-CHOFERES) Socio que trajo a este visitante (body o
+    // cookie de /prueba?ref=): la fila invitada nace atribuida y la
+    // atribución sobrevive a la subida de cuenta (es la misma fila).
+    const socioGuest = sociosMod.socioParaAlta(db, req, body);
     const igRaw = String(body.ig || '').trim().replace(/^@/, '').toLowerCase();
     const domRaw = String(body.domain || body.web || '').trim();
     const igK = trialLock.normalizeIg(igRaw);
@@ -44127,7 +44151,7 @@ app.post('/api/guest/start', async (req, res) => {
       }
       const g0 = guestTrial.createGuest(db, {
         referralCode: typeof newReferralCode === 'function' ? newReferralCode() : '',
-        lang, ig: '', domain: '', device: device0,
+        lang, ig: '', domain: '', device: device0, socio: socioGuest,
       });
       // (LOTE C13) El alta invitada nace con la zona del visitante.
       try { applyGuestBrowserTz(g0.userId, tzK); } catch (e) {}
@@ -44252,8 +44276,11 @@ app.post('/api/guest/start', async (req, res) => {
     // se crea como siempre.
     const g = reuseGuest || guestTrial.createGuest(db, {
       referralCode: typeof newReferralCode === 'function' ? newReferralCode() : '',
-      lang, ig: igK, domain: domK, device, sinWeb: !!sinWebK,
+      lang, ig: igK, domain: domK, device, sinWeb: !!sinWebK, socio: socioGuest,
     });
+    // (LOTE SOCIOS-CHOFERES) Invitado reusado sin socio que entra ESTA vez
+    // con ref: adopta la atribución (una fila ya atribuida no cambia).
+    if (reuseGuest && socioGuest) { try { db.prepare("UPDATE users SET ref_socio = ? WHERE id = ? AND (ref_socio IS NULL OR ref_socio = '')").run(socioGuest, g.userId); } catch (e) {} }
     // (v928) Reuso con identidad nueva: la fila invitada adopta el @ y el
     // dominio de ESTA entrada (antes conservaba los viejos y el perfil
     // seguía leyendo el @ anterior mientras la semana era la del nuevo).
@@ -51422,7 +51449,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1477';
+const BUILD_ID = '20261105-v1478';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
