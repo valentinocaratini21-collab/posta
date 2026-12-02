@@ -776,7 +776,7 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
 })();
 </script>
 <script src="/dislike.js"></script>
-<script src="/app.js?v=1050"></script>
+<script src="/app.js?v=1051"></script>
 <script src="/destacado.js?v=1"></script>
 <script>
 /* Marco de campaña (growth ola 2): banda superior solo si hay ventana comercial abierta. */
@@ -805,6 +805,7 @@ fetch('/api/campaign/current?lang=es').then(function(r){return r.json()}).then(f
     if (lang.indexOf('en') !== 0) return;
     if (sessionStorage.getItem('posty-lang-dismissed')) return;
     var bar = document.createElement('div');
+    bar.id = 'posty-lang-bar';
     bar.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#fff;border-bottom:2px solid #FEC14D;padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:12px;font-family:system-ui,sans-serif;box-shadow:0 4px 18px rgba(10,30,51,.10)');
     bar.innerHTML = '<span style="font-size:14px;color:#0A1E33">🇺🇸 You\'re seeing Posty in Spanish.</span>' +
       '<a href="/en" id="posty-lang-go" style="background:#2793C8;color:#fff;font-weight:800;font-size:14px;padding:8px 16px;border-radius:999px;text-decoration:none">View in English</a>' +

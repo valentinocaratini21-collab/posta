@@ -3607,7 +3607,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1476';
+const PZ_BUILD = '20261105-v1477';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4228,6 +4228,26 @@ let PZ_WEB_REFRESH = null;
 // Callback que re-consulta GET /api/posty/level y repinta la tarjeta "🧠 Lo que Posty sabe de tu negocio"
 let PZ_LEVEL_REFRESH = null;
 let PZ_SESS_AT = 0;
+// (LOTE BANNER-IDIOMA) La oferta de idioma de la cáscara ES (index.html,
+// #posty-lang-bar) es un cartel de LANDING sin sesión: afirma «estás viendo
+// Posty en español» y ofrece /en, derivado de la cáscara + el idioma del
+// navegador al cargar. Con sesión, la interfaz se renderiza SIEMPRE en
+// ME.lang (users.lang — la única fuente de verdad; el idioma de la cuenta
+// se cambia en Ajustes, no cambiando de cáscara): si la cuenta es EN, el
+// cartel queda INVERTIDO sobre la app en inglés («You're seeing Posty in
+// Spanish» + «View in English» ya estando en inglés — reportado por el
+// dueño entrando desde Safari a la cuenta EN, 1/12); si es ES, su oferta
+// no puede cambiar el idioma de la app. Por eso, apenas la sesión resuelve,
+// el cartel se retira y se devuelve el padding del body que él había puesto.
+function pzLangBarSync() {
+  try {
+    if (typeof ME === 'undefined' || !ME) return;
+    const bar = document.getElementById('posty-lang-bar');
+    if (!bar) return;
+    bar.remove();
+    document.body.style.paddingTop = '';
+  } catch (e) {}
+}
 async function refreshSession(force) {
   // LOTE VELOCIDAD: cada toque re-pedía /me+profile+settings+assets EN
   // SERIE (4 viajes). Con sesión resuelta hace menos de 45 s y usuario
@@ -4239,6 +4259,7 @@ async function refreshSession(force) {
     try {
       const { user } = await api.get('/api/auth/me');
       ME = user || null;
+      pzLangBarSync(); // (LOTE BANNER-IDIOMA) con sesión manda ME.lang: el cartel de landing se retira
       NET_OFFLINE = false;
       if (user) {
         // Paralelo (antes 3 viajes en serie). Si perfil/ajustes/assets
