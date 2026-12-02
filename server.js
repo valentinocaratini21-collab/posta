@@ -17339,9 +17339,40 @@ const ADS_GATE_MSG = {
 // login unificado (tabla ig_ads_connections, ver db.js). Es la fuente
 // contra la que valida la compuerta: la Página y la cuenta del cliente
 // ya NO se buscan entre los activos del system user de Posty.
+// (LOTE CONEXION-ADS-TITULAR) La fila es del LOGIN (modelo
+// ADS-ESPACIOS): si quedó guardada bajo un ESPACIO del mismo login
+// — huérfana del callback que guardaba bajo el usuario de sesión —
+// y el titular no tiene la suya, la primera lectura que la necesita
+// la ADOPTA: la fila pasa al titular y queda visible en todos los
+// espacios. Sin adopción, la conexión que el dueño hizo desde su
+// espacio EN (2/12 16:10) existía en la base y ninguna pantalla la
+// veía: Meta había confirmado y el producto decía «no conectado».
+function adsAdoptarHuerfana(tid) {
+  try {
+    if (db.prepare('SELECT user_id FROM ig_ads_connections WHERE user_id = ?').get(tid)) return false;
+    const spaces = db.prepare('SELECT space_user_id FROM login_spaces WHERE login_user_id = ?').all(tid);
+    for (const s of spaces) {
+      const sid = Number(s.space_user_id);
+      if (!sid || sid === Number(tid)) continue;
+      if (db.prepare('SELECT user_id FROM ig_ads_connections WHERE user_id = ?').get(sid)) {
+        db.prepare("UPDATE ig_ads_connections SET user_id = ?, updated_at = datetime('now') WHERE user_id = ?").run(tid, sid);
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
 function getAdsConnection(userId) {
   try {
-    const row = db.prepare('SELECT * FROM ig_ads_connections WHERE user_id = ?').get(userId);
+    // (LOTE CONEXION-ADS-TITULAR) Toda lectura resuelve el TITULAR
+    // antes de buscar: la conexión publicitaria es del login, no
+    // del espacio que la está mirando.
+    const tid = pzAdsTitularId(userId);
+    let row = db.prepare('SELECT * FROM ig_ads_connections WHERE user_id = ?').get(tid);
+    if (!row) {
+      adsAdoptarHuerfana(tid);
+      row = db.prepare('SELECT * FROM ig_ads_connections WHERE user_id = ?').get(tid);
+    }
     if (!row) return null;
     const parse = (t) => { try { const v = JSON.parse(t || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
     return { ...row, ig_account_ids: parse(row.ig_account_ids), ig_accounts: parse(row.ig_accounts), ad_accounts: parse(row.ad_accounts) };
@@ -17866,7 +17897,10 @@ app.get('/api/ads/boosts', requireAuth, async (req, res) => {
   // NOT NULL DEFAULT 0 (ADS-PREGUNTAS, en producción): se persiste
   // su 0 real cuando la acción no vino — persistir null rompería el
   // UPDATE entero contra esa columna y no se guardaría ninguna stat.
-  const connStats = getAdsConnection(req.session.userId);
+  // (LOTE CONEXION-ADS-TITULAR) Las stats se leen con la conexión
+  // del TITULAR: con el id de sesión, un espacio leía «sin conexión»
+  // y sus impulsos nunca refrescaban contra Meta.
+  const connStats = getAdsConnection(pzAdsTitularId(req.session.userId));
   const ctxStats = (connStats && connStats.suat && connStats.primary_ad_account_id)
     ? { token: connStats.suat, adAccountId: connStats.primary_ad_account_id } : null;
   for (const b of boosts) {
@@ -31144,7 +31178,11 @@ app.get('/api/ig/callback', async (req, res) => {
     // publicitaria capturada era del negocio anterior: se descarta
     // (el SUAT vive en el portfolio de ESE cliente, no del nuevo).
     if (prevIgId && finalIgId && prevIgId !== String(finalIgId)) {
-      try { db.prepare('DELETE FROM ig_ads_connections WHERE user_id=?').run(req.session.userId); } catch (e) { /* no bloquea la conexión */ }
+      // (LOTE CONEXION-ADS-TITULAR) La fila es del LOGIN: el descarte
+      // resuelve el titular, espejo del disconnect de Ads de v1496 —
+      // con el id de sesión, en un espacio borraba una fila inexistente
+      // y la conexión del negocio anterior sobrevivía.
+      try { db.prepare('DELETE FROM ig_ads_connections WHERE user_id=?').run(pzAdsTitularId(req.session.userId)); } catch (e) { /* no bloquea la conexión */ }
     }
     // Si cambió la cuenta de IG: la marca y los posteos pendientes eran de otro negocio → reset total
     let brandReset = false;
@@ -31372,12 +31410,18 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     if (_oauthAds.dest) req.session.igAdsDest = _oauthAds.dest;
   }
   if (error) {
+    // (LOTE CONEXION-ADS-TITULAR) El mensaje propio sale en el idioma
+    // de la cuenta: este msg viaja en el redirect y lo muestra el
+    // toast de la app — en la cuenta EN salía en español.
     const msg = /access_denied|user_denied/i.test(error)
-      ? 'Denegaste el acceso. Probá de nuevo y tocá "Permitir".'
+      ? (langOfUser(req.session.userId) === 'en' ? 'You denied access. Try again and tap "Allow".' : 'Denegaste el acceso. Probá de nuevo y tocá "Permitir".')
       : (error_description || error);
     return res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(msg)));
   }
-  if (_oauthAdsDead || !req.session.userId || state !== req.session.igAdsState) return res.status(400).send(htmlLinkPage('La conexión venció 😅', 'Volvé a Posty y conectá tu cuenta de nuevo desde Ajustes → Conexiones.'));
+  if (_oauthAdsDead || !req.session.userId || state !== req.session.igAdsState) {
+    const enExp = langOfUser(req.session.userId) === 'en';
+    return res.status(400).send(htmlLinkPage(enExp ? 'The connection expired 😅' : 'La conexión venció 😅', enExp ? 'Go back to Posty and connect your account again from Settings → Connections.' : 'Volvé a Posty y conectá tu cuenta de nuevo desde Ajustes → Conexiones.'));
+  }
   try {
     const uid = req.session.userId;
     const c = unifiedCfgFor(uid);
@@ -31431,6 +31475,19 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     // el SUAT y estado 'sin_cuenta'; la compuerta ofrece el mismo
     // toque para terminarla. Nunca queda «conectado a medias» mudo.
     const status = primary ? 'ok' : 'sin_cuenta';
+    // (LOTE CONEXION-ADS-TITULAR) La conexión publicitaria es del
+    // LOGIN, no del espacio (modelo ADS-ESPACIOS): la fila y la
+    // Página capturada se guardan bajo el TITULAR. Guardar bajo el
+    // usuario de sesión dejaba la conexión huérfana en el espacio —
+    // Meta confirmaba, el toast decía «conectada» y ninguna pantalla
+    // la veía, porque TODAS las lecturas buscan bajo el titular
+    // (pzAdsTitularId). Es la asimetría espejo del disconnect, que
+    // v1496 ya resolvía por el titular. La validación de identidad
+    // y de state de arriba sigue sobre la sesión: solo cambia el
+    // dueño de la fila. Antes de guardar, una huérfana previa del
+    // mismo login se adopta (el INSERT la pisa por conflicto).
+    const tid = pzAdsTitularId(uid);
+    adsAdoptarHuerfana(tid);
     db.prepare(`INSERT INTO ig_ads_connections
       (user_id, suat, client_business_id, config_id, ig_account_ids, ig_accounts, fb_page_id, fb_page_name, ad_accounts, primary_ad_account_id, ad_currency, status, connected_at, updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'),datetime('now'))
@@ -31439,13 +31496,23 @@ app.get('/api/ig/unified/callback', async (req, res) => {
         fb_page_name=excluded.fb_page_name, ad_accounts=excluded.ad_accounts,
         primary_ad_account_id=excluded.primary_ad_account_id, ad_currency=excluded.ad_currency,
         status=excluded.status, connected_at=excluded.connected_at, updated_at=datetime('now')`)
-      .run(uid, suat, assets.businessId || '', c.configId, JSON.stringify([...igIds]),
+      .run(tid, suat, assets.businessId || '', c.configId, JSON.stringify([...igIds]),
         JSON.stringify(assets.igAccounts || []),
         page ? page.id : '', page ? page.name : '', JSON.stringify(assets.adAccounts),
         primary ? primary.account_id : '', primary ? (primary.currency || '') : '', status);
     if (page) {
-      db.prepare(`UPDATE settings SET ig_page_id=?, updated_at=datetime('now') WHERE user_id=?`).run(page.id, uid);
+      db.prepare(`UPDATE settings SET ig_page_id=?, updated_at=datetime('now') WHERE user_id=?`).run(page.id, tid);
     }
+    // (LOTE CONEXION-ADS-TITULAR) Invariante: UNA fila por login. Si
+    // un espacio hermano guardaba una fila vieja, la captura fresca
+    // la reemplaza — no quedan hermanas invisibles en la base.
+    try {
+      const sibs = db.prepare('SELECT space_user_id FROM login_spaces WHERE login_user_id = ?').all(tid);
+      for (const s of sibs) {
+        const sid = Number(s.space_user_id);
+        if (sid && sid !== Number(tid)) db.prepare('DELETE FROM ig_ads_connections WHERE user_id = ?').run(sid);
+      }
+    } catch (e) {}
     try { track(uid, 'ig_ads_connected', status); } catch (e) {}
     res.redirect(adsWithQs(dest(), primary ? 'igads=ok' : 'igads=sin_cuenta'));
   } catch (e) {
@@ -51831,7 +51898,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1502';
+const BUILD_ID = '20261105-v1503';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

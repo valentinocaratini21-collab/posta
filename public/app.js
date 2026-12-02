@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1502';
+const PZ_BUILD = '20261105-v1503';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -27760,12 +27760,15 @@ function handleIgAdsResult() {
   const r = hq.get('igads');
   if (!r) return;
   try { history.replaceState(null, '', location.pathname + location.hash.split('?')[0]); } catch (e) {}
+  // (LOTE CONEXION-ADS-TITULAR) Las tres ramas salen en el idioma de
+  // la cuenta (gzT / ME.lang): en la cuenta EN el resultado de la
+  // conexión publicitaria se decía en español.
   if (r === 'ok') {
-    toast('✅ <b>¡Cuenta publicitaria conectada!</b><br>Ya podés impulsar tus posteos: la pauta sale de tu cuenta y Posty la gestiona.');
+    toast(gzT('✅ <b>¡Cuenta publicitaria conectada!</b><br>Ya podés impulsar tus posteos: la pauta sale de tu cuenta y Posty la gestiona.', '✅ <b>Ad account connected!</b><br>You can now boost your posts: the ads run from your account and Posty manages them.'));
   } else if (r === 'sin_cuenta') {
-    toast('⚠️ <b>Falta la cuenta publicitaria.</b><br>Conectaste tu Página, pero no elegiste una cuenta publicitaria. En Ads, tocá «Conectar mi cuenta publicitaria» y elegila — o creala — en el paso de Facebook.');
+    toast(gzT('⚠️ <b>Falta la cuenta publicitaria.</b><br>Conectaste tu Página, pero no elegiste una cuenta publicitaria. En Ads, tocá «Conectar mi cuenta publicitaria» y elegila — o creala — en el paso de Facebook.', '⚠️ <b>The ad account is missing.</b><br>You connected your Page, but you didn\'t pick an ad account. In Ads, tap "Connect my ad account" and pick it — or create it — in the Facebook step.'));
   } else if (r === 'error') {
-    toast('❌ ' + esc(hq.get('msg') || 'No se pudo conectar tu cuenta publicitaria.'));
+    toast('❌ ' + esc(hq.get('msg') || gzT('No se pudo conectar tu cuenta publicitaria.', 'Your ad account could not be connected.')));
   }
 }
 
