@@ -87,17 +87,31 @@ function pushHealth() {
       }
     }
   } catch (e) {}
+  // (LOTE PUSH-VISIBILIDAD) signable: generar el provider token REAL
+  // (el JWT que firman los envíos), no solo parsear la clave suelta.
+  // Si esa firma falla, el carril APNs está muerto aunque configured y
+  // keyParseable digan que no: esto lo muestra antes que un cliente.
+  let apnsSignable = false;
+  let apnsSignError;
+  if (cfg) {
+    try {
+      const t = apnsProviderToken(cfg);
+      apnsSignable = typeof t === 'string' && t.split('.').length === 3;
+    } catch (e) { apnsSignError = String((e && e.message) || e).slice(0, 120); }
+  }
+  const vapidFn = webpushFunctional();
   return {
     apns: {
       configured: apns.configured,
       keyPresent: apns.present.p8, keyIdPresent: apns.present.keyId, teamIdPresent: apns.present.teamId,
       keyParseable: apns.keyParseable, signatureBytes: apns.signatureBytes,
+      signable: apnsSignable, signError: apnsSignError || undefined,
       bundleId: cfg ? cfg.bundleId : (process.env.APNS_BUNDLE_ID || 'com.postycommunitymanager.app').trim(),
       sandbox: cfg ? cfg.host === 'api.sandbox.push.apple.com' : (process.env.APNS_SANDBOX === '1'),
       host: cfg ? cfg.host : null,
       error: apns.error || undefined,
     },
-    vapid: { configured: !!vapidKeys() },
+    vapid: { configured: !!vapidKeys(), functional: vapidFn.functional, error: vapidFn.error || undefined },
     fcm: { configured: !!fcmServiceAccount() },
     subs,
   };
@@ -116,6 +130,7 @@ function vapidPublicKey() {
 }
 function pushConfigured() { return !!vapidKeys(); }
 
+let webpushInitError = null;
 function getWebPush() {
   if (webpush) return webpush;
   const v = vapidKeys();
@@ -123,11 +138,27 @@ function getWebPush() {
   try {
     webpush = require('web-push');
     webpush.setVapidDetails('mailto:hola@postycommunitymanager.com', v.pub, v.priv);
+    webpushInitError = null;
   } catch (e) {
+    webpushInitError = String((e && e.message) || e).slice(0, 200);
     console.error('[push] no se pudo inicializar web-push:', e.message);
     return null;
   }
   return webpush;
+}
+
+// (LOTE PUSH-VISIBILIDAD) Salud FUNCIONAL del carril webpush: intenta la
+// inicialización real y dice la verdad. `configured` (presencia de las
+// envs) alcanzó para enmascarar un carril muerto el 2026-12-02: las envs
+// existían, la librería rechazaba la clave al inicializar y el health
+// decía «configurado». Acá: sin claves → functional false sin error de
+// librería (el porqué ya lo dice configured); con claves → el init real
+// manda, y si la librería lanza, su mensaje queda en `error` (sin la
+// clave, nunca el valor).
+function webpushFunctional() {
+  if (!vapidKeys()) return { functional: false, error: null };
+  const wp = getWebPush();
+  return { functional: !!wp, error: wp ? null : webpushInitError };
 }
 
 // ---------- FCM HTTP v1 (apps Android nativas) ----------
@@ -349,6 +380,45 @@ async function sendApnsBatch(subs, msg) {
   return { ok: sent > 0, sent, reason: sent > 0 ? undefined : (firstReason || 'send_failed') };
 }
 
+// (LOTE PUSH-VISIBILIDAD) El loop webpush de sendPush, extraído a batch
+// con el mismo contrato que sendFcmBatch/sendApnsBatch: { ok, sent,
+// reason }. El flujo de envío NO cambia: mismo payload, misma limpieza
+// de suscripciones muertas (410/404), mismo log por fallo. Lo que suma
+// es la razón agregada del carril, que el agregado de sendPush tapaba.
+function webpushFailureReason(e) {
+  if (e && e.statusCode) return 'webpush_http_' + e.statusCode;
+  return 'webpush_send_failed';
+}
+async function sendWebpushBatch(subs, msg) {
+  const wp = getWebPush();
+  if (!wp) return { ok: false, sent: 0, reason: 'no_vapid' };
+  const payload = JSON.stringify({
+    title: msg.title, body: msg.body, url: msg.url,
+    image: msg.image || undefined,
+    actions: msg.actions.length ? msg.actions : undefined,
+    data: Object.keys(msg.data).length ? msg.data : undefined,
+  });
+  let sent = 0;
+  let firstReason = '';
+  for (const s of subs) {
+    try {
+      let keys = {};
+      try { keys = JSON.parse(s.keys_json || '{}'); } catch (e) { /* keys inválidas: igual intentar */ }
+      await wp.sendNotification({ endpoint: s.endpoint, keys }, payload);
+      sent++;
+    } catch (e) {
+      // 410/404 = suscripción muerta (desinstaló, revocó): limpiarla.
+      if (e && (e.statusCode === 410 || e.statusCode === 404)) {
+        try { DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(s.id); } catch (e2) { /* no bloquear */ }
+      } else {
+        if (!firstReason) firstReason = webpushFailureReason(e);
+        console.error('[push] envío falló:', e && e.message);
+      }
+    }
+  }
+  return { ok: sent > 0, sent, reason: sent > 0 ? undefined : (firstReason || 'webpush_send_failed') };
+}
+
 // ---------- Envío principal: rutea por transport ----------
 // Envía una push a TODOS los dispositivos suscriptos del usuario.
 // Nunca tira: devuelve { ok:true, sent } o { ok:false, reason }.
@@ -357,7 +427,19 @@ async function sendApnsBatch(subs, msg) {
 // Extendido (Posty te avisa): acepta image (URL absoluta), actions
 // (botones de la notificación web) y data (se mergea en notification.data).
 // Los llamados viejos con { title, body, url } siguen andando igual.
-async function sendPush(userId, { title, body, url, image, actions, data } = {}) {
+// (LOTE PUSH-VISIBILIDAD) opts.detail === true agrega `detail` a la
+// respuesta: el resultado POR CARRIL { apns, webpush, fcm } con
+// { subs, sent, reason } de cada batch. Sin opts.detail la respuesta es
+// la de siempre, byte a byte: el agregado { ok, sent } / { ok, reason }
+// enmascaraba un carril muerto (2026-12-02) y los llamadores existentes
+// no cambian de comportamiento.
+async function sendPush(userId, { title, body, url, image, actions, data } = {}, opts = {}) {
+  const wantDetail = !!(opts && opts.detail);
+  const zeroDetail = () => ({
+    apns: { subs: 0, sent: 0, reason: null },
+    webpush: { subs: 0, sent: 0, reason: null },
+    fcm: { subs: 0, sent: 0, reason: null },
+  });
   if (!DB) return { ok: false, reason: 'no_db' };
   let subs = [];
   try {
@@ -366,7 +448,11 @@ async function sendPush(userId, { title, body, url, image, actions, data } = {})
   } catch (e) {
     return { ok: false, reason: 'no_table' };
   }
-  if (!subs.length) return { ok: false, reason: 'no_subs' };
+  if (!subs.length) {
+    const out = { ok: false, reason: 'no_subs' };
+    if (wantDetail) out.detail = zeroDetail();
+    return out;
+  }
   const msg = {
     title: String(title || 'Posty 💬'),
     body: String(body || ''),
@@ -381,35 +467,14 @@ async function sendPush(userId, { title, body, url, image, actions, data } = {})
   const apnsSubs = byTransport('apns');
   const firstReason = { value: 'send_failed' };
   let sent = 0;
+  const detail = zeroDetail();
 
-  // --- webpush: flujo original, intacto ---
+  // --- webpush: flujo original, intacto (vía su batch equivalente) ---
   if (webSubs.length) {
-    const wp = getWebPush();
-    if (!wp) {
-      firstReason.value = 'no_vapid';
-    } else {
-      const payload = JSON.stringify({
-        title: msg.title, body: msg.body, url: msg.url,
-        image: msg.image || undefined,
-        actions: msg.actions.length ? msg.actions : undefined,
-        data: Object.keys(msg.data).length ? msg.data : undefined,
-      });
-      for (const s of webSubs) {
-        try {
-          let keys = {};
-          try { keys = JSON.parse(s.keys_json || '{}'); } catch (e) { /* keys inválidas: igual intentar */ }
-          await wp.sendNotification({ endpoint: s.endpoint, keys }, payload);
-          sent++;
-        } catch (e) {
-          // 410/404 = suscripción muerta (desinstaló, revocó): limpiarla.
-          if (e && (e.statusCode === 410 || e.statusCode === 404)) {
-            try { DB.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(s.id); } catch (e2) { /* no bloquear */ }
-          } else {
-            console.error('[push] envío falló:', e && e.message);
-          }
-        }
-      }
-    }
+    const wr = await sendWebpushBatch(webSubs, msg);
+    sent += (wr.sent || 0);
+    if (wr.reason === 'no_vapid') firstReason.value = 'no_vapid';
+    detail.webpush = { subs: webSubs.length, sent: wr.sent || 0, reason: (wr.sent || 0) > 0 ? null : (wr.reason || 'webpush_send_failed') };
   }
 
   // --- fcm (apps Android nativas) ---
@@ -418,9 +483,11 @@ async function sendPush(userId, { title, body, url, image, actions, data } = {})
       const r = await sendFcmBatch(fcmSubs, msg);
       sent += (r.sent || 0);
       if (!r.ok && sent === 0) firstReason.value = r.reason || 'fcm_no_configurado';
+      detail.fcm = { subs: fcmSubs.length, sent: r.sent || 0, reason: (r.sent || 0) > 0 ? null : (r.reason || 'fcm_no_configurado') };
     } catch (e) {
       console.error('[push/fcm] batch falló:', e.message);
       if (sent === 0) firstReason.value = 'fcm_no_configurado';
+      detail.fcm = { subs: fcmSubs.length, sent: 0, reason: 'fcm_no_configurado' };
     }
   }
 
@@ -430,14 +497,22 @@ async function sendPush(userId, { title, body, url, image, actions, data } = {})
       const r = await sendApnsBatch(apnsSubs, msg);
       sent += (r.sent || 0);
       if (!r.ok && sent === 0) firstReason.value = r.reason || 'apns_no_configurado';
+      detail.apns = { subs: apnsSubs.length, sent: r.sent || 0, reason: (r.sent || 0) > 0 ? null : (r.reason || 'apns_no_configurado') };
     } catch (e) {
       console.error('[push/apns] batch falló:', e.message);
       if (sent === 0) firstReason.value = 'apns_no_configurado';
+      detail.apns = { subs: apnsSubs.length, sent: 0, reason: 'apns_no_configurado' };
     }
   }
 
-  if (sent > 0) return { ok: true, sent };
-  return { ok: false, reason: firstReason.value };
+  if (sent > 0) {
+    const out = { ok: true, sent };
+    if (wantDetail) out.detail = detail;
+    return out;
+  }
+  const outFail = { ok: false, reason: firstReason.value };
+  if (wantDetail) outFail.detail = detail;
+  return outFail;
 }
 
 // ---------- Avisos de Ajustes (v283): carta dominical y posteos fallidos ----------
@@ -562,5 +637,5 @@ module.exports = {
   notifySundayLetter,
   notifyPostFailed,
   TRANSPORTS: ['webpush', 'fcm', 'apns'],
-  _internal: { apnsConfig, apnsProviderToken, apnsFailureReason, fcmServiceAccount },
+  _internal: { apnsConfig, apnsProviderToken, apnsFailureReason, fcmServiceAccount, webpushFunctional, sendWebpushBatch },
 };

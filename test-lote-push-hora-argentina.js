@@ -75,8 +75,8 @@ function parteA() {
   const idxEs = fs.readFileSync(path.join(TREE, 'public', 'index.html'), 'utf8');
 
   if (!CONTROL) {
-    ok('A1 · BUILD_ID v1491 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1491';"));
-    ok('A2 · PZ_BUILD v1491 en app.js (paridad)', appJs.includes("const PZ_BUILD = '20261105-v1491';"));
+    ok('A1 · BUILD_ID v1497 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1497';"));
+    ok('A2 · PZ_BUILD v1497 en app.js (paridad)', appJs.includes("const PZ_BUILD = '20261105-v1497';"));
     ok('A3 · app.js?v=1064 en el index ES', idxEs.includes('app.js?v=1064'));
     ok('A4 · db.js suma la columna push_tz sin default de zona', dbJs.includes('ALTER TABLE users ADD COLUMN push_tz TEXT DEFAULT \'\''));
     ok('A5 · db.js siembra SOLO la casa (12, 138) en hora argentina y solo sobre el vacío',
@@ -127,7 +127,7 @@ function parteA() {
       ok('A20 · morning-post-push.js intacto: el módulo ya recibía tzOf, no hizo falta tocarlo', bMpp === rMpp);
     }
   } else {
-    ok('A1c · control: BUILD_ID v1490 en la base', srvJs.includes("const BUILD_ID = '20261105-v1490';"));
+    ok('A1c · control: BUILD_ID v1492 en la base', srvJs.includes("const BUILD_ID = '20261105-v1492';"));
     ok('A2c · control: la base NO tiene userPushTz ni push_tz', !srvJs.includes('function userPushTz') && !dbJs.includes('push_tz'));
     ok('A3c · control: el endpoint usa tzOf: userTz (zona del negocio a secas)', srvJs.includes('morningPostPush.morningPushStatus(db, { tzOf: userTz })'));
     ok('A4c · control: sin fila «Notificaciones» ni estado del dispositivo', !ajJs.includes('id="rsNotifVal"') && !appJs.includes('function pzPushDeviceState'));
@@ -263,7 +263,7 @@ async function parteC() {
     }
     ok('C1 · el servidor levanta y /api/version responde', !!ver, log.slice(-400));
     if (!ver) return;
-    ok('C2 · BUILD servido = ' + (CONTROL ? 'v1490 (base)' : 'v1491'), ver.build === (CONTROL ? '20261105-v1490' : '20261105-v1491'), ver.build);
+    ok('C2 · BUILD servido = ' + (CONTROL ? 'v1492 (base)' : 'v1497'), ver.build === (CONTROL ? '20261105-v1492' : '20261105-v1497'), ver.build);
 
     const m = await j('/api/admin/push/morning?token=test-admin');
     ok('C3 · GET /api/admin/push/morning responde 200 con token admin', m.status === 200 && m.body && m.body.ok === true, m.status);
@@ -323,7 +323,7 @@ async function parteC() {
 }
 
 (async () => {
-  console.log((CONTROL ? 'CONTROL (base v1490)' : 'RELEASE v1491') + ' · LOTE PUSH-HORA-ARGENTINA');
+  console.log((CONTROL ? 'CONTROL (base v1492)' : 'RELEASE v1497') + ' · LOTE PUSH-HORA-ARGENTINA');
   parteA();
   await parteB();
   await parteC();

@@ -11661,8 +11661,35 @@ app.post('/api/admin/push/test', requireAdminToken, express.json(), async (req, 
         else subs.webpush += n;
       }
     } catch (e) {}
-    const r = await push.sendPush(uid, { title, body, url: '/#/app/inicio', data: { test: 1 } });
-    res.json({ ok: !!r.ok, sent: r.sent || 0, reason: r.reason || null, subs, hint: pushTestHint(r, subs) });
+    const r = await push.sendPush(uid, { title, body, url: '/#/app/inicio', data: { test: 1 } }, { detail: true });
+    res.json({ ok: !!r.ok, sent: r.sent || 0, reason: r.reason || null, subs, detail: r.detail || null, hint: pushTestHint(r, subs) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+});
+// (LOTE PUSH-VISIBILIDAD) POST /api/admin/push/purge — purga el registro
+// de pushes de UN usuario: borra sus push_subscriptions (todas, o solo
+// el transporte pedido: apns|webpush|fcm) y devuelve cuántas borró por
+// carril. Es la vía de reseteo de un registro trabado: con la fila APNs
+// borrada, la próxima apertura de la app vuelve a registrar el token
+// que el dispositivo presenta (auto-reparación de PUSH-HORA-ARGENTINA),
+// de cero y sin filas viejas conviviendo. Solo admin, sin broadcast.
+app.post('/api/admin/push/purge', requireAdminToken, express.json(), (req, res) => {
+  try {
+    const uid = Number((req.body || {}).user_id);
+    if (!uid) return res.status(400).json({ ok: false, error: 'user_id requerido' });
+    const t = String((req.body || {}).transport || '').toLowerCase();
+    if (t && !['apns', 'webpush', 'fcm'].includes(t)) return res.status(400).json({ ok: false, error: 'transport inválido (apns|webpush|fcm)' });
+    const rows = db.prepare('SELECT id, transport FROM push_subscriptions WHERE user_id = ?').all(uid);
+    const bucket = (tr) => (tr === 'apns' ? 'apns' : tr === 'fcm' ? 'fcm' : 'webpush');
+    const deleted = { total: 0, apns: 0, webpush: 0, fcm: 0 };
+    const del = db.prepare('DELETE FROM push_subscriptions WHERE id = ?');
+    for (const row of rows) {
+      const b = bucket(row.transport);
+      if (t && b !== t) continue;
+      del.run(row.id);
+      deleted[b]++;
+      deleted.total++;
+    }
+    res.json({ ok: true, user_id: uid, transport: t || 'all', deleted });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
 });
 // (LOTE PUSH-REPESCA · v1467) GET /api/admin/push/morning — estado
@@ -51704,7 +51731,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1496';
+const BUILD_ID = '20261105-v1497';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
