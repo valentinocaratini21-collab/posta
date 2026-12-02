@@ -7701,9 +7701,17 @@ a.hf-name{text-decoration:none;color:inherit;cursor:pointer}
   /* Borde a borde de verdad en el teléfono: la zona blanca sale del
      padding lateral de 14px de .bb-main (la cabecera recupera su
      propio aire de 16px por dentro). */
-  #inicioView .hf-head{margin-left:-14px;margin-right:-14px}
-  #inicioView .hf-tabs{margin-left:-14px;margin-right:-14px}
-  #inicioView .iwp-main .hf-grid{margin-left:-14px;margin-right:-14px}
+  /* (LOTE FEED-COMO-INSTAGRAM 2/12 · enmienda) El −14px fijo quedaba
+     atado al padding de UNA cáscara: en cualquier otra (la .main de
+     16px, la del teléfono del dueño) el borde a borde dejaba residuo
+     — franja del fondo a la izquierda y la cabecera comida por el
+     padding, captura del dueño 2/12. El margen pasa a calcularse
+     contra el viewport (calc(50% − 50dvw)): la columna está centrada
+     (margin auto), así que el bloque sale EXACTO al borde en
+     cualquier cáscara, sin saber su padding. */
+  #inicioView .hf-head{margin-left:calc(50% - 50dvw);margin-right:calc(50% - 50dvw)}
+  #inicioView .hf-tabs{margin-left:calc(50% - 50dvw);margin-right:calc(50% - 50dvw)}
+  #inicioView .iwp-main .hf-grid{margin-left:calc(50% - 50dvw);margin-right:calc(50% - 50dvw)}
 }
 @media(max-height:720px) and (max-width:760px){
   /* La variante compacta de pantallas bajas conserva su economía:
@@ -7780,3 +7788,36 @@ button.pz-press, .btn.pz-press, a.pz-press, [role="button"].pz-press, .toggle.pz
   filter: brightness(.93);
   transition: filter .12s ease-out;
 }
+
+/* ===== LOTE FEED-COMO-INSTAGRAM (2/12/2026 · orden del dueño con
+   captura de su Inicio: «Acordate que el feed se vea como en
+   Instagram») =====
+   Lo que este lote cambia, con su causa verificada:
+   1) BORDE A BORDE ROBUSTO: el breakout del 29/11 (arriba, en su
+      bloque) salía de la columna con un −14px fijo, atado al
+      padding de la cáscara .bb-main: en la cáscara .main (16px) el
+      repro local medía la grilla en 2..428 de 430, y en la captura
+      del dueño la cabecera del perfil quedó comida por el padding
+      (su texto arranca a 14+16 del borde) con la franja del fondo
+      asomando a la izquierda de la zona del perfil. La enmienda
+      vive en el bloque @media (max-width:1023px) de arriba: los
+      márgenes se calculan contra el viewport (calc(50% − 50dvw))
+      y el borde a borde es exacto en cualquier cáscara. El layout
+      de dos columnas del website (≥1024px) no se toca.
+   2) ÁREA SEGURA: el meta viewport de ambos index suma
+      viewport-fit=cover (la enmienda vive en los index). Sin eso,
+      env(safe-area-inset-*) vale 0 en iOS y todas las reglas que
+      ya pagaban el área segura — la cabecera de Inicio paga
+      calc(8px + env(safe-area-inset-top)) — eran letra muerta: en
+      la captura del dueño la bio se superpone con el reloj.
+   3) GLIFO de tipo (reel/carrusel/fijado): en IG va a 8px del
+      borde superior derecho y mide ~24px; la regla genérica lo
+      dejaba a 6px y 20px. Solo en Inicio (la clase es compartida
+      con #feedView, que no se toca).
+   El encaje cover centrado de la media YA era el de IG en Inicio
+   (LOTE GRILLA-3-4, arriba: object-position:center sobre la regla
+   genérica «center 30%», que sigue rigiendo fuera de Inicio) y
+   las portadas de reel con encuadre guardado conservan su
+   object-position inline (PORTADA-ESPEJO): este lote no lo toca,
+   la suite lo guarda como regresión. */
+#inicioView .hf-glyph{top:8px;right:8px;width:24px;height:24px}
