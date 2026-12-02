@@ -1159,13 +1159,34 @@ function bindSettings() {
       // manda ÉL: «Activado» solo si ESTE teléfono está registrado;
       // permiso dado sin registro muestra el botón «Registrar este
       // teléfono». ajPushNativeOn queda de respaldo sin el helper.
+      // (LOTE PUSH-REGISTRO-VIVO) Corrección sobre lo anterior: el
+      // «registrado» ya NO sale de la marca local (pz-native-token).
+      // Nada la invalidaba cuando la fila desaparecía del servidor
+      // (purga admin, o un 410/BadDeviceToken al enviar) y Ajustes
+      // pintaba «activadas» sin botón en ninguna parte — el callejón
+      // del 2/12. Ahora manda el servidor, que la MISMA respuesta ya
+      // trae: permiso concedido Y has_native_push_sub === true →
+      // «on». Permiso sin fila → unregistered (se rinde el botón) y
+      // la marca local se borra, para que ninguna apertura futura
+      // pinte «on» por inercia. Solo nativo: en web sigue mandando
+      // el estado del dispositivo (has_native_push_sub no cuenta
+      // webpush y una sub web viva no debe caer en este estado).
       const off = $('#ajPushOff'), on = $('#ajPushOn');
       const ds0 = ajDevState();
-      const nativeOn = ds0 ? (ds0.kind === 'on') : ajPushNativeOn(r);
+      let dsEff = ds0;
+      if (ds0 && ds0.native && (ds0.kind === 'on' || ds0.kind === 'unregistered')) {
+        if (ajPushNativeOn(r)) {
+          dsEff = { kind: 'on', native: true };
+        } else {
+          dsEff = { kind: 'unregistered', native: true };
+          try { localStorage.removeItem('pz-native-token'); } catch (e) {}
+        }
+      }
+      const nativeOn = dsEff ? (dsEff.kind === 'on') : ajPushNativeOn(r);
       if (off) off.style.display = nativeOn ? 'none' : '';
       if (on) on.style.display = nativeOn ? '' : 'none';
-      paintNotifRow(ds0);
-      if (ds0 && ds0.kind === 'unregistered') {
+      paintNotifRow(dsEff);
+      if (dsEff && dsEff.kind === 'unregistered') {
         const en2 = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
         const t2 = $('#ajPushOffTxt'), h2 = $('#ajPushOffHint'), b2 = $('#btnPushEnable');
         if (t2) t2.textContent = en2 ? 'Your phone already said yes to notifications, but this phone is not registered yet to receive them.' : 'Tu celu ya aceptó las notificaciones, pero este teléfono todavía no quedó registrado para recibirlas.';
@@ -1241,7 +1262,10 @@ function bindSettings() {
           // permiso; se registra directo (nativo: pzNativeSubscribe;
           // web: pushDoSubscribe) y el servidor retira las filas
           // nativas viejas del usuario al recibir este token.
-          const dsB = ajDevState();
+          // (LOTE PUSH-REGISTRO-VIVO) El botón actúa sobre el estado
+          // RENDERIZADO (dsEff, derivado del servidor), no sobre una
+          // relectura local que la marca vieja podría seguir tapando.
+          const dsB = dsEff || ajDevState();
           if (dsB && dsB.kind === 'unregistered') {
             const pr = dsB.native
               ? (typeof pzNativeSubscribe === 'function' ? await pzNativeSubscribe() : { ok: false, reason: 'error' })

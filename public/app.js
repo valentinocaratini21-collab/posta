@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1499';
+const PZ_BUILD = '20261105-v1500';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -11390,8 +11390,13 @@ async function pzPushRefreshOnOpen() {
     if (!pzNativePush()) return { ok: false, reason: 'web' };
     const now = Date.now();
     if (PZ_PUSH_REFRESH_AT && now - PZ_PUSH_REFRESH_AT < 60000) return { ok: false, reason: 'reciente' };
-    PZ_PUSH_REFRESH_AT = now;
+    // (LOTE PUSH-REGISTRO-VIVO) El permiso se chequea ANTES de
+    // estampar el freno: un sin_permiso por carrera con el arranque
+    // (PZ_NATIVE_PERM todavía sin sincronizar) consumía la ventana
+    // de 60 s y el reintento ya con el permiso sincronizado moría
+    // en «reciente» sin registrar.
     if (pzNativePermState() !== 'granted') return { ok: false, reason: 'sin_permiso' };
+    PZ_PUSH_REFRESH_AT = now;
     const PN = pzNativePlugin();
     if (!PN) return { ok: false, reason: 'unsupported' };
     try { await PN.register(); } catch (e) { return { ok: false, reason: 'register' }; }
@@ -11519,7 +11524,17 @@ async function pzNativeBoot() {
   try { await pzNativeFlushPendiente(); } catch (e) {}
   try {
     document.addEventListener('visibilitychange', () => {
-      try { if (!document.hidden) pzNativeFlushPendiente(); } catch (e) {}
+      try {
+        if (!document.hidden) {
+          pzNativeFlushPendiente();
+          // (LOTE PUSH-REGISTRO-VIVO) Al volver a primer plano
+          // también se re-presenta el token (el freno de 60 s de
+          // pzPushRefreshOnOpen lo regula): si la fila se cayó del
+          // servidor (purga admin, un 410 al enviar), la app la
+          // repone sola al volver, sin esperar a un reinicio.
+          try { if (pzNativePermState() === 'granted') pzPushRefreshOnOpen(); } catch (e) {}
+        }
+      } catch (e) {}
     });
   } catch (e) {}
 }
