@@ -15451,6 +15451,22 @@ app.get('/api/ads/config', requireAuth, (req, res) => {
   });
 });
 
+// (LOTE DESCONEXION-CRUZADA) Desconectar SOLO la conexión
+// publicitaria: borra la fila del SUAT (ig_ads_connections) del
+// TITULAR — la misma fila que leen /api/ads/config, la zona de
+// Conexiones y el tab Ads vía pzAdsTitularId — y nada más. No toca
+// la conexión de Instagram (settings + profiles), ni el modo
+// demo/real, ni los posteos: las campañas viven en la cuenta
+// publicitaria del cliente en Meta y siguen corriendo; Posty solo
+// pierde el acceso hasta que vuelva a conectar. Idempotente: sin
+// fila, no hay nada que desconectar y responde ok igual.
+app.post('/api/ads/disconnect', requireAuth, (req, res) => {
+  try {
+    db.prepare('DELETE FROM ig_ads_connections WHERE user_id = ?').run(pzAdsTitularId(req.session.userId));
+  } catch (e) { /* sin fila no hay nada que desconectar */ }
+  res.json({ ok: true });
+});
+
 // ---------- ADS-BILLETERA (LOTE ADS-BILLETERA + LOTE RIEL-SUSCRIPCION v878) ----------
 // El cliente CARGA PLATA y ELIGE el posteo; Posty hace TODO el resto
 // (público, presupuesto desde el saldo, creación del ad en Meta, gestión).
@@ -31228,9 +31244,13 @@ app.post('/api/ig/disconnect', requireAuth, (req, res) => {
   // el cambio y se reinician marca + posteos pendientes (eran de otro negocio).
   db.prepare(`UPDATE settings SET last_ig_user_id=ig_user_id, ig_user_id='', ig_page_id='', ig_access_token='' WHERE user_id=?`).run(req.session.userId);
   db.prepare(`UPDATE profiles SET ig_connected=0 WHERE user_id=?`).run(req.session.userId);
-  // (LOTE CONEXIÓN-PÁGINA) Desconectar también descarta el SUAT
-  // capturado: no queda ningún token del cliente guardado sin su IG.
-  try { db.prepare('DELETE FROM ig_ads_connections WHERE user_id=?').run(req.session.userId); } catch (e) { /* no bloquea la desconexión */ }
+  // (LOTE DESCONEXION-CRUZADA) La conexión publicitaria NO se toca:
+  // cada conexión se desconecta por su propio endpoint (la de Ads,
+  // POST /api/ads/disconnect, acá abajo). Antes esta desconexión
+  // borraba también la fila del SUAT y las dos conexiones quedaban
+  // soldadas: desconectar una arrastraba a la otra (y en un espacio
+  // ni siquiera la arrastraba, porque la fila vive bajo el titular:
+  // la pantalla quedaba IG desconectado con Ads «conectado»).
   res.json({ ok: true });
 });
 
@@ -51684,7 +51704,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1492';
+const BUILD_ID = '20261105-v1496';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

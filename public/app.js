@@ -3645,7 +3645,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1492';
+const PZ_BUILD = '20261105-v1496';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -24298,7 +24298,9 @@ function pzAdsConexionHTML() {
   // «conectá tu cuenta» sobre una cuenta ya conectada.
   const limiteIgHTML = (s.motivoGate === 'ig_fuera_de_cuenta_publicitaria')
     ? `<p style="margin:0 0 10px;font-size:13.5px;line-height:1.5;color:#8a5a00">${esc(pzBoostMotivo('ig_fuera_de_cuenta_publicitaria'))}</p>` : '';
-  return `<div><p style="margin:0 0 10px;font-size:13.5px;line-height:1.5;color:#33475b">${esc(linea)}</p>${limiteIgHTML}${pzAdsGuiaMetaHTML()}<button type="button" class="btn btn-ghost btn-block" onclick="pzAdsCambiarConexion(this)">${esc(btnTxt)}</button><p class="pz-boost-msg" id="pzAdsConexionMsg"></p></div>`;
+  const discBtn = (cx && (cx.page_id || cx.ig_id || cx.ad_account_id))
+    ? `<button type="button" class="btn btn-ghost btn-block" style="color:#b3261e;margin-top:6px" onclick="pzAdsDesconectar(this)">${esc(gzT('Desconectar', 'Disconnect'))}</button>` : '';
+  return `<div><p style="margin:0 0 10px;font-size:13.5px;line-height:1.5;color:#33475b">${esc(linea)}</p>${limiteIgHTML}${pzAdsGuiaMetaHTML()}<button type="button" class="btn btn-ghost btn-block" onclick="pzAdsCambiarConexion(this)">${esc(btnTxt)}</button>${discBtn}<p class="pz-boost-msg" id="pzAdsConexionMsg"></p></div>`;
 }
 
 // (LOTE ADS-GUIA-META · dueño 26/11) La guía que le explica al
@@ -24452,6 +24454,32 @@ async function pzAdsCambiarConexion(btn) {
   pzConectarConAviso(
     () => { try { window.location.href = destAds; } catch (e) { restaurar(); } },
     () => { restaurar(); });
+}
+
+// (LOTE DESCONEXION-CRUZADA) «Desconectar» de la tarjeta de
+// conexión del tab Ads: corta SOLO la conexión publicitaria
+// (POST /api/ads/disconnect) — la de Instagram no se toca. Al
+// volver, el estado se relee del servidor (pzBoostLoad) y la
+// tarjeta pinta lo que hay: sin conexión. Las campañas que ya
+// corren siguen en Meta; Posty no crea impulsos nuevos hasta
+// reconectar. Si el corte falla, el motivo queda en la tarjeta:
+// nunca un toque mudo.
+async function pzAdsDesconectar(btn) {
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  if (!confirm(en
+    ? 'Disconnect your ad account from Posty?\n\nBoosts already running keep going in Meta. Posty won\'t be able to create new boosts until you reconnect.'
+    : '¿Desconectar tu cuenta publicitaria de Posty?\n\nLos impulsos que ya están corriendo siguen en Meta. Posty no va a poder crear impulsos nuevos hasta que la vuelvas a conectar.')) return;
+  if (btn) btn.disabled = true;
+  try {
+    await api.post('/api/ads/disconnect');
+  } catch (e) {
+    const el = document.getElementById('pzAdsConexionMsg');
+    if (el) el.textContent = en ? 'Could not disconnect. Try again.' : 'No se pudo desconectar. Probá de nuevo.';
+    if (btn) btn.disabled = false;
+    return;
+  }
+  try { await pzBoostLoad(); } catch (e) {}
+  try { pzAdsPintar(); } catch (e) {}
 }
 
 // (LOTE ADS-TARJETA-UNICA) El selector del tab, EN EL LUGAR (la

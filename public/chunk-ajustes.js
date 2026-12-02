@@ -563,7 +563,7 @@ async function adsZoneLoad() {
     zone.innerHTML = `<div class="set-row"><div><div class="t">Conexión publicitaria</div>
       <div class="d">${pzIc('checkCircle', 15)} Conectado: ${partes.join(' · ')}${falta ? ' — <b>falta la cuenta publicitaria</b>' : ''}</div>
       <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Entrás con el login oficial de Meta. Nunca vemos ni guardamos tu contraseña.</div></div>
-      <button class="btn btn-soft btn-sm" id="btnAdsConn" style="flex:none">${falta ? 'Conectar mi cuenta publicitaria' : 'Cambiar conexión'}</button></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;flex:none"><button class="btn btn-soft btn-sm" id="btnAdsConn">${falta ? 'Conectar mi cuenta publicitaria' : 'Cambiar conexión'}</button><button class="btn btn-danger btn-sm" id="btnAdsDisc">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Disconnect' : 'Desconectar'}</button></div></div>`;
   } else {
     zone.innerHTML = `<div class="set-row"><div><div class="t">Tu cuenta publicitaria</div>
       <div class="d">Todavía no conectaste la cuenta con la que salen tus impulsos en Meta.</div>
@@ -578,6 +578,22 @@ async function adsZoneLoad() {
   zone.insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" onclick="pzAdsGuiaToggle(this)">${enAds ? 'No Meta account yet? Step-by-step guide' : '¿No tenés cuenta en Meta? Te guío paso a paso'}</button><div class="ads-guia-slot" style="display:none"></div></div>`);
   const bc = $('#btnAdsConn');
   if (bc) bc.onclick = abrir;
+  const bdAds = $('#btnAdsDisc');
+  if (bdAds) bdAds.onclick = async () => {
+    const enD = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+    if (!confirm(enD
+      ? 'Disconnect your ad account from Posty?\n\nBoosts already running keep going in Meta. Posty won\'t be able to create new boosts until you reconnect.'
+      : '¿Desconectar tu cuenta publicitaria de Posty?\n\nLos impulsos que ya están corriendo siguen en Meta. Posty no va a poder crear impulsos nuevos hasta que la vuelvas a conectar.')) return;
+    try {
+      await api.post('/api/ads/disconnect');
+    } catch (e) {
+      const m = $('#adsMsg');
+      if (m) m.innerHTML = `<div class="err">${pzIc('reject', 13)} ${enD ? 'Could not disconnect: ' : 'No se pudo desconectar: '}${esc(e.message || (enD ? 'try again' : 'probá de nuevo'))}</div>`;
+      return;
+    }
+    try { await refreshSession(true); } catch (e) {}
+    try { render(); } catch (e) { adsZoneLoad(); }
+  };
 }
 
 // (LOTE ADS-PREGUNTAS) Despliega la guía «sin cuenta en Meta» en
