@@ -23463,7 +23463,12 @@ async function buildAccountAnalysis(uid, opts = {}) {
   // (Carta dominical) El nombre del negocio y el @ alimentan el saludo y la
   // narración de la carta (buildLetter, analysis-engine): sin nombre no se
   // inventa — la carta saluda genérico.
-  const ctx = { postsPerWeek: plan.postsPerWeek || 7, plan: plan.id, prior, peers, source: 'instagram', businessName: prof.business_name || '', handle: (prof.ig_username || '').replace(/^@/, ''), hasIg: !!(prof.ig_username || '').trim() };
+  // (LOTE ESPEJO-EN-SIN-FUGAS) ctx.lang: el motor de análisis compone TODO
+  // (hallazgos, mercado y la carta del domingo) desde ctx.lang vía T(es,en);
+  // sin este campo, TODA cuenta —también las EN— recibía su análisis y su
+  // carta en español. langOfUser lee users.lang, la misma fuente que usan
+  // los emails y las push.
+  const ctx = { postsPerWeek: plan.postsPerWeek || 7, plan: plan.id, prior, peers, source: 'instagram', businessName: prof.business_name || '', handle: (prof.ig_username || '').replace(/^@/, ''), hasIg: !!(prof.ig_username || '').trim(), lang: langOfUser(uid) };
   // (v251) ctx.insights.bestHour: el motor ya lo acepta; se puebla desde
   // users.best_hour (la columna que carga insights.fetchBestHour), con el
   // mismo rango válido 9–21 que usan los demás lectores de la columna.
@@ -23590,6 +23595,14 @@ app.get('/api/analysis', requireAuth, async (req, res) => {
       // peek=1: solo lectura (Schedule no dispara construcciones pesadas).
       if (String(req.query.peek || '') === '1') return res.json({ ok: true, plan: planForUid(uid).id, analysis: null, week_summary: null, history: [] });
       latest = await buildAccountAnalysis(uid);
+    } else if (String(req.query.peek || '') !== '1' && ((latest.lang === 'en') !== (langOfUser(uid) === 'en'))) {
+      // (LOTE ESPEJO-EN-SIN-FUGAS) Carta guardada en el idioma equivocado
+      // (compuesta antes del arreglo de ctx.lang, o la cuenta cambió de
+      // idioma): se reconstruye UNA vez en el idioma de la cuenta en vez
+      // de seguir sirviendo la carta vieja hasta el próximo sweep. Si la
+      // reconstrucción no produce nada, se sirve la guardada.
+      const rebuilt = await buildAccountAnalysis(uid);
+      if (rebuilt) latest = rebuilt;
     }
     res.json(analysisPayload(uid, latest));
   } catch (e) {
@@ -51731,7 +51744,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1497';
+const BUILD_ID = '20261105-v1499';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -1195,12 +1195,13 @@ function pzVolverBarraDeskHTML(tab) {
   return `<button type="button" class="pz-back pz-back-inbar pz-back-inbar-desk" onclick="pzGoBack()" aria-label="Volver">${pzIc('arrowLeft', 20)}</button>`;
 }
 function bbHace(ts) {
+  const enH = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   const s = Math.max(0, (Date.now() - ts) / 1000);
-  if (s < 90) return 'recién';
-  if (s < 3600) return 'hace ' + Math.round(s / 60) + ' min';
-  if (s < 86400) return 'hace ' + Math.round(s / 3600) + ' h';
-  if (s < 172800) return 'ayer';
-  try { return new Date(ts).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
+  if (s < 90) return enH ? 'just now' : 'recién';
+  if (s < 3600) return (enH ? '' : 'hace ') + Math.round(s / 60) + ' min' + (enH ? ' ago' : '');
+  if (s < 86400) return (enH ? '' : 'hace ') + Math.round(s / 3600) + ' h' + (enH ? ' ago' : '');
+  if (s < 172800) return enH ? 'yesterday' : 'ayer';
+  try { return new Date(ts).toLocaleDateString(enH ? 'en-US' : 'es-AR', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
 }
 function bbToast(msg) {
   msg = pzToastNorm(msg);
@@ -2286,26 +2287,27 @@ async function bbVerRegistro(ref) {
 async function bbBandejaContent() {
   let r;
   try { r = await api.get('/api/oficina/bandeja'); } catch (e) { r = null; }
-  if (!r || !r.ok) return '<div class="bb-error"><p>No pude abrir tu Bandeja.</p><button class="bb-btn" onclick="render()">Reintentar</button></div>';
+  const enBj = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  if (!r || !r.ok) return `<div class="bb-error"><p>${enBj ? 'I could not open your Inbox.' : 'No pude abrir tu Bandeja.'}</p><button class="bb-btn" onclick="render()">${enBj ? 'Retry' : 'Reintentar'}</button></div>`;
   const items = r.items || [];
   const pend = items.filter((i) => i.estado === 'pendiente');
   const resueltas = items.filter((i) => i.estado !== 'pendiente').slice(0, 8);
   const focusId = (location.hash.match(/[?&]item=(\d+)/) || [])[1];
   const card = (i) => `<article class="bb-bcard${String(i.id) === String(focusId) ? ' foco' : ''}" id="bb-item-${i.id}">
       ${i.negocio ? `<div class="bb-bcard-neg"><strong>${esc(i.negocio)}</strong>${i.ig ? `<span>@${esc(String(i.ig).replace(/^@+/, ''))}</span>` : ''}</div>` : ''}
-      <div class="bb-card-head">${bbAvatarHTML(i.poder, i.avatar, i.nombre, i.color)}<div><strong>${esc(i.nombre)}</strong><span class="bb-card-rol">espera tu OK · ${bbHace(i.espera_desde)}</span></div></div>
+      <div class="bb-card-head">${bbAvatarHTML(i.poder, i.avatar, i.nombre, i.color)}<div><strong>${esc(i.nombre)}</strong><span class="bb-card-rol">${enBj ? 'waiting for your OK' : 'espera tu OK'} · ${bbHace(i.espera_desde)}</span></div></div>
       <h3>${esc(i.que)}</h3>
       ${i.propuesta ? `<p class="bb-bcard-prop">${esc(i.propuesta)}</p>` : ''}
       <div class="bb-bcard-btns" id="bb-btns-${i.id}">
-        <button class="bb-btn bb-btn-gold" onclick="bbAccion(${i.id}, 'aceptar', this)">Aceptar</button>
-        <button class="bb-btn bb-btn-ghost" onclick="bbPedirCambio(${i.id})">Pedir un cambio</button>
+        <button class="bb-btn bb-btn-gold" onclick="bbAccion(${i.id}, 'aceptar', this)">${enBj ? 'Accept' : 'Aceptar'}</button>
+        <button class="bb-btn bb-btn-ghost" onclick="bbPedirCambio(${i.id})">${enBj ? 'Ask for a change' : 'Pedir un cambio'}</button>
       </div>
       <div class="bb-cambio" id="bb-cambio-${i.id}" hidden>
-        <textarea id="bb-nota-${i.id}" rows="2" placeholder="Contale qué cambiar…"></textarea>
-        <div class="bb-bcard-btns"><button class="bb-btn bb-btn-gold" onclick="bbAccion(${i.id}, 'cambio', this)">Enviar el cambio</button><button class="bb-btn bb-btn-ghost" onclick="document.getElementById('bb-cambio-${i.id}').hidden = true">Cancelar</button></div>
+        <textarea id="bb-nota-${i.id}" rows="2" placeholder="${enBj ? 'Tell them what to change…' : 'Contale qué cambiar…'}"></textarea>
+        <div class="bb-bcard-btns"><button class="bb-btn bb-btn-gold" onclick="bbAccion(${i.id}, 'cambio', this)">${enBj ? 'Send the change' : 'Enviar el cambio'}</button><button class="bb-btn bb-btn-ghost" onclick="document.getElementById('bb-cambio-${i.id}').hidden = true">${enBj ? 'Cancel' : 'Cancelar'}</button></div>
       </div>
     </article>`;
-  const res = (i) => `<div class="bb-res-row"><span class="bb-res-est ${i.estado === 'aceptada' ? 'ok' : ''}">${i.estado === 'aceptada' ? `${pzIc('check', 14)} Aceptada` : `${pzIc('back', 14)} Cambio pedido`}</span><p>${esc(i.que)}</p><span class="bb-res-hora">${bbHace(i.resuelta_en || i.espera_desde)}</span></div>`;
+  const res = (i) => `<div class="bb-res-row"><span class="bb-res-est ${i.estado === 'aceptada' ? 'ok' : ''}">${i.estado === 'aceptada' ? `${pzIc('check', 14)} ${enBj ? 'Accepted' : 'Aceptada'}` : `${pzIc('back', 14)} ${enBj ? 'Change requested' : 'Cambio pedido'}`}</span><p>${esc(i.que)}</p><span class="bb-res-hora">${bbHace(i.resuelta_en || i.espera_desde)}</span></div>`;
   // PASE DE APP — Gesty en la misma Bandeja (no una segunda bandeja):
   // sus tarjetas pendientes se suman acá; la aprobación corre por el
   // camino de Gesty (versión vigente, matriz, ejecutor). Si Gesty no
@@ -2313,10 +2315,10 @@ async function bbBandejaContent() {
   let gzHtml = '';
   try { const gr = await api.get('/api/gesty/bandeja'); if (gr && gr.ok && (gr.tarjetas || []).length) gzHtml = gzBandejaGestyHTML(gr.tarjetas); } catch (e) {}
   const html = `
-    <section class="bb-bloque bb-bloque-top"><h1>Para vos</h1><p class="bb-sub">Solo llega acá lo que necesita TU decisión. Todo lo demás, tu oficina lo resuelve sola.</p></section>
-    ${pend.length ? pend.map(card).join('') : '<div class="bb-libre"><p class="bb-libre-big">' + pzIc('gift', 18) + ' Nada esperando tu OK</p><p>Tu oficina sigue trabajando. Cuando algo necesite tu toque, aparece acá — y te avisa su agente, con su voz.</p></div>'}
+    <section class="bb-bloque bb-bloque-top"><h1>${enBj ? 'For you' : 'Para vos'}</h1><p class="bb-sub">${enBj ? 'Only what needs YOUR decision lands here. Everything else, your office handles on its own.' : 'Solo llega acá lo que necesita TU decisión. Todo lo demás, tu oficina lo resuelve sola.'}</p></section>
+    ${pend.length ? pend.map(card).join('') : '<div class="bb-libre"><p class="bb-libre-big">' + pzIc('gift', 18) + (enBj ? ' Nothing waiting for your OK</p><p>Your office keeps working. When something needs your touch, it shows up here — and its agent lets you know, in its own voice.</p></div>' : ' Nada esperando tu OK</p><p>Tu oficina sigue trabajando. Cuando algo necesite tu toque, aparece acá — y te avisa su agente, con su voz.</p></div>')}
     ${gzHtml}
-    ${resueltas.length ? `<section class="bb-bloque"><h2>Resueltas</h2>${resueltas.map(res).join('')}</section>` : ''}
+    ${resueltas.length ? `<section class="bb-bloque"><h2>${enBj ? 'Resolved' : 'Resueltas'}</h2>${resueltas.map(res).join('')}</section>` : ''}
   `;
   BB.estado = null;
   return html;
@@ -2328,28 +2330,30 @@ function bbPedirCambio(id) {
 async function bbAccion(id, accion, btn) {
   const notaEl = document.getElementById('bb-nota-' + id);
   const nota = accion === 'cambio' && notaEl ? notaEl.value.trim() : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+  const enBj = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  if (btn) { btn.disabled = true; btn.textContent = enBj ? 'Saving…' : 'Guardando…'; }
   let r;
   try { r = await api.post('/api/oficina/bandeja/' + id + '/accion', { accion, nota }); } catch (e) { r = null; }
   if (!r || !r.ok) {
-    if (btn) { btn.disabled = false; btn.textContent = accion === 'aceptar' ? 'Aceptar' : 'Enviar el cambio'; }
-    bbToast('No se guardó. Probá de nuevo en un toque.');
+    if (btn) { btn.disabled = false; btn.textContent = accion === 'aceptar' ? (enBj ? 'Accept' : 'Aceptar') : (enBj ? 'Send the change' : 'Enviar el cambio'); }
+    bbToast(enBj ? 'It did not save. Try again in one tap.' : 'No se guardó. Probá de nuevo en un toque.');
     return;
   }
   BB.estado = null;
   if (r.subida) { bbFestejo(r.subida, () => render()); }
-  else { bbToast(accion === 'aceptar' ? 'Aceptado ✓ Quedó registrado.' : 'Cambio pedido ✓ Quedó registrado.'); render(); }
+  else { bbToast(accion === 'aceptar' ? (enBj ? 'Accepted ✓ Noted.' : 'Aceptado ✓ Quedó registrado.') : (enBj ? 'Change requested ✓ Noted.' : 'Cambio pedido ✓ Quedó registrado.')); render(); }
 }
 function bbFestejo(subida, alCerrar) {
   const old = document.getElementById('bbFestejo'); if (old) old.remove();
   const div = document.createElement('div');
   div.id = 'bbFestejo'; div.className = 'bb-festejo-fondo';
+  const enF = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   div.innerHTML = `<div class="bb-festejo">
     ${bbAvatarHTML(subida.poder, subida.avatar, subida.nombre, subida.color, 'bb-av bb-av-xl')}
-    <p class="bb-festejo-k">¡Nivel nuevo!</p>
-    <h3>${esc(subida.nombre)} ahora es<br>${esc(subida.nombre_nivel)}</h3>
-    <p class="bb-festejo-h">Nivel ${subida.nivel} de 5 — ganado con trabajo real, registrado en el río.</p>
-    <button class="bb-btn bb-btn-gold" id="bbFestejoOk">A seguir ${pzIc('sprout', 18)}</button>
+    <p class="bb-festejo-k">${enF ? 'New level!' : '¡Nivel nuevo!'}</p>
+    <h3>${esc(subida.nombre)} ${enF ? 'is now' : 'ahora es'}<br>${esc(subida.nombre_nivel)}</h3>
+    <p class="bb-festejo-h">${enF ? 'Level' : 'Nivel'} ${subida.nivel} ${enF ? 'of' : 'de'} 5 — ${enF ? 'earned with real work, recorded in the river.' : 'ganado con trabajo real, registrado en el río.'}</p>
+    <button class="bb-btn bb-btn-gold" id="bbFestejoOk">${enF ? 'Keep going' : 'A seguir'} ${pzIc('sprout', 18)}</button>
   </div>`;
   document.body.appendChild(div);
   document.getElementById('bbFestejoOk').addEventListener('click', () => { div.remove(); if (typeof alCerrar === 'function') alCerrar(); });
@@ -3627,10 +3631,10 @@ async function uploadAssetFile(file, kind) {
       signal: AbortSignal.timeout(120000),
     });
   } catch (e) {
-    throw new Error('¡Uh! Me desconecté un segundo. Revisá tu conexión y probá de nuevo.');
+    throw new Error((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Oops! I lost connection for a second. Check your connection and try again.' : '¡Uh! Me desconecté un segundo. Revisá tu conexión y probá de nuevo.');
   }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok || !data.ok) throw new Error((data && (data.error || data.message)) || 'No pude subir el archivo. Probá de nuevo');
+  if (!r.ok || !data.ok) throw new Error((data && (data.error || data.message)) || ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'I could not upload the file. Try again' : 'No pude subir el archivo. Probá de nuevo'));
   try { if (typeof ASSETS !== 'undefined') ASSETS = await api.get('/api/assets').catch(() => ASSETS); } catch (e) {}
   return data;
 }
@@ -3645,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1497';
+const PZ_BUILD = '20261105-v1499';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -3846,10 +3850,11 @@ function loadChunk(name) {
 }
 // Tarjeta amable si un chunk no pudo descargarse (p. ej. sin conexión).
 function chunkFailHTML() {
+  const enCf = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   return '<div class="apv-wrap"><div class="card" style="text-align:center">'
-    + '<h3 style="margin:0 0 6px">Uh, no pude cargar esta sección</h3>'
-    + '<p class="hint">Revis\u00e1 tu conexi\u00f3n y prob\u00e1 de nuevo.</p>'
-    + '<button class="btn btn-soft" onclick="render()">Reintentar</button>'
+    + '<h3 style="margin:0 0 6px">' + (enCf ? 'Oops, I could not load this section' : 'Uh, no pude cargar esta sección') + '</h3>'
+    + '<p class="hint">' + (enCf ? 'Check your connection and try again.' : 'Revis\u00e1 tu conexi\u00f3n y prob\u00e1 de nuevo.') + '</p>'
+    + '<button class="btn btn-soft" onclick="render()">' + (enCf ? 'Retry' : 'Reintentar') + '</button>'
     + '</div></div>';
 }
 // (LOTE CONSERJE-FRESCURA) Guarda de version: los estaticos con ?v= se
@@ -4660,11 +4665,12 @@ function pzClearTrialCache() {
 }
 // Pantalla cuando hay sesión pero no hay internet: reintentar, nunca pedir login.
 function offlineView() {
+  const enOf = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   return `<div class="pz-offline">
     <div style="font-size:46px">${pzIc('plug', 46)}</div>
-    <h2>Sin conexión</h2>
-    <p>No pudimos hablar con el servidor.<br>Tu sesión sigue abierta, solo te falta internet.</p>
-    <button class="btn btn-primary" id="btnRetryConn" style="margin-top:14px">Reintentar</button>
+    <h2>${enOf ? 'No connection' : 'Sin conexión'}</h2>
+    <p>${enOf ? 'We could not reach the server.<br>Your session is still open — you just need internet.' : 'No pudimos hablar con el servidor.<br>Tu sesión sigue abierta, solo te falta internet.'}</p>
+    <button class="btn btn-primary" id="btnRetryConn" style="margin-top:14px">${enOf ? 'Retry' : 'Reintentar'}</button>
   </div>`;
 }
 function bindOffline() {
@@ -11550,10 +11556,10 @@ function pushAskCard() {
     ov.innerHTML = `
       <div class="pz-exp-modal" role="dialog" aria-modal="true">
         <div style="font-size:37px">${pzIc('bell', 37)}</div>
-        <h2>¿Te aviso cuando pase algo?</h2>
-        <p class="pz-exp-sub">Te mando un avisito cuando tu posteo salga publicado y cuando tu semana esté lista para revisar. Nada de spam, lo prometo</p>
-        <button class="btn btn-primary btn-block" id="pzPushYes">Sí, avisame ${pzIc('checkCircle', 18)}</button>
-        <button class="btn btn-soft btn-block" id="pzPushNo" style="margin-top:8px">Ahora no</button>
+        <h2>${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Want a heads-up when something happens?' : '¿Te aviso cuando pase algo?'}</h2>
+        <p class="pz-exp-sub">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'I send you a little note when your post is published and when your week is ready to review. No spam, promise' : 'Te mando un avisito cuando tu posteo salga publicado y cuando tu semana esté lista para revisar. Nada de spam, lo prometo'}</p>
+        <button class="btn btn-primary btn-block" id="pzPushYes">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Yes, let me know' : 'Sí, avisame'} ${pzIc('checkCircle', 18)}</button>
+        <button class="btn btn-soft btn-block" id="pzPushNo" style="margin-top:8px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Not now' : 'Ahora no'}</button>
       </div>`;
     document.body.appendChild(ov);
     const close = (v) => { try { ov.remove(); } catch (e) {} resolve(v); };
@@ -11696,7 +11702,9 @@ function setupChecklistHtml(title, opts) {
       ? (en
         ? `<button class="setup-row" id="setupIgRow"><span class="setup-ico">${pzIc('camera', 20)}</span><span class="setup-txt"><b>Connect your Instagram</b><small>With Meta's official login — your Instagram password never passes through Posty. Your 3-day trial starts with this step.</small></span><span class="setup-go">Connect ${pzIc("arrowRight", 14)}</span></button>`
         : `<button class="setup-row" id="setupIgRow"><span class="setup-ico">${pzIc('camera', 20)}</span><span class="setup-txt"><b>Conectá tu Instagram</b><small>Con el login oficial de Meta — tu contraseña de Instagram nunca pasa por Posty. Tu prueba de 3 días arranca con este paso.</small></span><span class="setup-go">Conectar ${pzIc("arrowRight", 14)}</span></button>`)
-      : `<button class="setup-row" id="setupIgRow"><span class="setup-ico">${pzIc('camera', 20)}</span><span class="setup-txt"><b>Conectá tu Instagram</b><small>Dejá tu semana lista para publicar.</small></span><span class="setup-go">Conectar ${pzIc("arrowRight", 14)}</span></button>`);
+      : (en
+        ? `<button class="setup-row" id="setupIgRow"><span class="setup-ico">${pzIc('camera', 20)}</span><span class="setup-txt"><b>Connect your Instagram</b><small>Get your week ready to post.</small></span><span class="setup-go">Connect ${pzIc("arrowRight", 14)}</span></button>`
+        : `<button class="setup-row" id="setupIgRow"><span class="setup-ico">${pzIc('camera', 20)}</span><span class="setup-txt"><b>Conectá tu Instagram</b><small>Dejá tu semana lista para publicar.</small></span><span class="setup-go">Conectar ${pzIc("arrowRight", 14)}</span></button>`));
   }
   // (v426 · ÍTEM 4) Paso «primera semana»: pendiente solo si la semana
   // todavía no está en marcha (PROFILE.first_week_live, del server).
@@ -11710,15 +11718,21 @@ function setupChecklistHtml(title, opts) {
   // puede completar: el evento appinstalled no dispara en el shell nativo
   // y la fila quedaba como «Te falta 1 paso» para siempre. Se suprime.
   if (pwaIsMobile() && !pwaIsInstalled() && !pwaDismissed() && !(typeof IS_NATIVE !== 'undefined' && IS_NATIVE)) {
-    rows.push(`<button class="setup-row" id="pwaInstallBtn"><span class="setup-ico">${pzIc('install', 20)}</span><span class="setup-txt"><b>Instalá la app</b><small>Acceso directo en tu teléfono.</small></span><span class="setup-go">Instalar ${pzIc("arrowRight", 14)}</span></button>`);
+    rows.push(en
+      ? `<button class="setup-row" id="pwaInstallBtn"><span class="setup-ico">${pzIc('install', 20)}</span><span class="setup-txt"><b>Install the app</b><small>A shortcut on your phone.</small></span><span class="setup-go">Install ${pzIc("arrowRight", 14)}</span></button>`
+      : `<button class="setup-row" id="pwaInstallBtn"><span class="setup-ico">${pzIc('install', 20)}</span><span class="setup-txt"><b>Instalá la app</b><small>Acceso directo en tu teléfono.</small></span><span class="setup-go">Instalar ${pzIc("arrowRight", 14)}</span></button>`);
   }
   // 🔔 Notificaciones: obligatorias. Sin botón de descartar: el paso se cumple
   // activando push, o por email si el OS lo bloquea (el email siempre llega).
   if (pzPushRowPending()) {
     if (pzPushRowDenied()) {
-      rows.push(`<div class="setup-row setup-done"><span class="setup-ico">${pzIc('mail', 20)}</span><span class="setup-txt"><b>Te aviso por email</b><small>Bloqueaste las notificaciones: los avisos llegan a tu email.</small></span><span class="setup-go">${pzIc('check', 14)}</span></div>`);
+      rows.push(en
+        ? `<div class="setup-row setup-done"><span class="setup-ico">${pzIc('mail', 20)}</span><span class="setup-txt"><b>I'll email you</b><small>You blocked notifications: your alerts arrive by email.</small></span><span class="setup-go">${pzIc('check', 14)}</span></div>`
+        : `<div class="setup-row setup-done"><span class="setup-ico">${pzIc('mail', 20)}</span><span class="setup-txt"><b>Te aviso por email</b><small>Bloqueaste las notificaciones: los avisos llegan a tu email.</small></span><span class="setup-go">${pzIc('check', 14)}</span></div>`);
     } else {
-      rows.push(`<button class="setup-row" id="setupPushRow"><span class="setup-ico">${pzIc('bell', 20)}</span><span class="setup-txt"><b>Activá las notificaciones</b><small>Te aviso antes de publicar cada posteo.</small></span><span class="setup-go">Activar ${pzIc("arrowRight", 14)}</span></button>`);
+      rows.push(en
+        ? `<button class="setup-row" id="setupPushRow"><span class="setup-ico">${pzIc('bell', 20)}</span><span class="setup-txt"><b>Turn on notifications</b><small>I'll let you know before each post goes out.</small></span><span class="setup-go">Turn on ${pzIc("arrowRight", 14)}</span></button>`
+        : `<button class="setup-row" id="setupPushRow"><span class="setup-ico">${pzIc('bell', 20)}</span><span class="setup-txt"><b>Activá las notificaciones</b><small>Te aviso antes de publicar cada posteo.</small></span><span class="setup-go">Activar ${pzIc("arrowRight", 14)}</span></button>`);
     }
   }
   // (v426 · ÍTEM 4) Paso «plan», según el estado REAL de la cuenta (ME):
@@ -12033,11 +12047,11 @@ function appShell(tab, content) {
     <div class="drawer-ident" id="drawerIdent" aria-label="Tu negocio"></div>
     <div class="side-posty" id="sidePosty" aria-label="Tu negocio"></div>
     <button class="drawer-link ${tab === 'inicio' ? 'on' : ''}" data-tab="inicio"><span class="di">${pzIcHilo('navCasaHilo')}</span>${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Home' : 'Inicio'}</button>
-    <button class="drawer-link ${tab === 'subir' ? 'on' : ''}" data-tab="subir"><span class="di">${pzIcHilo('masHilo')}</span>Subir</button>
+    <button class="drawer-link ${tab === 'subir' ? 'on' : ''}" data-tab="subir"><span class="di">${pzIcHilo('masHilo')}</span>${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Upload' : 'Subir'}</button>
     <button class="drawer-link ${tab === 'ads' ? 'on' : ''}" data-tab="ads"><span class="di">${pzIcHilo('megaHilo')}</span>Ads</button>
     <!-- (LOTE ICONOS-BARRA · 20/11) La sidebar espeja la barra de la app: mismos tabs, mismo orden (Inicio · Subir · Ads) y mismos glifos «Hilo». Ajustes sale de los tabs de la web: su única puerta acá es la ruedita del encabezado (pzShellHeadHTML), igual que en la app. -->
     <div class="drawer-grow"></div>
-    <button class="drawer-link drawer-logout" id="drawerLogout"><span class="di">${pzIc('logout')}</span>Salir</button>
+    <button class="drawer-link drawer-logout" id="drawerLogout"><span class="di">${pzIc('logout')}</span>${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Log out' : 'Salir'}</button>
   </aside>
   <!-- R2 · Feed abre con su cabecera como el mock: sin checklist arriba (vive en Hoy). -->
   ${(tab === 'chat' || tab === 'inicio' || tab === 'schedule') ? '' : setupChecklistHtml(undefined)}
@@ -12543,6 +12557,7 @@ function pickNextIdea(ideas, posts){
   return best;
 }
 function checklistHTML(postsCount){
+  const enCk = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   const p = PROFILE || {};
   const s1 = !!(p.business_name && p.business_name.trim());
   const s2 = !!p.ig_connected;
@@ -12553,15 +12568,15 @@ function checklistHTML(postsCount){
     <div class="check-step ${ok ? 'done' : ''}">
       <span class="ck-ico">${ok ? pzIc('checkCircle', 14) : num}</span>
       <span class="ck-txt"><b>${title}</b><span>${desc}</span></span>
-      <span class="ck-act">${ok ? '<span class="ck-done">Listo</span>' : action}</span>
+      <span class="ck-act">${ok ? `<span class="ck-done">${enCk ? 'Done' : 'Listo'}</span>` : action}</span>
     </div>`;
   return `<div class="card check-card">
-    <div class="check-head"><h3>${pzIc('rocket', 15)} Tus primeros pasos</h3><span class="badge b-scheduled">${done}/3</span></div>
+    <div class="check-head"><h3>${pzIc('rocket', 15)} ${enCk ? 'Your first steps' : 'Tus primeros pasos'}</h3><span class="badge b-scheduled">${done}/3</span></div>
     <div class="pz-refbar check-bar"><div style="width:${Math.round(done / 3 * 100)}%"></div></div>
     <div class="check-steps">
-      ${step(s1, 1, 'Contanos tu negocio', 'Unos 2 minutos, una sola vez.', '<a class="btn btn-soft btn-sm" href="#/app/ajustes">Completar</a>')}
-      ${step(s2, 2, 'Conectá tu Instagram', 'Dejá tu semana lista para publicar.', '<button class="btn btn-primary btn-sm" data-ig-connect>Conectar Instagram</button>')}
-      ${step(s3, 3, 'Creá tu primer posteo', 'O armamos tu semana en 1 tap.', '<a class="btn btn-primary btn-sm" href="#/app/schedule">' + pzIc('bolt', 18) + ' Armar mi semana</a>')}
+      ${step(s1, 1, enCk ? 'Tell us about your business' : 'Contanos tu negocio', enCk ? 'About 2 minutes, just once.' : 'Unos 2 minutos, una sola vez.', `<a class="btn btn-soft btn-sm" href="#/app/ajustes">${enCk ? 'Complete' : 'Completar'}</a>`)}
+      ${step(s2, 2, enCk ? 'Connect your Instagram' : 'Conectá tu Instagram', enCk ? 'Get your week ready to post.' : 'Dejá tu semana lista para publicar.', `<button class="btn btn-primary btn-sm" data-ig-connect>${enCk ? 'Connect Instagram' : 'Conectar Instagram'}</button>`)}
+      ${step(s3, 3, enCk ? 'Create your first post' : 'Creá tu primer posteo', enCk ? 'Or we build your week in 1 tap.' : 'O armamos tu semana en 1 tap.', '<a class="btn btn-primary btn-sm" href="#/app/schedule">' + pzIc('bolt', 18) + ' ' + (enCk ? 'Build my week' : 'Armar mi semana') + '</a>')}
     </div>
   </div>`;
 }
@@ -12569,14 +12584,15 @@ function checklistHTML(postsCount){
 // La semana ya está completa: el héroe lo celebra y ofrece sumar o rehacer,
 // en vez de invitar a "armar" de nuevo como si no hubiera nada.
 function weekDoneCardHTML() {
+  const enW = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   return `
   <div class="card" style="border:2px solid rgba(34,197,94,.45);background:#F2FAF4">
-    <h3 style="margin:0 0 6px">${pzIc('checkCircle', 16)} Tu semana está armada</h3>
-    <p style="color:var(--mut);font-size:12.5px;line-height:1.6;margin:0 0 14px">Los posteos salen solos en sus horarios. Nada que hacer — solo vendé.</p>
+    <h3 style="margin:0 0 6px">${pzIc('checkCircle', 16)} ${enW ? 'Your week is built' : 'Tu semana está armada'}</h3>
+    <p style="color:var(--mut);font-size:12.5px;line-height:1.6;margin:0 0 14px">${enW ? 'Your posts go out on their own at their times. Nothing to do — just sell.' : 'Los posteos salen solos en sus horarios. Nada que hacer — solo vendé.'}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <a class="btn btn-soft btn-sm" data-opencreator style="cursor:pointer">${pzIc('sparkle', 18)} Sumar otro posteo</a>
-      <button class="btn btn-ghost btn-sm" data-autopilot="semana">↻ Rehacer la semana</button>
-      <button class="btn btn-ghost btn-sm" id="btnVaciarDrafts">${pzIc('trash', 18)} Vaciar</button>
+      <a class="btn btn-soft btn-sm" data-opencreator style="cursor:pointer">${pzIc('sparkle', 18)} ${enW ? 'Add another post' : 'Sumar otro posteo'}</a>
+      <button class="btn btn-ghost btn-sm" data-autopilot="semana">↻ ${enW ? 'Redo the week' : 'Rehacer la semana'}</button>
+      <button class="btn btn-ghost btn-sm" id="btnVaciarDrafts">${pzIc('trash', 18)} ${enW ? 'Empty' : 'Vaciar'}</button>
     </div>
     <div id="apProg-semana"></div>
   </div>`;
@@ -12588,34 +12604,35 @@ function weekDoneCardHTML() {
 function autopilotCardHTML(tag) {
   const t = tag || 'semana';
   const ppw = (ME && ME.posts_per_week) || 3;
-  const planName = (ME && ME.plan ? ME.plan[0].toUpperCase() + ME.plan.slice(1) : 'Esencial');
+  const planName = (ME && ME.plan ? ME.plan[0].toUpperCase() + ME.plan.slice(1) : gzT('Esencial', 'Essential'));
   const planTag = ME && ME.is_trial ? `${planName} (${ME.trial_expired ? (ME.lang === 'en' ? 'trial ended' : 'prueba terminada') : 'trial'})` : planName;
-  const opts = [3, 5, 7].filter(v => v <= ppw).map(v => `<option value="${v}" ${v === ppw ? 'selected' : ''}>${v} posteos por semana</option>`).join('');
+  const opts = [3, 5, 7].filter(v => v <= ppw).map(v => `<option value="${v}" ${v === ppw ? 'selected' : ''}>${v} ${gzT('posteos por semana', 'posts per week')}</option>`).join('');
   return `
   <div class="card card-hi-yl" id="autopilotCard-${t}">
-    <h3>${pzIc('bolt', 20)} Armemos tu semana</h3>
-    <p style="color:var(--mut);font-size:13px;line-height:1.6;margin-bottom:6px">Textos, diseños y reels con tus fotos. Salen solos — y si algo no te gusta, lo frenás o lo cambiás en un toque.</p>
-    <p style="font-size:11.5px;color:var(--dim);margin-bottom:16px">Tu plan: <b>${esc(planTag)}</b> · ${ppw} posteos${(ME && ME.reels_per_week) ? ` + ${ME.reels_per_week} reel${ME.reels_per_week > 1 ? 'es' : ''} ${pzIc('reel', 13)}` : ''} por semana${assetPhotos().length || assetVideos().length ? ` · ${pzIc('image', 13)} usamos tus fotos y videos` : ''}${assetLogo() ? ' · con tu logo' : ''}</p>
+    <h3>${pzIc('bolt', 20)} ${gzT('Armemos tu semana', "Let's build your week")}</h3>
+    <p style="color:var(--mut);font-size:13px;line-height:1.6;margin-bottom:6px">${gzT('Textos, diseños y reels con tus fotos. Salen solos — y si algo no te gusta, lo frenás o lo cambiás en un toque.', "Texts, designs and reels with your photos. They go out on their own — and if you don't like something, you stop it or change it in one tap.")}</p>
+    <p style="font-size:11.5px;color:var(--dim);margin-bottom:16px">${gzT('Tu plan:', 'Your plan:')} <b>${esc(planTag)}</b> · ${ppw} ${gzT('posteos', 'posts')}${(ME && ME.reels_per_week) ? ` + ${ME.reels_per_week} reel${ME.reels_per_week > 1 ? gzT('es', 's') : ''} ${pzIc('reel', 13)}` : ''} ${gzT('por semana', 'per week')}${assetPhotos().length || assetVideos().length ? ` · ${pzIc('image', 13)} ${gzT('usamos tus fotos y videos', 'we use your photos and videos')}` : ''}${assetLogo() ? gzT(' · con tu logo', ' · with your logo') : ''}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select id="apCount-${t}" style="background:var(--bg2);border:1px solid var(--line);border-radius:14px;color:var(--txt);font-size:16px;padding:12px 14px;font-family:inherit;font-weight:600">
         ${opts}
       </select>
-      <button class="btn btn-primary" data-autopilot="${t}">${pzIc('bolt', 18)} Armemos tu semana</button>
+      <button class="btn btn-primary" data-autopilot="${t}">${pzIc('bolt', 18)} ${gzT('Armemos tu semana', "Let's build your week")}</button>
     </div>
     <div id="apProg-${t}" style="margin-top:16px"></div>
     <div style="margin-top:4px">
-      <p style="color:var(--mut);font-size:12.5px;margin:14px 0 10px;padding-top:14px;border-top:1.5px solid var(--line)">¿O algo puntual? ${(typeof pzIsGuest === 'function' && pzIsGuest()) ? `<a href="#/app/chat" style="color:var(--cel);font-weight:700">Preguntale a Posty ${pzIc('chat', 13)}</a>` : `<a href="#/app/subir" style="color:var(--cel);font-weight:700">Pedilo en Subir</a>`}</p>
+      <p style="color:var(--mut);font-size:12.5px;margin:14px 0 10px;padding-top:14px;border-top:1.5px solid var(--line)">${gzT('¿O algo puntual?', 'Or something one-off?')} ${(typeof pzIsGuest === 'function' && pzIsGuest()) ? `<a href="#/app/chat" style="color:var(--cel);font-weight:700">${gzT('Preguntale a Posty', 'Ask Posty')} ${pzIc('chat', 13)}</a>` : `<a href="#/app/subir" style="color:var(--cel);font-weight:700">${gzT('Pedilo en Subir', 'Ask for it in Upload')}</a>`}</p>
     </div>
   </div>`;
 }
 
 // Fecha linda en español para la tarjeta de revisión ("mié 30 sep · 18:00")
 function fmtWhenTxt(v) {
-  if (!v) return 'Elegir día y hora';
+  const enFw = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  if (!v) return enFw ? 'Pick day and time' : 'Elegir día y hora';
   const d = new Date(v);
-  if (isNaN(d)) return 'Elegir día y hora';
-  const dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-  const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  if (isNaN(d)) return enFw ? 'Pick day and time' : 'Elegir día y hora';
+  const dias = enFw ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const meses = enFw ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
   const p2 = n => String(n).padStart(2, '0');
   return `${dias[d.getDay()]} ${d.getDate()} ${meses[d.getMonth()]} · ${p2(d.getHours())}:${p2(d.getMinutes())}`;
 }
@@ -13546,9 +13563,15 @@ function pickRejectReason() {
     ov.setAttribute('style', 'position:fixed;inset:0;background:rgba(10,30,51,.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px');
     const box = document.createElement('div');
     box.setAttribute('style', 'background:#fff;border-radius:18px;padding:18px;max-width:400px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)');
-    box.innerHTML = '<div style="font-weight:800;font-size:14px;margin-bottom:4px">¿Qué no te gustó?</div>' +
-      '<div style="font-size:11.5px;color:#47617A;margin-bottom:12px">Contame y no lo repito en tu próxima semana.</div>';
-    const chips = [
+    const enRr = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+    box.innerHTML = '<div style="font-weight:800;font-size:14px;margin-bottom:4px">' + (enRr ? 'What did you not like?' : '¿Qué no te gustó?') + '</div>' +
+      '<div style="font-size:11.5px;color:#47617A;margin-bottom:12px">' + (enRr ? 'Tell me and I will not repeat it in your next week.' : 'Contame y no lo repito en tu próxima semana.') + '</div>';
+    const chips = enRr ? [
+      ['generico', 'Too generic'],
+      ['estilo', 'Not my style'],
+      ['avatar', 'The logo came out weird'],
+      ['representa', "It doesn't represent me"],
+    ] : [
       ['generico', 'Muy genérico'],
       ['estilo', 'No es mi estilo'],
       ['avatar', 'El logo salió raro'],
@@ -13564,7 +13587,7 @@ function pickRejectReason() {
     const cancel = document.createElement('button');
     cancel.className = 'btn btn-soft btn-sm';
     cancel.setAttribute('style', 'margin-top:4px;width:100%');
-    cancel.textContent = 'Cancelar';
+    cancel.textContent = (typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Cancel' : 'Cancelar';
     box.appendChild(cancel);
     ov.appendChild(box);
     const close = (fn) => { try { document.body.removeChild(ov); } catch (_) {} fn(); };
@@ -13834,7 +13857,8 @@ function bindActivateWeek() {
 // Orden: 1) dentro del pop si el toque fue ahí; 2) el #revMsg DE ESTA VISTA;
 // 3) toast como último recurso. El tono es de paso amable, no de error.
 function igGateFeedback(anchorBtn) {
-  const html = `<div class="ig-gate-note">${pzIc('camera', 18)} <b>Conectá tu Instagram primero</b> — si no, los posteos no pueden salir solos.<br><br><button class="btn btn-primary btn-sm ig-gate-go" type="button">Conectar Instagram ${pzIc('arrowRight', 14)}</button></div>`;
+  const enG = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  const html = `<div class="ig-gate-note">${pzIc('camera', 18)} ${enG ? '<b>Connect your Instagram first</b> — otherwise your posts cannot go out on their own.' : '<b>Conectá tu Instagram primero</b> — si no, los posteos no pueden salir solos.'}<br><br><button class="btn btn-primary btn-sm ig-gate-go" type="button">${enG ? 'Connect Instagram' : 'Conectar Instagram'} ${pzIc('arrowRight', 14)}</button></div>`;
   const wire = (root) => { const g = root && root.querySelector ? root.querySelector('.ig-gate-go') : null; if (g) g.onclick = () => igConnectHere(); };
   try {
     const pop = anchorBtn && anchorBtn.closest ? anchorBtn.closest('.scf-pop') : null;
@@ -13861,7 +13885,7 @@ function igGateFeedback(anchorBtn) {
       return;
     }
   } catch (e) {}
-  toast('📸 <b>Conectá tu Instagram primero</b> — si no, los posteos no pueden salir solos.');
+  toast(enG ? '📸 <b>Connect your Instagram first</b> — otherwise your posts cannot go out on their own.' : '📸 <b>Conectá tu Instagram primero</b> — si no, los posteos no pueden salir solos.');
 }
 async function doAcceptAll(btn) {
   // (LOTE PRUEBA-ENTRADA-DIRECTA) Cuenta al primer toque, antes del gate
@@ -14492,10 +14516,10 @@ async function aiConceptShotFull({ idea, tipo, headline, refs, excludeStyles }) 
       if (r && r.ok === false) {
         if (r.capped) throw { aiCap: true, message: r.error || '' };
         const diagStr = r.diag ? ` [diag: founder=${r.diag.founder}, aiOk=${r.diag.aiOk}, rateOk=${r.diag.rateOk}, used=${r.diag.rateUsed}]` : '';
-        throw new Error((r.error || 'El servidor no devolvió imagen') + diagStr);
+        throw new Error((r.error || gzT('El servidor no devolvió imagen', 'The server did not return an image')) + diagStr);
       }
       if (r && r.path) return { path: r.path, style: r.style || null, styleName: r.styleName || '' };
-      lastErr = new Error('El servidor no devolvió imagen');
+      lastErr = new Error(gzT('El servidor no devolvió imagen', 'The server did not return an image'));
     } catch (e) {
       if (e && e.aiCap) throw e;
       lastErr = e;
@@ -17677,7 +17701,7 @@ async function chatExchange({ text, display, extra, pushed }) {
     }
     // El ADN se completó en esta respuesta (bloque ```dna): invitar a generar de nuevo.
     // Nunca auto-disparar la generación: el cliente toca "⚡ Armemos tu semana" cuando quiere.
-    if (r.dna) chatSay('ya sé lo esencial de tu negocio! 🎉 ahora tocá de nuevo "⚡ Armemos tu semana" y la armamos en serio.');
+    if (r.dna) chatSay(gzT('ya sé lo esencial de tu negocio! 🎉 ahora tocá de nuevo "⚡ Armemos tu semana" y la armamos en serio.', 'I know the essentials of your business now! 🎉 tap "⚡ Let\'s build your week" again and we build it for real.'));
     // Opciones tocables que propone la IA (ej: "¿vender o alcance?")
     if (r.options && Array.isArray(r.options) && r.options.length) renderChatOptions(r.options);
     // 🧠 Propuesta de gusto (memoria de gustos): pintar/actualizar su barra.
@@ -18977,18 +19001,18 @@ function homeWeekHTML(posts, quota, generating, noDna, trialArming) {
   </div>`;
     if (noDna) return `<div class="hs-nodna" id="hsNoDna">
     <div class="hs-gen-ava"><span class="pz-mg"><img src="ai-avatar.png" alt="Posty"></span></div>
-    <b>Para armar tus posteos necesito conocer tu negocio ${pzIc('arrowDown', 13)}</b>
-    <p>Contame de qué se trata en 2 minutos y la armo sola</p>
-    <a class="btn btn-primary btn-block" href="#/app/ajustes" style="margin-top:4px">Contar de mi negocio</a>
+    <b>${enHw ? 'To build your posts I need to know your business' : 'Para armar tus posteos necesito conocer tu negocio'} ${pzIc('arrowDown', 13)}</b>
+    <p>${enHw ? 'Tell me what it is about in 2 minutes and I build it on my own' : 'Contame de qué se trata en 2 minutos y la armo sola'}</p>
+    <a class="btn btn-primary btn-block" href="#/app/ajustes" style="margin-top:4px">${enHw ? 'Tell about my business' : 'Contar de mi negocio'}</a>
   </div>`;
     // Si estamos generando (ensure disparado), mostrar "armando" aunque
     // haya tenido posteos antes — la semana actual está vacía.
     if (generating) return `<div class="hs-generating" id="hsGenerating">
     <div class="hs-gen-ava"><span class="pz-mg"><img src="ai-avatar.png" alt="Posty"></span></div>
-    <b>${trialArming ? 'Posty está armando tu semana' : 'Posty está armando tu posteo de hoy'} ${pzIc('sparkle', 16)}</b>
-    <p>${trialArming ? 'Diseños, textos y hashtags con la onda de tu negocio.<br>Tu primer posteo sale mañana a las 19:00 — las piezas aparecen acá a medida que están listas' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Las piezas aparecen acá a medida que están listas'} ${pzIc('arrowDown', 14)}</p>
+    <b>${trialArming ? (enHw ? 'Posty is building your week' : 'Posty está armando tu semana') : (enHw ? "Posty is building today's post" : 'Posty está armando tu posteo de hoy')} ${pzIc('sparkle', 16)}</b>
+    <p>${trialArming ? (enHw ? 'Designs, captions and hashtags in your business style.<br>Your first post goes out tomorrow at 7:00 PM — the pieces appear here as they are ready' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Tu primer posteo sale mañana a las 19:00 — las piezas aparecen acá a medida que están listas') : (enHw ? 'Designs, captions and hashtags in your business style.<br>The pieces appear here as they are ready' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Las piezas aparecen acá a medida que están listas')} ${pzIc('arrowDown', 14)}</p>
     <div class="hs-gen-dots"><i></i><i></i><i></i></div>
-    <button type="button" class="btn btn-ghost btn-sm" id="hsDiagBtn" style="margin-top:12px">${pzIc('search', 18)} ¿Por qué tarda tanto?</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="hsDiagBtn" style="margin-top:12px">${pzIc('search', 18)} ${enHw ? 'Why is it taking so long?' : '¿Por qué tarda tanto?'}</button>
     <div id="hsDiagOut" style="margin-top:10px;text-align:left"></div>
   </div>`;
     // Solo usuario NUEVO de verdad ve "armando": si alguna vez tuvo posteos,
@@ -18996,13 +19020,13 @@ function homeWeekHTML(posts, quota, generating, noDna, trialArming) {
     const everHad = all.length > 0;
     if (everHad) return `<div class="hs-done">
       <div class="hs-gen-ava"><span class="pz-mg"><img src="ai-avatar.png" alt="Posty"></span></div>
-      <b>Nada pendiente por ahora ${pzIc('gift', 16)}</b>
-      <p>Tu posteo de hoy ya salió, o aparece acá en cuanto esté listo</p>
+      <b>${enHw ? 'Nothing pending for now' : 'Nada pendiente por ahora'} ${pzIc('gift', 16)}</b>
+      <p>${enHw ? "Today's post already went out, or it appears here as soon as it is ready" : 'Tu posteo de hoy ya salió, o aparece acá en cuanto esté listo'}</p>
     </div>`;
     return `<div class="hs-generating" id="hsGenerating">
     <div class="hs-gen-ava"><span class="pz-mg"><img src="ai-avatar.png" alt="Posty"></span></div>
-    <b>Posty está armando tu posteo de hoy ${pzIc('sparkle', 16)}</b>
-    <p>Diseños, textos y hashtags con la onda de tu negocio.<br>Las piezas aparecen acá a medida que están listas ${pzIc('arrowDown', 14)}</p>
+    <b>${enHw ? "Posty is building today's post" : 'Posty está armando tu posteo de hoy'} ${pzIc('sparkle', 16)}</b>
+    <p>${enHw ? 'Designs, captions and hashtags in your business style.<br>The pieces appear here as they are ready' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Las piezas aparecen acá a medida que están listas'} ${pzIc('arrowDown', 14)}</p>
     <div class="hs-gen-dots"><i></i><i></i><i></i></div>
   </div>`;
   }
@@ -19817,10 +19841,11 @@ async function chatView() {
 // v183: estado del bloque "Fotos de esta semana" según cuántas fotos subió
 // ESTA semana (meta del ritual semanal: 3–5). Función pura (testeable).
 function albumWeekState(n) {
+  const enAw = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   n = Number(n) || 0;
-  if (n >= 3) return { key: 'full', text: '¡Perfecto! Esta semana sale con tus fotos ✨' };
-  if (n >= 1) return { key: 'some', text: `¡Van ${n}! Con 3 ya trabajamos bárbaro 📸` };
-  return { key: 'none', text: 'Todavía no nos pasaste fotos esta semana: Posty crea las imágenes por vos, pero con las tuyas sale tu negocio real.' };
+  if (n >= 3) return { key: 'full', text: enAw ? 'Perfect! This week goes out with your photos ✨' : '¡Perfecto! Esta semana sale con tus fotos ✨' };
+  if (n >= 1) return { key: 'some', text: enAw ? `That's ${n}! With 3 we already work great 📸` : `¡Van ${n}! Con 3 ya trabajamos bárbaro 📸` };
+  return { key: 'none', text: enAw ? 'You have not sent us photos this week yet: Posty creates the images for you, but with yours your real business shows.' : 'Todavía no nos pasaste fotos esta semana: Posty crea las imágenes por vos, pero con las tuyas sale tu negocio real.' };
 }
 // Cablea el input de subida del álbum (lo comparten la tarjeta del chat
 // y la fila fina de Schedule): subida secuencial a /api/album/photo con
@@ -20313,7 +20338,7 @@ async function maybePostyNudge(forceKind) {
     voice: {
       head: pzIc('mic', 18) + ' Contame de tu negocio',
       text: 'Hablame 2 minutos en un audio y aprendo cómo se ve lo que hacés.',
-      btn: pzIc('mic', 18) + ' Grabar nota de voz', upload: null, inspo: false,
+      btn: pzIc('mic', 18) + gzT(' Grabar nota de voz', ' Record voice note'), upload: null, inspo: false,
     },
   };
   const k = kinds[kind];
@@ -20365,12 +20390,12 @@ function pnVoiceTick(id) {
   if (!PN_REC) return;
   const b = document.getElementById(id + 'Btn');
   const s = Math.floor((Date.now() - PN_START) / 1000);
-  if (b) b.innerHTML = `${pzDot('#E5484D', 11)} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} — tocá para enviar`;
+  if (b) b.innerHTML = `${pzDot('#E5484D', 11)} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${gzT(' — tocá para enviar', ' — tap to send')}`;
 }
 async function pnVoiceToggle(id, done) {
   if (PN_REC) { pnVoiceStop(id, done); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzIc('mic', 14) + ' Tu navegador no soporta notas de voz.</span>');
+    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzIc('mic', 14) + gzT(' Tu navegador no soporta notas de voz.', ' Your browser does not support voice notes.') + '</span>');
     return;
   }
   try {
@@ -20387,10 +20412,10 @@ async function pnVoiceToggle(id, done) {
     clearInterval(PN_TIMER);
     PN_TIMER = setInterval(() => pnVoiceTick(id), 500);
     pnVoiceTick(id);
-    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzDot('#E5484D', 11) + ' Grabando… contame qué vendés, tus precios y tus promos</span>');
+    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzDot('#E5484D', 11) + gzT(' Grabando… contame qué vendés, tus precios y tus promos', ' Recording… tell me what you sell, your prices and your promos') + '</span>');
     setTimeout(() => { if (PN_REC) pnVoiceStop(id, done); }, 180000);
   } catch (e) {
-    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzIc('mic', 14) + ' No pudimos usar el micrófono. Revisá el permiso y probá de nuevo.</span>');
+    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzIc('mic', 14) + gzT(' No pudimos usar el micrófono. Revisá el permiso y probá de nuevo.', ' We could not use the microphone. Check the permission and try again.') + '</span>');
   }
 }
 function pnVoiceStop(id, done) {
@@ -20398,13 +20423,13 @@ function pnVoiceStop(id, done) {
   PN_REC = null;
   clearInterval(PN_TIMER);
   const b = document.getElementById(id + 'Btn');
-  if (b) b.innerHTML = pzIc('mic', 14) + ' Grabar nota de voz';
+  if (b) b.innerHTML = pzIc('mic', 14) + gzT(' Grabar nota de voz', ' Record voice note');
   if (rec) { try { rec.stop(); } catch (e) { pnVoiceSend(id, done); } }
 }
 async function pnVoiceSend(id, done) {
   const chunks = PN_CHUNKS; PN_CHUNKS = [];
   const blob = new Blob(chunks, { type: PN_MIME || 'audio/mp4' });
-  if (blob.size < 1500) { pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">Parece que no se grabó nada. Probá de nuevo.</span>'); return; }
+  if (blob.size < 1500) { pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + gzT('Parece que no se grabó nada. Probá de nuevo.', 'It seems nothing was recorded. Try again.') + '</span>'); return; }
   const dataUrl = await new Promise((res) => {
     const fr = new FileReader();
     fr.onload = () => res(String(fr.result || ''));
@@ -20412,18 +20437,18 @@ async function pnVoiceSend(id, done) {
     fr.readAsDataURL(blob);
   });
   if (!dataUrl || !dataUrl.startsWith('data:audio/')) {
-    pnVoiceMsg(id, '<span style="color:#B3402E;font-size:11.5px">No pudimos procesar la nota. Probá de nuevo.</span>');
+    pnVoiceMsg(id, '<span style="color:#B3402E;font-size:11.5px">' + gzT('No pudimos procesar la nota. Probá de nuevo.', 'We could not process the note. Try again.') + '</span>');
     return;
   }
-  pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">⏳ Escuchando y aprendiendo de tu negocio…</span>');
+  pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + gzT('⏳ Escuchando y aprendiendo de tu negocio…', '⏳ Listening and learning about your business…') + '</span>');
   try {
     await api.post('/api/dna/from-audio', { audioDataUrl: dataUrl }, { timeout: 120000 });
     await done();
-    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzIc('checkCircle', 14) + ' ¡Ya te conozco mejor! Lo guardé en tu negocio</span>');
+    pnVoiceMsg(id, '<span style="color:var(--mut);font-size:11.5px">' + pzIc('checkCircle', 14) + gzT(' ¡Ya te conozco mejor! Lo guardé en tu negocio', ' I know you better now! I saved it in your business') + '</span>');
     const b = document.getElementById(id + 'Btn');
     if (b) b.style.display = 'none';
   } catch (e) {
-    pnVoiceMsg(id, `<span style="color:#B3402E;font-size:11.5px">${esc((e && e.message) || 'No pudimos procesar la nota. Probá de nuevo.')}</span>`);
+    pnVoiceMsg(id, `<span style="color:#B3402E;font-size:11.5px">${esc((e && e.message) || gzT('No pudimos procesar la nota. Probá de nuevo.', 'We could not process the note. Try again.'))}</span>`);
   }
 }
 
@@ -20624,16 +20649,17 @@ async function paintChatQuota(mount, q0) {
   if (!q || typeof q.left !== 'number' || !mount.isConnected) return;
   const r = q.reels || {};
   const st = q.stories || {};
+  const enQ = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   let t;
-  if (q.left > 0) t = `Te quedan ${q.left} ${q.left === 1 ? 'posteo' : 'posteos'}`;
-  else t = `Usaste tus ${q.limit} posteos`;
+  if (q.left > 0) t = enQ ? `You have ${q.left} ${q.left === 1 ? 'post' : 'posts'} left` : `Te quedan ${q.left} ${q.left === 1 ? 'posteo' : 'posteos'}`;
+  else t = enQ ? `You used your ${q.limit} posts` : `Usaste tus ${q.limit} posteos`;
   if (r && typeof r.left === 'number' && (r.limit || 0) > 0) {
-    t += r.left > 0 ? ` · ${r.left} ${r.left === 1 ? 'reel' : 'reels'}` : ' · sin reels';
+    t += r.left > 0 ? ` · ${r.left} ${r.left === 1 ? 'reel' : 'reels'}` : (enQ ? ' · no reels' : ' · sin reels');
   }
   if (st && typeof st.left === 'number' && (st.limit || 0) > 0) {
-    t += st.left > 0 ? ` · ${st.left} ${st.left === 1 ? 'historia' : 'historias'}` : ' · sin historias';
+    t += st.left > 0 ? ` · ${st.left} ${st.left === 1 ? (enQ ? 'story' : 'historia') : (enQ ? 'stories' : 'historias')}` : (enQ ? ' · no stories' : ' · sin historias');
   }
-  t += ' esta semana';
+  t += enQ ? ' this week' : ' esta semana';
   if (!mount.isConnected) return;
   const old = mount.querySelector('.chat-quota');
   if (old) old.remove();
@@ -21116,14 +21142,14 @@ async function pcCaption(id, root) {
       if (btn) {
         btn.dataset.on = r.caption_on ? '1' : '0';
         const lb = btn.querySelector('.pcsheet-caption-label');
-        if (lb) lb.textContent = r.caption_on ? 'Quitar caption' : 'Agregar caption';
+        if (lb) lb.textContent = r.caption_on ? ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Remove caption' : 'Quitar caption') : ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Add caption' : 'Agregar caption');
       }
       const msg = root ? root.querySelector('.pcsheet-msg') : null;
       if (msg) msg.innerHTML = '';
-      toast(r.caption_on ? '✅ Caption agregado' : '✅ Caption quitado');
-    } else if (r && r.error === 'sin_titular') toast('Este posteo no tiene titular para usar como caption');
-    else toast('No se pudo: ' + esc((r && r.error) || 'probá de nuevo'));
-  } catch (e) { toast('No se pudo: ' + esc((e && e.message) || 'probá de nuevo')); }
+      toast(r.caption_on ? ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? '✅ Caption added' : '✅ Caption agregado') : ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? '✅ Caption removed' : '✅ Caption quitado'));
+    } else if (r && r.error === 'sin_titular') toast((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'This post has no headline to use as caption' : 'Este posteo no tiene titular para usar como caption');
+    else toast(((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Could not do it: ' : 'No se pudo: ') + esc((r && r.error) || ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'try again' : 'probá de nuevo')));
+  } catch (e) { toast(((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Could not do it: ' : 'No se pudo: ') + esc((e && e.message) || ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'try again' : 'probá de nuevo'))); }
 }
 async function pcRevert(id) {
   pcCloseSheet();
@@ -21462,7 +21488,7 @@ function chatSchedSummary(scheduled) {
 async function showWeekInChat() {
   const box = document.getElementById('chatBox');
   if (!box) return;
-  box.insertAdjacentHTML('beforeend', '<div class="chat-msg ai" id="chatWeekTyping">⏳ Revisando tu agenda…</div>');
+  box.insertAdjacentHTML('beforeend', `<div class="chat-msg ai" id="chatWeekTyping">⏳ ${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Checking your schedule…' : 'Revisando tu agenda…'}</div>`);
   if (typeof chatScroll === 'function') chatScroll();
   let all = [];
   try { all = await api.get('/api/posts'); } catch (e) { all = []; }
@@ -21472,9 +21498,9 @@ async function showWeekInChat() {
   const items = all.filter(p => p.status === 'scheduled')
     .map(p => ({ p, d: K.parse(p.scheduled_at) }))
     .filter(x => !isNaN(x.d)).sort((a, b) => a.d - b.d);
-  if (!items.length) { chatSayLocal('Todavía no tenés nada programado. ¿Te armo la semana? 👇'); return; }
+  if (!items.length) { chatSayLocal((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'You have nothing scheduled yet. Shall I build your week? 👇' : 'Todavía no tenés nada programado. ¿Te armo la semana? 👇'); return; }
   const todayK = K.dayKey(new Date()), tomorrowK = pcDayKeyShift(new Date(), K.tz, 1);
-  const lines = ['📅 Tu semana:'];
+  const lines = [(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? '📅 Your week:' : '📅 Tu semana:'];
   items.slice(0, 10).forEach(x => lines.push(`• ${K.dayLabel(x.d, todayK, tomorrowK)} ${K.hour(x.d)} — ${K.title(x.p)}`));
   chatSayLocal(lines.join('\n'));
   try { track('chat_week_summary'); } catch (e) {}
@@ -21567,20 +21593,21 @@ function postyLevelModal(lv) {
   const lvl = (lv && lv.level) || 1;
   const name = (lv && (lv.levelName || pzNivelNombre(lvl))) || pzNivelNombre(1);
   const xp = (lv && lv.xp) || 0;
-  let pct = 100, nextTxt = '👑 ¡Nivel máximo!';
+  const enLv = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  let pct = 100, nextTxt = enLv ? '👑 Max level!' : '👑 ¡Nivel máximo!';
   if (lv && lv.nextXp) {
     pct = Math.min(99, Math.round((xp / lv.nextXp) * 100));
-    nextTxt = `${xp} de ${lv.nextXp} pts · próximo: ${esc(lv.nextName || '')}`;
+    nextTxt = enLv ? `${xp} of ${lv.nextXp} pts · next: ${esc(lv.nextName || '')}` : `${xp} de ${lv.nextXp} pts · próximo: ${esc(lv.nextName || '')}`;
   }
   streakModalShell(`
     <div class="stk-hero">
-      <p class="stk-eyebrow">Nivel de Posty</p>
-      <p class="stk-pts"><b>Nv ${lvl}</b> · ${esc(name)}</p>
+      <p class="stk-eyebrow">${enLv ? "Posty's level" : 'Nivel de Posty'}</p>
+      <p class="stk-pts"><b>${enLv ? 'Lv' : 'Nv'} ${lvl}</b> · ${esc(name)}</p>
       <div class="xp-bar" style="margin:12px auto;max-width:260px"><span style="width:${pct}%"></span></div>
       <p class="stk-next">${esc(nextTxt)}</p>
     </div>
-    <p class="d" style="text-align:center">Cada posteo publicado suma 15 de base: 40 con foto, 60 con video. Responder un comentario suma 25.</p>
-    <button class="btn btn-ghost btn-block" id="lvlCloseBtn" style="margin-top:10px">Cerrar</button>`);
+    <p class="d" style="text-align:center">${enLv ? 'Each published post adds 15 base points: 40 with a photo, 60 with a video. Replying to a comment adds 25.' : 'Cada posteo publicado suma 15 de base: 40 con foto, 60 con video. Responder un comentario suma 25.'}</p>
+    <button class="btn btn-ghost btn-block" id="lvlCloseBtn" style="margin-top:10px">${enLv ? 'Close' : 'Cerrar'}</button>`);
   const c = document.getElementById('lvlCloseBtn');
   if (c) c.onclick = () => closeStreakModal();
 }
@@ -21925,8 +21952,8 @@ async function runAutopilot(n, tag) {
     if (dnaGate && !dnaGate.complete) {
       const postsNow = await api.get('/api/posts').catch(() => []);
       const hasDrafts = postsNow.some(p => p.status === 'draft');
-      prog.innerHTML = `<div class="okmsg">para que tu semana salga buena de verdad, charlemos 2 minutos de tu negocio ${pzIc('arrowDown', 13)}` +
-        (hasDrafts ? `<br><button class="btn btn-ghost btn-sm" id="dnaGateLater-${t}" style="margin-top:10px">Hacerlo después ${pzIc('arrowRight', 14)}</button>` : '') +
+      prog.innerHTML = `<div class="okmsg">${gzT('para que tu semana salga buena de verdad, charlemos 2 minutos de tu negocio', "so your week comes out really good, let's chat 2 minutes about your business")} ${pzIc('arrowDown', 13)}` +
+        (hasDrafts ? `<br><button class="btn btn-ghost btn-sm" id="dnaGateLater-${t}" style="margin-top:10px">${gzT('Hacerlo después', 'Do it later')} ${pzIc('arrowRight', 14)}</button>` : '') +
         `</div>`;
       const laterBtn = document.getElementById('dnaGateLater-' + t);
       if (laterBtn) laterBtn.onclick = () => { prog.innerHTML = ''; };
@@ -21937,7 +21964,7 @@ async function runAutopilot(n, tag) {
         if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 150);
       setTimeout(() => {
-        if (document.getElementById('chatBox')) chatExchange({ text: '¡Dale, charlemos de mi negocio! 👇' });
+        if (document.getElementById('chatBox')) chatExchange({ text: gzT('¡Dale, charlemos de mi negocio! 👇', "Yes, let's chat about my business! 👇") });
       }, 800);
       return;
     }
@@ -21945,26 +21972,26 @@ async function runAutopilot(n, tag) {
     const existing = await api.get('/api/posts');
     const oldDrafts = existing.filter(p => p.status === 'draft');
     if (oldDrafts.length) {
-      const ok = confirm(`Hay ${oldDrafts.length} ${oldDrafts.length === 1 ? 'borrador sin revisar' : 'borradores sin revisar'}. ¿Los reemplazamos por una semana nueva?`);
+      const ok = confirm(gzT(`Hay ${oldDrafts.length} ${oldDrafts.length === 1 ? 'borrador sin revisar' : 'borradores sin revisar'}. ¿Los reemplazamos por una semana nueva?`, `You have ${oldDrafts.length} unreviewed ${oldDrafts.length === 1 ? 'draft' : 'drafts'}. Replace them with a new week?`));
       if (!ok) return;
       for (const d of oldDrafts) { try { await api.delete('/api/posts/' + d.id); } catch (e) {} }
       // Verificar que el borrado funcionó: si quedaron borradores, abortar y no crear nada encima
       const afterDelete = await api.get('/api/posts').catch(() => []);
       if (afterDelete.some(p => p.status === 'draft')) {
-        prog.innerHTML = `<div class="err">${pzIc("alert", 14)} No se pudieron borrar los borradores anteriores. Probá de nuevo o usá ${pzIc('trash', 13)} Vaciar.</div>`;
+        prog.innerHTML = `<div class="err">${pzIc("alert", 14)} ${gzT('No se pudieron borrar los borradores anteriores. Probá de nuevo o usá', 'Could not delete the previous drafts. Try again or use')} ${pzIc('trash', 13)} ${gzT('Vaciar.', 'Empty.')}</div>`;
         return;
       }
     } else {
       // Sin borradores pero con semana programada: no duplicar por accidente
       const scheduled = existing.filter(p => p.status === 'scheduled');
       if (scheduled.length) {
-        const ok = confirm(`Ya tenés ${scheduled.length} ${scheduled.length === 1 ? 'posteo programado' : 'posteos programados'} esta semana. ¿Sumamos una tanda nueva de borradores para revisar?`);
+        const ok = confirm(gzT(`Ya tenés ${scheduled.length} ${scheduled.length === 1 ? 'posteo programado' : 'posteos programados'} esta semana. ¿Sumamos una tanda nueva de borradores para revisar?`, `You already have ${scheduled.length} scheduled ${scheduled.length === 1 ? 'post' : 'posts'} this week. Add a new batch of drafts to review?`));
         if (!ok) return;
       }
     }
     let ideas = IDEAS;
     if (!ideas.length) {
-      prog.innerHTML = `<div class="okmsg">${pzIc('idea', 14)} generando ideas para tu negocio...</div>`;
+      prog.innerHTML = `<div class="okmsg">${pzIc('idea', 14)} ${gzT('generando ideas para tu negocio...', 'generating ideas for your business...')}</div>`;
       const r = await api.post('/api/ideas', {});
       // Sin datos del negocio no generamos nada: primero el onboarding conversacional.
       // (Generar a ciegas es lo que produce posteos inventados que no son el negocio.)
@@ -21972,23 +21999,23 @@ async function runAutopilot(n, tag) {
         // (LOTE SIN-CHAT-REUBICACIÓN · 13/11) Sin datos del negocio: el
         // invitado lo cuenta en su chat; el registrado, en Ajustes.
         prog.innerHTML = (typeof pzIsGuest === 'function' && pzIsGuest())
-          ? `<div class="okmsg">para armar tu semana contame tu Instagram en el <a href="#/app/chat" style="color:var(--cel);font-weight:700">chat con Posty</a> y la armo con lo que ya publicás</div>`
-          : `<div class="okmsg">para armar tu semana contame tu Instagram en <a href="#/app/ajustes" style="color:var(--cel);font-weight:700">Ajustes</a> y la armo con lo que ya publicás</div>`;
+          ? `<div class="okmsg">${gzT('para armar tu semana contame tu Instagram en el', 'to build your week, tell me your Instagram in the')} <a href="#/app/chat" style="color:var(--cel);font-weight:700">${gzT('chat con Posty', 'chat with Posty')}</a> ${gzT('y la armo con lo que ya publicás', 'and I build it with what you already post')}</div>`
+          : `<div class="okmsg">${gzT('para armar tu semana contame tu Instagram en', 'to build your week, tell me your Instagram in')} <a href="#/app/ajustes" style="color:var(--cel);font-weight:700">${gzT('Ajustes', 'Settings')}</a> ${gzT('y la armo con lo que ya publicás', 'and I build it with what you already post')}</div>`;
         return;
       }
       ideas = r.ideas || [];
       IDEAS = ideas;
     }
     const picks = ideas.slice(0, n);
-    if (!picks.length) throw new Error('No hay ideas para programar');
+    if (!picks.length) throw new Error(gzT('No hay ideas para programar', 'No ideas to schedule'));
     // Van saliendo en vivo: cada borrador aparece abajo a medida que se crea,
     // la espera se siente cero en vez de una barra infinita.
     const live = [];
     const liveHTML = () => live.length ? `<div class="live-strip">${live.map(d => `
       <div class="live-thumb">${d.mediaType === 'video'
         ? `<video src="${esc(d.imagePath)}" muted playsinline preload="metadata"></video><span class="live-badge">${pzIc('reel', 13)}</span>`
-        : `<img src="${esc(d.imagePath)}" alt="Borrador listo">${d.mediaType === 'story' ? '<span class="live-badge">' + pzIc('story', 13) + '</span>' : ''}`}<span class="live-ok">${pzIc('check', 12)}</span></div>`).join('')}</div>
-      <div class="hint" style="margin:4px 0 0">${live.length} ${live.length === 1 ? 'listo' : 'listos'} — en un toque los revisás ${pzIc('arrowDown', 13)}</div>` : '';
+        : `<img src="${esc(d.imagePath)}" alt="${gzT('Borrador listo', 'Draft ready')}">${d.mediaType === 'story' ? '<span class="live-badge">' + pzIc('story', 13) + '</span>' : ''}`}<span class="live-ok">${pzIc('check', 12)}</span></div>`).join('')}</div>
+      <div class="hint" style="margin:4px 0 0">${live.length} ${gzT('listo', 'ready')}${live.length === 1 ? '' : gzT('s', '')} — ${gzT('en un toque los revisás', 'review them in one tap')} ${pzIc('arrowDown', 13)}</div>` : '';
     // Brand kit del cliente: fotos rotadas + logo + paleta de marca
     // Generación en paralelo: pool de hasta 3 borradores a la vez (el reel entra
     // al mismo pool, no al final en serie). La semana sale en ~90s en vez de 5-10 min.
@@ -21996,7 +22023,7 @@ async function runAutopilot(n, tag) {
     let quotaStopped = false, nextIdx = 0, doneCount = 0, firstErr = null;
     const poolRender = () => {
       // Mensaje de completitud desordenada: importa cuántos están listos, no cuál.
-      prog.innerHTML = `<div class="okmsg">⏳ creando… ${doneCount} de ${picks.length} listos</div>${liveHTML()}`;
+      prog.innerHTML = `<div class="okmsg">⏳ ${gzT('creando…', 'creating…')} ${doneCount} ${gzT('de', 'of')} ${picks.length} ${gzT('listos', 'ready')}</div>${liveHTML()}`;
       try { f3RevealCheck(); } catch (e) {}
     };
     async function apWorker() {
@@ -22011,7 +22038,7 @@ async function runAutopilot(n, tag) {
           // onProgress: estado amable mientras el motor de imágenes trabaja ("' + pzIc('palette', 14) + ' Creando la imagen…")
           const created = await draftFromIdea(idea, isReel, i, false, (phase) => {
             const el = prog.querySelector('.okmsg');
-            if (el) el.innerHTML = phase === 'image' ? '' + pzIc('palette', 14) + ' Creando la imagen…' : phase === 'reel' ? '' + pzIc('reel', 14) + ' Creando las escenas del reel…' : '' + pzIc('clock', 14) + ' Creando…';
+            if (el) el.innerHTML = phase === 'image' ? '' + pzIc('palette', 14) + gzT(' Creando la imagen…', ' Creating the image…') : phase === 'reel' ? '' + pzIc('reel', 14) + gzT(' Creando las escenas del reel…', ' Creating the reel scenes…') : '' + pzIc('clock', 14) + gzT(' Creando…', ' Creating…');
           }); // borrador: el cliente revisa antes de programar
           if (created && created.imagePath) live.push(created);
         } catch (e) {
@@ -22023,7 +22050,7 @@ async function runAutopilot(n, tag) {
             return;
           }
           if (isAiCapErr(e)) {
-            const msg = e.message || 'Llegamos al tope de IA de hoy. Seguimos mañana.';
+            const msg = e.message || gzT('Llegamos al tope de IA de hoy. Seguimos mañana.', "We hit today's AI cap. We continue tomorrow.");
             try { prog.innerHTML = `<div class="okmsg">${esc(msg)}</div>`; } catch (_) {}
             try { if (typeof chatSayLocal === 'function') chatSayLocal(msg); } catch (_) {}
             quotaStopped = true;
@@ -22041,13 +22068,13 @@ async function runAutopilot(n, tag) {
     await Promise.all(Array.from({ length: Math.min(POOL_SIZE, picks.length) }, apWorker));
     // Si no salió NINGÚN borrador, algo está roto: mostrar el error en vez de un festejo vacío
     if (firstErr && !live.length) throw firstErr;
-    prog.innerHTML = `<div class="okmsg">${pzIc('gift', 16)} tu semana está lista! la armé con tu marca y tu estilo</div>${liveHTML()}`;
+    prog.innerHTML = `<div class="okmsg">${pzIc('gift', 16)} ${gzT('tu semana está lista! la armé con tu marca y tu estilo', 'your week is ready! I built it with your brand and your style')}</div>${liveHTML()}`;
     // Chat-first: si el usuario está en el chat, la promesa "te aviso acá mismo"
     // se cumple acá — el aviso cae como mensaje de la IA (sin tarjetas: la
     // gestión vive en Mi semana) y se refrescan píldora + chips.
     try {
       if ((location.hash || '').startsWith('#/app/chat') && document.getElementById('chatBox')) {
-        chatSayLocal('¡Tu semana está lista! 🎉 La dejé en Schedule para que la revises — mirala con amor que la hice para vos 👇');
+        chatSayLocal(gzT('¡Tu semana está lista! 🎉 La dejé en Schedule para que la revises — mirala con amor que la hice para vos 👇', 'Your week is ready! 🎉 I left it in Schedule for you to review — take a loving look, I made it for you 👇'));
         if (typeof refreshWeekPill === 'function') refreshWeekPill().then(() => {
           try { renderQuickChips(REVIEW_DRAFTS, [], false); } catch (e) {}
         });
@@ -22058,9 +22085,9 @@ async function runAutopilot(n, tag) {
     // más presencia, cero trabajo extra. Caen en "Revisá tu semana" al refrescar.
     // (Las historias no consumen cupo; si el cupo frenó la corrida, tampoco se crean.)
     if (!quotaStopped) try {
-      prog.innerHTML = `<div class="okmsg">${pzIc('clock', 14)} creando tus historias y reels ${pzIc('sparkle', 14)}...</div>${liveHTML()}`;
+      prog.innerHTML = `<div class="okmsg">${pzIc('clock', 14)} ${gzT('creando tus historias y reels', 'creating your stories and reels')} ${pzIc('sparkle', 14)}...</div>${liveHTML()}`;
       api.post('/api/posts/generate-extras', {}).catch((e) => console.error('[extras]', e.message));
-      prog.innerHTML = `<div class="okmsg">${pzIc('gift', 16)} tu semana está lista! la armé con tu marca y tu estilo</div>${liveHTML()}`;
+      prog.innerHTML = `<div class="okmsg">${pzIc('gift', 16)} ${gzT('tu semana está lista! la armé con tu marca y tu estilo', 'your week is ready! I built it with your brand and your style')}</div>${liveHTML()}`;
     } catch (e) { console.error('[extras]', e.message); }
     track('week_generate_done', { count: live.length, ms: Date.now() - apT0, tag: t });
     // Racha: registrar la semana armada (idempotente por semana)
@@ -22090,10 +22117,10 @@ function bindVaciarDrafts() {
   const b = document.getElementById('btnVaciarDrafts');
   if (!b) return;
   b.onclick = async () => {
-    const ok = confirm('¿Borrar TODOS los borradores y armarlos de nuevo con otro enfoque?');
+    const ok = confirm(gzT('¿Borrar TODOS los borradores y armarlos de nuevo con otro enfoque?', 'Delete ALL drafts and rebuild them with a different angle?'));
     if (!ok) return;
     b.disabled = true;
-    b.textContent = '⏳ Vaciando…';
+    b.textContent = gzT('⏳ Vaciando…', '⏳ Emptying…');
     // Track 4 (agregado): Vaciar ya no solo borra — reconstruye la semana con
     // OTRO enfoque (los borradores se marcan como rejected en el servidor y la
     // exclusión de 60 días hace que la nueva tanda use otros ángulos/tipos).
@@ -22104,7 +22131,7 @@ function bindVaciarDrafts() {
         ? REVIEW_DRAFTS[0].week_key : null;
       r = await api.post('/api/posts/rebuild-week', shownWk ? { week_key: shownWk } : {});
     }
-    catch (e) { alert((e.message || 'No se pudo vaciar. Probá de nuevo.')); render(); return; }
+    catch (e) { alert((e.message || gzT('No se pudo vaciar. Probá de nuevo.', 'Could not empty. Try again.'))); render(); return; }
     track('drafts_emptied', { count: (typeof REVIEW_DRAFTS !== 'undefined' ? REVIEW_DRAFTS.length : 0) });
     await render(); // el DOM se escribe tras los awaits: la barrita va después
     if (r && r.rebuilding) rebuildWatchStart();
@@ -22125,7 +22152,7 @@ function rebuildWatchStart() {
   bar.setAttribute('role', 'status');
   bar.setAttribute('style', 'display:flex;align-items:center;gap:10px;background:#ffffff;border:1.5px solid rgba(39,147,200,.4);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:12.5px;line-height:1.4;box-shadow:0 2px 12px rgba(39,147,200,.10)');
   bar.innerHTML = '<span style="font-size:16px">${pzIc("refresh", 16)}</span>' +
-    '<span style="flex:1;min-width:0"><b>Armando de nuevo con otro enfoque…</b><br><span style="color:var(--mut);font-size:11.5px">Tus borradores aparecen acá abajo cuando estén listos ' + pzIc('arrowDown', 13) + '</span></span>';
+    '<span style="flex:1;min-width:0"><b>' + gzT('Armando de nuevo con otro enfoque…', 'Rebuilding with a different angle…') + '</b><br><span style="color:var(--mut);font-size:11.5px">' + gzT('Tus borradores aparecen acá abajo cuando estén listos ', 'Your drafts show up right below when they are ready ') + pzIc('arrowDown', 13) + '</span></span>';
   main.prepend(bar);
   if (__rebuildPoll) clearInterval(__rebuildPoll);
   let waited = 0;
@@ -22142,7 +22169,7 @@ function rebuildWatchStart() {
     if (waited >= 6 * 60 * 1000) {
       clearInterval(__rebuildPoll); __rebuildPoll = null;
       const b3 = document.getElementById('rebuildBar');
-      if (b3) b3.innerHTML = '<span style="font-size:16px">⏳</span><span style="flex:1;min-width:0">Está tardando más de lo normal — si en unos minutos no aparecen, contame en el chat ' + pzIc('arrowDown', 13) + '</span>';
+      if (b3) b3.innerHTML = '<span style="font-size:16px">⏳</span><span style="flex:1;min-width:0">' + gzT('Está tardando más de lo normal — si en unos minutos no aparecen, contame en el chat ', "This is taking longer than usual — if they don't show up in a few minutes, tell me in the chat ") + pzIc('arrowDown', 13) + '</span>';
     }
   }, 5000);
 }
@@ -22161,11 +22188,11 @@ function rebuildFrustrated() {
     // vive el pedido: el invitado en su chat; el registrado en Subir
     // (pedir algo de cero es expresar qué quiere).
     const rbInv = (typeof pzIsGuest === 'function' && pzIsGuest());
-    d.innerHTML = '<h3 style="margin:0 0 4px">' + pzIc('stop', 15) + ' Frenemos un toque</h3>' +
-      '<p style="margin:0 0 12px;color:var(--mut);font-size:12.5px">Ya armamos tu semana 2 veces y la vaciaste de nuevo — regenerar a ciegas sería quemar tu tiempo y tu plata.</p>' +
+    d.innerHTML = '<h3 style="margin:0 0 4px">' + pzIc('stop', 15) + gzT(' Frenemos un toque', " Let's pause for a second") + '</h3>' +
+      '<p style="margin:0 0 12px;color:var(--mut);font-size:12.5px">' + gzT('Ya armamos tu semana 2 veces y la vaciaste de nuevo — regenerar a ciegas sería quemar tu tiempo y tu plata.', 'We already built your week twice and you emptied it again — regenerating blindly would burn your time and your money.') + '</p>' +
       (rbInv
-        ? '<a class="btn btn-primary btn-sm" href="#/app/chat">' + pzIc('chat', 18) + ' Contame en el chat qué no te cierra</a>'
-        : '<a class="btn btn-primary btn-sm" href="#/app/subir">' + pzIc('chat', 18) + ' Contame en Subir qué no te cierra</a>');
+        ? '<a class="btn btn-primary btn-sm" href="#/app/chat">' + pzIc('chat', 18) + gzT(' Contame en el chat qué no te cierra', " Tell me in the chat what isn't clicking") + '</a>'
+        : '<a class="btn btn-primary btn-sm" href="#/app/subir">' + pzIc('chat', 18) + gzT(' Contame en Subir qué no te cierra', " Tell me in Upload what isn't clicking") + '</a>');
     main.prepend(d);
   }
 }
@@ -22215,7 +22242,7 @@ function loadScriptOnce(src) {
     s.src = src;
     s.setAttribute('data-lib', src);
     s.onload = () => res();
-    s.onerror = () => rej(new Error('No se pudo cargar la herramienta de conversión. Revisá tu conexión e intentá de nuevo.'));
+    s.onerror = () => rej(new Error(gzT('No se pudo cargar la herramienta de conversión. Revisá tu conexión e intentá de nuevo.', 'The conversion tool could not be loaded. Check your connection and try again.')));
     document.head.appendChild(s);
   });
 }
@@ -22224,7 +22251,7 @@ async function pdfToPngBlob(file) {
   const V = '3.11.174';
   await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + V + '/pdf.min.js');
   const lib = window.pdfjsLib;
-  if (!lib) throw new Error('No se pudo leer el PDF');
+  if (!lib) throw new Error(gzT('No se pudo leer el PDF', 'The PDF could not be read'));
   lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/' + V + '/pdf.worker.min.js';
   const data = await file.arrayBuffer();
   const pdf = await lib.getDocument({ data }).promise;
@@ -22238,7 +22265,7 @@ async function pdfToPngBlob(file) {
   cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height);
   await pg1.render({ canvasContext: cx, viewport: vp }).promise;
   try { await pdf.destroy(); } catch (_) {}
-  return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('No se pudo convertir el PDF')), 'image/png'));
+  return await new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error(gzT('No se pudo convertir el PDF', 'The PDF could not be converted'))), 'image/png'));
 }
 function pickLogoImage(imgs) {
   return new Promise((resolve, reject) => {
@@ -22246,14 +22273,15 @@ function pickLogoImage(imgs) {
     ov.setAttribute('style', 'position:fixed;inset:0;background:rgba(10,30,51,.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px');
     const box = document.createElement('div');
     box.setAttribute('style', 'background:#fff;border-radius:18px;padding:18px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)');
-    box.innerHTML = '<div style="font-weight:800;font-size:14px;margin-bottom:4px">Elegí tu logo</div>' +
-      '<div style="font-size:11.5px;color:#47617A;margin-bottom:12px">Tu Word tiene varias imágenes. Tocá la que sea tu logo.</div>';
+    const enPk = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+    box.innerHTML = '<div style="font-weight:800;font-size:14px;margin-bottom:4px">' + (enPk ? 'Pick your logo' : 'Elegí tu logo') + '</div>' +
+      '<div style="font-size:11.5px;color:#47617A;margin-bottom:12px">' + (enPk ? 'Your Word file has several images. Tap the one that is your logo.' : 'Tu Word tiene varias imágenes. Tocá la que sea tu logo.') + '</div>';
     const grid = document.createElement('div');
     grid.setAttribute('style', 'display:grid;grid-template-columns:1fr 1fr;gap:10px;max-height:44vh;overflow:auto');
     const cancel = document.createElement('button');
     cancel.className = 'btn btn-soft btn-sm';
     cancel.setAttribute('style', 'margin-top:12px;width:100%');
-    cancel.textContent = 'Cancelar';
+    cancel.textContent = (typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Cancel' : 'Cancelar';
     box.appendChild(grid); box.appendChild(cancel); ov.appendChild(box);
     const close = (fn) => { try { document.body.removeChild(ov); } catch (_) {} imgs.forEach(i => { try { URL.revokeObjectURL(i.url); } catch (_) {} }); fn(); };
     imgs.forEach(im => {
@@ -22476,7 +22504,7 @@ function publishApproveSheet(postId) {
 async function publishNowFlow(postId, mount) {
   const approved = await publishApproveSheet(postId);
   if (!approved) return { ok: false, cancelled: true };
-  const steps = ['Preparando imagen', 'Publicando en Instagram'];
+  const steps = gzT(['Preparando imagen', 'Publicando en Instagram'], ['Preparing image', 'Publishing on Instagram']);
   const paint = (activeIdx, doneAll, err) => {
     mount.innerHTML = `<div class="pubnow">` +
       steps.map((s, i) => {
@@ -22484,7 +22512,7 @@ async function publishNowFlow(postId, mount) {
         const icon = doneAll || i < activeIdx ? pzIc('checkCircle', 14) : (i === activeIdx ? pzIc('clock', 14) : pzIc('circleEmpty', 14));
         return `<div class="pubnow-step ${cls}"><span>${icon}</span><span>${s}…</span></div>`;
       }).join('') +
-      (err ? `<div class="err">${esc(humanError(err))}</div><button class="btn btn-soft btn-sm" data-pnretry="${postId}">Reintentar</button>` : '') +
+      (err ? `<div class="err">${esc(humanError(err))}</div><button class="btn btn-soft btn-sm" data-pnretry="${postId}">${gzT('Reintentar', 'Retry')}</button>` : '') +
       `</div>`;
     const rb = mount.querySelector('[data-pnretry]');
     if (rb) rb.onclick = () => publishNowFlow(postId, mount);
@@ -22504,7 +22532,7 @@ async function publishNowFlow(postId, mount) {
         `<div class="pubnow-step"><span>${pzIc('ban', 18)}</span><span>${en ? 'Check before publishing' : 'Revisá antes de publicar'}</span></div>` +
         items.map((it) => `<div class="err" style="margin-top:6px">• ${esc(it.texto || it.item || '')}</div>`).join('') +
         `<div class="hint" style="margin-top:8px">${en ? 'Fix them or accept them knowingly from the draft review, then retry.' : 'Resolvelos o aceptalos conociéndolos desde la revisión del borrador, y reintentá.'}</div>` +
-        `<button class="btn btn-soft btn-sm" data-pnretry="${postId}">Reintentar</button></div>`;
+        `<button class="btn btn-soft btn-sm" data-pnretry="${postId}">${en ? 'Retry' : 'Reintentar'}</button></div>`;
       const rb = mount.querySelector('[data-pnretry]');
       if (rb) rb.onclick = () => publishNowFlow(postId, mount);
       return { ok: false };
@@ -22524,16 +22552,16 @@ async function publishNowFlow(postId, mount) {
       // simula: no salió a Instagram y no hay link. El ok es de la
       // simulación (demo: true) para que quien llama no festeje de más.
       const pubReal = pzIsPubReal(st);
-      mount.innerHTML = `<div class="okmsg">${pzIc('checkCircle', 14)} ${pubReal ? 'publicado en instagram!' : 'simulado (modo demo): no salió a Instagram'} ${pubReal && st.ig_permalink ? `<a href="${esc(st.ig_permalink)}" target="_blank" style="color:#2793C8">Ver en IG ${pzIc('arrowUpRight', 13)}</a>` : ''}</div>`;
+      mount.innerHTML = `<div class="okmsg">${pzIc('checkCircle', 14)} ${pubReal ? gzT('publicado en instagram!', 'published on instagram!') : gzT('simulado (modo demo): no salió a Instagram', 'simulated (demo mode): it did not go out to Instagram')} ${pubReal && st.ig_permalink ? `<a href="${esc(st.ig_permalink)}" target="_blank" style="color:#2793C8">${gzT('Ver en IG', 'See on IG')} ${pzIc('arrowUpRight', 13)}</a>` : ''}</div>`;
       return { ok: true, permalink: pubReal ? st.ig_permalink : '', demo: !pubReal };
     }
     if (st.status === 'failed' || st.status === 'cancelled') {
-      paint(1, false, st.error || 'Se canceló la publicación.');
+      paint(1, false, st.error || gzT('Se canceló la publicación.', 'The publication was cancelled.'));
       return { ok: false };
     }
     paint(Date.now() - t0 > 9000 ? 1 : 0, false);
   }
-  mount.innerHTML = `<div class="okmsg">⏳ sigue publicándose… lo ves en Schedule en un minuto.</div>`;
+  mount.innerHTML = `<div class="okmsg">${gzT('⏳ sigue publicándose… lo ves en Schedule en un minuto.', '⏳ still publishing… you will see it in Schedule in a minute.')}</div>`;
   return { ok: true, pending: true };
 }
 
@@ -22550,7 +22578,7 @@ function ftCandTitle(c) {
   const t = String(c.source_topic || '').trim();
   if (t) return cortar(t, 42);
   const cap = String(c.caption || '').split('\n')[0].trim();
-  return cap ? cortar(cap, 42) : 'Posteo';
+  return cap ? cortar(cap, 42) : gzT('Posteo', 'Post');
 }
 
 function fastTrackCardHTML(candidates) {
@@ -22562,11 +22590,11 @@ function fastTrackCardHTML(candidates) {
   return `
   <div class="card ft-card" id="fastTrackCard">
     <div class="ft-head">
-      <div class="ft-title">${pzIc('rocket', 13)} Tu primer posteo</div>
-      <div class="ft-sub">Elegí uno, publicalo, y listo — sale en tu Instagram.</div>
+      <div class="ft-title">${pzIc('rocket', 13)} ${gzT('Tu primer posteo', 'Your first post')}</div>
+      <div class="ft-sub">${gzT('Elegí uno, publicalo, y listo — sale en tu Instagram.', 'Pick one, publish it, done — it goes out on your Instagram.')}</div>
     </div>
     <div class="ft-step"><div class="ft-stepn">1</div><div class="ft-stepbody">
-      <div class="ft-stept">Elegí tu favorito</div>
+      <div class="ft-stept">${gzT('Elegí tu favorito', 'Pick your favorite')}</div>
       <div class="ft-cands">
         ${cands.map(c => `
         <button type="button" class="ft-cand${c.id === FT.sel ? ' sel' : ''}" data-ftpick="${c.id}" aria-pressed="${c.id === FT.sel}">
@@ -22576,18 +22604,18 @@ function fastTrackCardHTML(candidates) {
       </div>
     </div></div>
     <div class="ft-step"><div class="ft-stepn">2</div><div class="ft-stepbody">
-      <div class="ft-stept">Una foto <span style="font-weight:400;color:var(--mut)">(opcional)</span></div>
-      <button type="button" class="btn btn-soft ft-upload" id="ftPhotoBtn">${pzIc('camera', 18)} Subí una foto de lo que vendés</button>
+      <div class="ft-stept">${gzT('Una foto', 'A photo')} <span style="font-weight:400;color:var(--mut)">(${gzT('opcional', 'optional')})</span></div>
+      <button type="button" class="btn btn-soft ft-upload" id="ftPhotoBtn">${pzIc('camera', 18)} ${gzT('Subí una foto de lo que vendés', 'Upload a photo of what you sell')}</button>
       <input type="file" id="ftPhotoInput" accept="image/*" style="display:none">
-      <div class="ft-photo-st" id="ftPhotoSt">Si subís una foto tuya, la usamos en el posteo.</div>
-      <button type="button" class="ft-skip" id="ftPhotoSkip">saltear ${pzIc('arrowRight', 13)}</button>
+      <div class="ft-photo-st" id="ftPhotoSt">${gzT('Si subís una foto tuya, la usamos en el posteo.', 'If you upload a photo of yours, we use it in the post.')}</div>
+      <button type="button" class="ft-skip" id="ftPhotoSkip">${gzT('saltear', 'skip')} ${pzIc('arrowRight', 13)}</button>
     </div></div>
     <div class="ft-step"><div class="ft-stepn">3</div><div class="ft-stepbody">
-      <div class="ft-stept">Publicar</div>
+      <div class="ft-stept">${gzT('Publicar', 'Publish')}</div>
       ${connected
-        ? `<button type="button" class="btn btn-primary btn-block ft-pub" id="ftPublish">${pzIc('bolt', 18)} Publicar ahora</button>`
-        : `<button type="button" class="btn btn-primary btn-block ft-pub" id="ftConnect">${pzIc('camera', 18)} Conectar Instagram</button>
-           <div class="ft-hint">Primero conectá tu Instagram; después publicás con un tap.</div>`}
+        ? `<button type="button" class="btn btn-primary btn-block ft-pub" id="ftPublish">${pzIc('bolt', 18)} ${gzT('Publicar ahora', 'Publish now')}</button>`
+        : `<button type="button" class="btn btn-primary btn-block ft-pub" id="ftConnect">${pzIc('camera', 18)} ${gzT('Conectar Instagram', 'Connect Instagram')}</button>
+           <div class="ft-hint">${gzT('Primero conectá tu Instagram; después publicás con un tap.', 'First connect your Instagram; then you publish with one tap.')}</div>`}
       <div id="ftPubMount"></div>
     </div></div>
   </div>`;
@@ -22619,23 +22647,23 @@ function bindFastTrack() {
   if (photoBtn && fileInput) photoBtn.onclick = () => fileInput.click();
   if (photoSkip) photoSkip.onclick = () => {
     FT.photoDone = true;
-    setSt(pzIc('checkCircle', 14) + ' Listo — sale con la imagen que armó la IA.');
+    setSt(pzIc('checkCircle', 14) + gzT(' Listo — sale con la imagen que armó la IA.', ' Done — it goes out with the image the AI built.'));
     photoSkip.style.display = 'none';
     if (photoBtn) photoBtn.style.display = 'none';
   };
   if (fileInput) fileInput.onchange = async () => {
     const f = fileInput.files[0]; if (!f) return;
-    if (!f.type.startsWith('image/')) { setSt(pzIc('reject', 13) + ' Elegí un archivo de imagen.'); return; }
+    if (!f.type.startsWith('image/')) { setSt(pzIc('reject', 13) + gzT(' Elegí un archivo de imagen.', ' Choose an image file.')); return; }
     const sel = FT.candidates.find(c => c.id === FT.sel) || FT.candidates[0];
     if (photoBtn) photoBtn.style.display = 'none';
     if (photoSkip) photoSkip.style.display = 'none';
     try {
-      setSt('⏳ Subiendo…');
+      setSt(gzT('⏳ Subiendo…', '⏳ Uploading…'));
       const r = await fetch('/api/assets?kind=photo', { signal: AbortSignal.timeout(120000), method: 'POST', headers: { 'Content-Type': f.type || 'image/png' }, body: f });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || 'No pude subirlo. Probá de nuevo');
+      if (!r.ok) throw new Error(data.error || gzT('No pude subirlo. Probá de nuevo', "Couldn't upload it. Try again"));
       const newPath = data.path;
-      setSt(pzIc('palette', 14) + ' Mejorando la imagen…');
+      setSt(pzIc('palette', 14) + gzT(' Mejorando la imagen…', ' Improving the image…'));
       const improved = await aiConceptShot({
         idea: { titulo: sel.source_topic || '', porque: sel.strategy_why || '', angulo: sel.source_angle || '' },
         tipo: sel.tipo || '',
@@ -22650,10 +22678,10 @@ function bindFastTrack() {
       const thumb = card.querySelector(`[data-ftthumb="${sel.id}"]`);
       if (thumb && thumb.tagName === 'IMG') thumb.src = finalPath;
       FT.photoDone = true; FT.photoPath = finalPath;
-      setSt(pzIc('checkCircle', 14) + ' Listo — tu foto ya está en el posteo.');
+      setSt(pzIc('checkCircle', 14) + gzT(' Listo — tu foto ya está en el posteo.', ' Done — your photo is in the post.'));
     } catch (e) {
       // Nunca bloquear: se sigue con la imagen original.
-      setSt(isAiCapErr(e) ? '' + (e.message || 'Llegamos al tope de IA de hoy — seguimos mañana') : `${pzIc('alert', 16)} No pudimos mejorar la foto esta vez — sale con la imagen original, igual va a quedar bien.`);
+      setSt(isAiCapErr(e) ? '' + (e.message || gzT('Llegamos al tope de IA de hoy — seguimos mañana', "We hit today's AI cap — we continue tomorrow")) : `${pzIc('alert', 16)} ${gzT('No pudimos mejorar la foto esta vez — sale con la imagen original, igual va a quedar bien.', "We couldn't improve the photo this time — it goes out with the original image, it will still look good.")}`);
       FT.photoDone = true;
     }
   };
@@ -22670,7 +22698,7 @@ function bindFastTrack() {
     if (!sel) return;
     FT.publishing = true;
     pub.disabled = true;
-    pub.textContent = '⏳ Publicando…';
+    pub.textContent = gzT('⏳ Publicando…', '⏳ Publishing…');
     const mount = document.getElementById('ftPubMount');
     const res = await publishNowFlow(sel.id, mount);
     if (res && res.ok) {
@@ -22680,14 +22708,14 @@ function bindFastTrack() {
       // simula: el festejo no dice que salió a Instagram.
       const ftDemo = !!(res && res.demo);
       const ftTxt = ftDemo
-        ? `En modo demo la publicación se simula: todavía no salió a Instagram. Conectá tu Instagram para que salga de verdad.<br>Mientras, <b>contame de tu negocio ${pzIc('mic', 13)}</b> — así los próximos posteos salen todavía mejor.`
-        : `Ya está publicado (o publicándose) en tu Instagram.<br>Mientras sale, <b>contame de tu negocio ${pzIc('mic', 13)}</b> — así los próximos posteos salen todavía mejor.`;
+        ? gzT(`En modo demo la publicación se simula: todavía no salió a Instagram. Conectá tu Instagram para que salga de verdad.<br>Mientras, <b>contame de tu negocio ${pzIc('mic', 13)}</b> — así los próximos posteos salen todavía mejor.`, `In demo mode the publication is simulated: it hasn't gone out to Instagram yet. Connect your Instagram so it goes out for real.<br>Meanwhile, <b>tell me about your business ${pzIc('mic', 13)}</b> — so the next posts come out even better.`)
+        : gzT(`Ya está publicado (o publicándose) en tu Instagram.<br>Mientras sale, <b>contame de tu negocio ${pzIc('mic', 13)}</b> — así los próximos posteos salen todavía mejor.`, `It's already published (or publishing) on your Instagram.<br>While it goes out, <b>tell me about your business ${pzIc('mic', 13)}</b> — so the next posts come out even better.`);
       streakModalShell(`
         <div class="big-emoji">${pzIc('gift', 64)}</div>
-        <h3 style="margin:12px 0 4px">${ftDemo ? '¡Tu primer posteo ya está en tu semana!' : '¡Tu primer posteo está saliendo!'}</h3>
+        <h3 style="margin:12px 0 4px">${ftDemo ? gzT('¡Tu primer posteo ya está en tu semana!', 'Your first post is in your week!') : gzT('¡Tu primer posteo está saliendo!', 'Your first post is going out!')}</h3>
         <p class="d" style="font-size:14px">${ftTxt}</p>
-        <button class="btn btn-primary btn-block" id="ftCelebVoice" style="margin-top:10px;font-size:14px">${pzIc('mic', 18)} Contame de tu negocio</button>
-        <button class="btn btn-ghost btn-block" id="ftCelebClose" style="margin-top:8px">Ahora no</button>`);
+        <button class="btn btn-primary btn-block" id="ftCelebVoice" style="margin-top:10px;font-size:14px">${pzIc('mic', 18)} ${gzT('Contame de tu negocio', 'Tell me about your business')}</button>
+        <button class="btn btn-ghost btn-block" id="ftCelebClose" style="margin-top:8px">${gzT('Ahora no', 'Not now')}</button>`);
       const vb = document.getElementById('ftCelebVoice');
       if (vb) vb.onclick = () => {
         closeStreakModal();
@@ -22698,7 +22726,7 @@ function bindFastTrack() {
     } else {
       FT.publishing = false;
       pub.disabled = false;
-      pub.innerHTML = pzIc('rocket', 14) + ' Publicar ahora';
+      pub.innerHTML = pzIc('rocket', 14) + gzT(' Publicar ahora', ' Publish now');
     }
   };
 }
@@ -22938,20 +22966,20 @@ function quotaModal(q, opts = {}) {
   const hasPartial = left > 0 && typeof opts.onPartial === 'function';
   track('paywall_view', { plan: (q && q.plan_name) || '', limit: (q && q.limit) || 0 });
   const headTitle = hasPartial
-    ? `Te quedan ${left} ${left === 1 ? 'posteo' : 'posteos'} esta semana`
-    : `¡Llegamos al tope de la semana!`;
+    ? gzT(`Te quedan ${left} ${left === 1 ? 'posteo' : 'posteos'} esta semana`, `You have ${left} ${left === 1 ? 'post' : 'posts'} left this week`)
+    : gzT(`¡Llegamos al tope de la semana!`, `We hit this week's limit!`);
   const headHtml = hasPartial
-    ? `<p style="font-size:14px;margin:0 0 6px">¿Los armamos ahora mismo? O mejorá tu paquete y seguimos sin freno — se activa al instante.</p>`
-    : `<p style="font-size:14px;margin:0 0 6px">Tu plan <b>${esc(q.plan_name || '')}</b> incluye <b>${q.limit} posteos por semana</b> — y los usamos todos, ¡bien ahí!</p>
-    <p class="d">${(typeof IS_NATIVE !== 'undefined' && IS_NATIVE) ? 'La semana que viene arrancás de cero de nuevo.' : 'Mejorá tu paquete y seguimos posteando ya mismo — se activa al instante, sin vueltas.'}</p>`;
+    ? `<p style="font-size:14px;margin:0 0 6px">${gzT('¿Los armamos ahora mismo? O mejorá tu paquete y seguimos sin freno — se activa al instante.', "Shall we build them right now? Or upgrade your package and we keep going without stopping — it activates instantly.")}</p>`
+    : `<p style="font-size:14px;margin:0 0 6px">${gzT('Tu plan', 'Your plan')} <b>${esc(q.plan_name || '')}</b> ${gzT('incluye', 'includes')} <b>${q.limit} ${gzT('posteos por semana', 'posts per week')}</b>${gzT(' — y los usamos todos, ¡bien ahí!', ' — and we used them all, nice!')}</p>
+    <p class="d">${(typeof IS_NATIVE !== 'undefined' && IS_NATIVE) ? gzT('La semana que viene arrancás de cero de nuevo.', 'Next week you start from zero again.') : gzT('Mejorá tu paquete y seguimos posteando ya mismo — se activa al instante, sin vueltas.', 'Upgrade your package and we keep posting right away — it activates instantly, no fuss.')}</p>`;
   streakModalShell(`
     <img src="ai-avatar.png" alt="Posty" style="width:64px;height:64px;border-radius:50%;box-shadow:0 4px 14px rgba(39,147,200,.35)">
     <h3 style="margin:12px 0 4px">${headTitle}</h3>
     ${headHtml}
-    ${hasPartial ? `<button class="btn btn-primary btn-block" id="qPartial" style="margin-top:10px">${pzIc('bolt', 16)} Armar ${left === 1 ? 'el que me queda' : `los ${left} que me quedan`} ${pzIc('arrowRight', 16)}</button>` : ''}
-    ${!(typeof IS_NATIVE !== 'undefined' && IS_NATIVE) ? `<button class="btn ${hasPartial ? 'btn-soft' : 'btn-primary'} btn-block" id="qUpgrade" style="margin-top:10px">⬆️ Mejorar mi paquete</button>` : ''}
-    ${opts.showWeek ? `<button class="btn btn-soft btn-block" id="qShowWeek" style="margin-top:10px">${pzIc('calendar', 14)} Ver los posteos de esta semana</button>` : ''}
-    <button class="btn btn-ghost btn-block" id="qClose" style="margin-top:8px">Entendido</button>`);
+    ${hasPartial ? `<button class="btn btn-primary btn-block" id="qPartial" style="margin-top:10px">${pzIc('bolt', 16)} ${left === 1 ? gzT('Armar el que me queda', 'Build the one I have left') : gzT(`Armar los ${left} que me quedan`, `Build the ${left} I have left`)} ${pzIc('arrowRight', 16)}</button>` : ''}
+    ${!(typeof IS_NATIVE !== 'undefined' && IS_NATIVE) ? `<button class="btn ${hasPartial ? 'btn-soft' : 'btn-primary'} btn-block" id="qUpgrade" style="margin-top:10px">⬆️ ${gzT('Mejorar mi paquete', 'Upgrade my package')}</button>` : ''}
+    ${opts.showWeek ? `<button class="btn btn-soft btn-block" id="qShowWeek" style="margin-top:10px">${pzIc('calendar', 14)} ${gzT('Ver los posteos de esta semana', "See this week's posts")}</button>` : ''}
+    <button class="btn btn-ghost btn-block" id="qClose" style="margin-top:8px">${gzT('Entendido', 'Got it')}</button>`);
   const up = document.getElementById('qUpgrade');
   if (up) up.onclick = () => { closeStreakModal(); location.hash = '#/app/ajustes?plan=1'; };
   // v215: ver la semana que ocupa el cupo (los posteos que ya están).
@@ -22978,21 +23006,24 @@ function streakModalShell(inner) {
   document.body.appendChild(ov);
 }
 function streakNextTxt(sk) {
-  if (!sk.nextLevel) return `<p class="d">Nivel máximo ${pzIc('crown', 16)}</p>`;
+  const enSk = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  if (!sk.nextLevel) return `<p class="d">${enSk ? 'Max level' : 'Nivel máximo'} ${pzIc('crown', 16)}</p>`;
   const falta = sk.nextLevel.at - sk.current;
-  return `<p class="d">Te ${falta === 1 ? 'falta 1 semana' : `faltan ${falta} semanas`} para ${pzEmojiGlyph(sk.nextLevel.emoji)} ${esc(sk.nextLevel.name)}</p>`;
+  return enSk
+    ? `<p class="d">${falta === 1 ? '1 week to go' : falta + ' weeks to go'} until ${pzEmojiGlyph(sk.nextLevel.emoji)} ${esc(sk.nextLevel.name)}</p>`
+    : `<p class="d">Te ${falta === 1 ? 'falta 1 semana' : `faltan ${falta} semanas`} para ${pzEmojiGlyph(sk.nextLevel.emoji)} ${esc(sk.nextLevel.name)}</p>`;
 }
 // "38h" / "2d" / "menos de 1h" — cuánto le queda de vida a la racha (72h desde la última publicación)
 function fmtStreakLeft(ms) {
-  if (!ms || ms <= 0) return 'menos de 1h';
+  if (!ms || ms <= 0) return gzT('menos de 1h', 'under 1h');
   const h = ms / 36e5;
-  if (h < 1) return 'menos de 1h';
+  if (h < 1) return gzT('menos de 1h', 'under 1h');
   if (h < 48) return Math.ceil(h) + 'h';
   return Math.floor(h / 24) + 'd';
 }
 function streakShareBtns() {
-  return `<button class="btn btn-primary btn-block" id="streakShareBtn" style="margin-top:10px">${pzIc('share', 18)} Compartir mi racha</button>
-  <button class="btn btn-ghost btn-block" id="streakCloseBtn" style="margin-top:8px">Cerrar</button>`;
+  return `<button class="btn btn-primary btn-block" id="streakShareBtn" style="margin-top:10px">${pzIc('share', 18)} ${gzT('Compartir mi racha', 'Share my streak')}</button>
+  <button class="btn btn-ghost btn-block" id="streakCloseBtn" style="margin-top:8px">${gzT('Cerrar', 'Close')}</button>`;
 }
 function wireStreakModalBtns(sk) {
   const sh = $('#streakShareBtn'); if (sh) sh.onclick = () => shareStreakImage(sk);
@@ -23068,9 +23099,9 @@ async function maybeMilestoneCelebration() {
   if (!r || !r.show || !r.milestone) return;
   streakModalShell(`
     <div class="big-emoji">${pzIc('crown', 64)}</div>
-    <h3 style="margin:12px 0 4px">¡${r.milestone} posteos publicados!</h3>
-    <p style="font-size:14px;margin:0 0 6px">Tu constancia está dando frutos — y esto recién empieza.</p>
-    <button class="btn btn-primary btn-block" id="msCelebClose" style="margin-top:8px">Seguir ${pzIc("arrowRight", 14)}</button>`);
+    <h3 style="margin:12px 0 4px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? r.milestone + ' posts published!' : '¡' + r.milestone + ' posteos publicados!'}</h3>
+    <p style="font-size:14px;margin:0 0 6px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Your consistency is paying off — and this is just the beginning.' : 'Tu constancia está dando frutos — y esto recién empieza.'}</p>
+    <button class="btn btn-primary btn-block" id="msCelebClose" style="margin-top:8px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Keep going' : 'Seguir'} ${pzIc("arrowRight", 14)}</button>`);
   try { await api.post('/api/milestones/seen', { milestone: r.milestone }); } catch (e) {}
   const mc = document.getElementById('msCelebClose');
   if (mc) mc.onclick = () => closeStreakModal();
@@ -23165,6 +23196,7 @@ let ADS_CTX = null; // { balance, minTopup } — lo llenaba el tab Ads viejo (cr
 // Tarjeta de posteo recomendado: pills de presupuesto + botón que se adapta solo.
 // Se usa en Mi semana (a la vista) y en #/app/ads.
 function adsRecCardHTML(r, budgets) {
+  const enRc = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   const pills = (budgets || []).map((c, i) =>
     `<button type="button" class="ads-pill${i === 1 ? ' on' : ''}" data-pill="${c}">${fmtARSc(c)}</button>`).join('');
   return `
@@ -23172,11 +23204,11 @@ function adsRecCardHTML(r, budgets) {
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px">
       ${pzAdsThumb(r, 'width:52px;height:52px;border-radius:10px;flex-shrink:0')}
       <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.caption || 'Posteo')}</div>
-        <div style="color:var(--mut);font-size:10.5px">${pzIc('eye', 16)} ${Number(r.reach || 0).toLocaleString('es-AR')} alcance · ${pzIc('bolt', 16)} ${r.er_pct}% interacción</div>
+        <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.caption || (enRc ? 'Post' : 'Posteo'))}</div>
+        <div style="color:var(--mut);font-size:10.5px">${pzIc('eye', 16)} ${Number(r.reach || 0).toLocaleString(enRc ? 'en-US' : 'es-AR')} ${enRc ? 'reach' : 'alcance'} · ${pzIc('bolt', 16)} ${r.er_pct}% ${enRc ? 'engagement' : 'interacción'}</div>
       </div>
     </div>
-    <p class="d" style="margin:0 0 2px">Rindió por encima de tu promedio — la plata va a un ganador probado.</p>
+    <p class="d" style="margin:0 0 2px">${enRc ? 'It performed above your average — the money goes to a proven winner.' : 'Rindió por encima de tu promedio — la plata va a un ganador probado.'}</p>
     <div class="ads-pills" data-pills>${pills}</div>
     <button class="btn btn-primary btn-block" data-boost></button>
     <div data-confirm style="margin-top:8px"></div>
@@ -28487,8 +28519,8 @@ function showExpiredNoticeNative() {
   n.id = 'pzExpNativeNote';
   n.innerHTML = `
     <div style="margin:10px 14px 0;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between">
-      <div style="font-size:13px;color:var(--mut)">Tu prueba terminó.</div>
-      <button id="pzExpNativeX" aria-label="Cerrar" style="background:none;border:0;font-size:16px;cursor:pointer;color:var(--dim)">${pzIc("x", 16)}</button>
+      <div style="font-size:13px;color:var(--mut)">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Your trial ended.' : 'Tu prueba terminó.'}</div>
+      <button id="pzExpNativeX" aria-label="${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Close' : 'Cerrar'}" style="background:none;border:0;font-size:16px;cursor:pointer;color:var(--dim)">${pzIc("x", 16)}</button>
     </div>`;
   main.prepend(n);
   const x = document.getElementById('pzExpNativeX');
@@ -28981,21 +29013,22 @@ let SCHED_DAY_OFFSET = 0; // 0 = hoy; navegacion dia por dia
 /* ---------- Tarjeta de fallidos + "Ya salió" (viven en Schedule) ---------- */
 // Posteos que fallaron al publicar, con botón de reintento (usa /api/posts/:id/publish-now).
 function failedCardHTML(failed) {
+  const enFc = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   const list = (Array.isArray(failed) ? failed : []).filter(Boolean);
   if (!list.length) return '';
   return `
   <div class="card" id="failedCard" style="border:2px solid #E2574C">
-    <h3 style="margin:0 0 4px">${pzIc('alert', 14)} ${list.length === 1 ? 'Un posteo no pudo salir' : list.length + ' posteos no pudieron salir'}</h3>
-    <p class="hint" style="margin:0 0 10px">Tocá reintentar y lo publicamos de nuevo.</p>
+    <h3 style="margin:0 0 4px">${pzIc('alert', 14)} ${list.length === 1 ? (enFc ? 'One post could not go out' : 'Un posteo no pudo salir') : list.length + (enFc ? ' posts could not go out' : ' posteos no pudieron salir')}</h3>
+    <p class="hint" style="margin:0 0 10px">${enFc ? 'Tap retry and we publish it again.' : 'Tocá reintentar y lo publicamos de nuevo.'}</p>
     ${list.map(p => `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
       ${p.image_path ? `<img src="${esc(p.image_path)}" style="width:44px;height:44px;border-radius:10px;object-fit:cover;flex:none" alt="">` : ''}
       <div style="flex:1;min-width:0">
-        <div style="font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(p.caption || p.source_topic || 'Posteo').split('\n')[0].slice(0, 60))}</div>
+        <div style="font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(p.caption || p.source_topic || (enFc ? 'Post' : 'Posteo')).split('\n')[0].slice(0, 60))}</div>
         ${p.error ? `<div style="font-size:11.5px;color:var(--mut)">${esc(humanError(p.error))}</div>` : ''}
       </div>
-      <button class="btn btn-soft btn-sm" data-failed-retry="${p.id}">${pzIc('refresh', 18)} Reintentar</button>
-      <button class="btn btn-soft btn-sm" data-failed-dismiss="${p.id}" title="Descartar este posteo">${pzIc("x", 16)}</button>
+      <button class="btn btn-soft btn-sm" data-failed-retry="${p.id}">${pzIc('refresh', 18)} ${enFc ? 'Retry' : 'Reintentar'}</button>
+      <button class="btn btn-soft btn-sm" data-failed-dismiss="${p.id}" title="${enFc ? 'Discard this post' : 'Descartar este posteo'}">${pzIc("x", 16)}</button>
     </div>`).join('')}
     <div class="hint" data-failed-msg style="margin-top:4px"></div>
   </div>`;
@@ -29015,17 +29048,18 @@ function salioCardHTML(publishedList) {
     .sort((a, b) => new Date(b.published_at) - new Date(a.published_at))
     .slice(0, 5);
   if (!list.length) return '';
+  const enSc = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   return `
   <div class="card" id="salioCard">
-    <h3 style="margin:0 0 4px">${pzIc('mail', 14)} Ya salió</h3>
-    <p class="hint" style="margin:0 0 12px">¿Del 1 al 5 qué tanto te gustaron estos posteos?<br>Con tus respuestas entiendo cada vez más tus gustos</p>
+    <h3 style="margin:0 0 4px">${pzIc('mail', 14)} ${enSc ? 'Already out' : 'Ya salió'}</h3>
+    <p class="hint" style="margin:0 0 12px">${enSc ? 'From 1 to 5, how much did you like these posts?<br>Your answers teach me your taste better and better' : '¿Del 1 al 5 qué tanto te gustaron estos posteos?<br>Con tus respuestas entiendo cada vez más tus gustos'}</p>
     ${list.map(p => `
     <div class="st-rate-row">
       ${p.image_path ? `<img class="st-rate-thumb" src="${esc(p.image_path)}" alt="" loading="lazy">` : ''}
       <div class="st-rate-body">
-        <div class="st-rate-cap">${esc(String(p.caption || p.source_topic || 'Posteo').split('\n')[0].slice(0, 90))}</div>
+        <div class="st-rate-cap">${esc(String(p.caption || p.source_topic || (enSc ? 'Post' : 'Posteo')).split('\n')[0].slice(0, 90))}</div>
         <div class="st-rate-stars">
-          ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="btn btn-soft btn-sm star-btn" data-sig="rating_${n}" data-id="${p.id}" aria-label="${n} de 5">${pzIc('star', 18)}</button>`).join('')}
+          ${[1, 2, 3, 4, 5].map(n => `<button type="button" class="btn btn-soft btn-sm star-btn" data-sig="rating_${n}" data-id="${p.id}" aria-label="${n} ${enSc ? 'of' : 'de'} 5">${pzIc('star', 18)}</button>`).join('')}
         </div>
       </div>
     </div>`).join('')}
@@ -42498,14 +42532,15 @@ async function analysisView() {
 // Números honestos: lo que trae la API de IG (o caché local). Si no hay datos,
 // el empty state lo dice de frente, sin inventar nada.
 function statsView() {
-  const cards = ['Personas alcanzadas (7 días)', 'Personas alcanzadas (30 días)', 'Interacciones (30 días)', 'Seguidores']
+  const enSt = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+  const cards = (enSt ? ['People reached (7 days)', 'People reached (30 days)', 'Interactions (30 days)', 'Followers'] : ['Personas alcanzadas (7 días)', 'Personas alcanzadas (30 días)', 'Interacciones (30 días)', 'Seguidores'])
     .map((l, i) => `<div class="st-card st-loading"><div class="st-num" id="stNum${i}">…</div><div class="st-label">${esc(l)}</div>${i === 0 ? '<div id="stDelta"></div>' : ''}</div>`)
     .join('');
   return `
   <div class="st-wrap">
     <div class="page-head">
       <div class="ph-ico">${pzIc('bars', 20)}</div>
-      <div class="ph-txt"><h1>Tus números</h1><p class="sub">Cómo viene rindiendo tu Instagram.</p></div>
+      <div class="ph-txt"><h1>${enSt ? 'Your numbers' : 'Tus números'}</h1><p class="sub">${enSt ? 'How your Instagram is performing.' : 'Cómo viene rindiendo tu Instagram.'}</p></div>
     </div>
     <div class="st-grid" id="stGrid">${cards}</div>
     <div id="stBest"></div>
@@ -43071,13 +43106,14 @@ function apvWhenText(d, tz) {
 // lote). Sin fecha válida devuelve '' (el llamador cae a apvWhenText).
 function apvWhenTextPub(d, tz) {
   if (!d || isNaN(d)) return '';
+  const enWp = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   const hm = apvHM(d, tz), k = apvDayKey(d, tz);
   if (!hm || !k) return '';
-  if (k === apvDayKey(new Date(), tz)) return `Salió hoy ${hm}`;
-  if (k === pcDayKeyShift(new Date(), tz, -1)) return `Salió ayer ${hm}`;
+  if (k === apvDayKey(new Date(), tz)) return enWp ? `Went out today ${hm}` : `Salió hoy ${hm}`;
+  if (k === pcDayKeyShift(new Date(), tz, -1)) return enWp ? `Went out yesterday ${hm}` : `Salió ayer ${hm}`;
   let dl = '';
-  try { dl = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }); } catch (e) {}
-  return dl ? `Salió el ${dl} a las ${hm}` : '';
+  try { dl = d.toLocaleDateString(enWp ? 'en-US' : 'es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }); } catch (e) {}
+  return dl ? (enWp ? `Went out on ${dl} at ${hm}` : `Salió el ${dl} a las ${hm}`) : '';
 }
 // Cuenta regresiva corta para el pill de pendiente: "en 2 h 15 min".
 // (LOTE PILL-SIN-APROBACION) Rama EN opcional: la cuenta espejo veía la
@@ -44003,10 +44039,10 @@ function maybeAskPushPostIg() {
     ov.innerHTML = `
       <div class="pz-exp-modal" role="dialog" aria-modal="true">
         <img src="ai-avatar.png" alt="Posty" style="width:64px;height:64px;border-radius:50%;box-shadow:0 4px 14px rgba(39,147,200,.35)">
-        <h2>¿Te aviso antes de cada posteo? ${pzIc('eye', 14)}</h2>
-        <p class="pz-exp-sub">Te lo muestro 3 horas antes — y si no te cierra, lo frenás con un toque.</p>
-        <button class="btn btn-primary btn-block" id="apvPushYes">Sí, avisame</button>
-        <button class="btn btn-soft btn-block" id="apvPushNo" style="margin-top:8px">Ahora no</button>
+        <h2>${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Want a heads-up before each post?' : '¿Te aviso antes de cada posteo?'} ${pzIc('eye', 14)}</h2>
+        <p class="pz-exp-sub">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'I show it to you 3 hours ahead — and if it does not feel right, you stop it with one tap.' : 'Te lo muestro 3 horas antes — y si no te cierra, lo frenás con un toque.'}</p>
+        <button class="btn btn-primary btn-block" id="apvPushYes">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Yes, let me know' : 'Sí, avisame'}</button>
+        <button class="btn btn-soft btn-block" id="apvPushNo" style="margin-top:8px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Not now' : 'Ahora no'}</button>
       </div>`;
     document.body.appendChild(ov);
     const close = () => { try { ov.remove(); } catch (e) {} };
@@ -44016,7 +44052,7 @@ function maybeAskPushPostIg() {
       // sin repetir la tarjeta genérica: esta tarjeta YA fue el pedido amable.
       try {
         const r = await pushDoSubscribe();
-        if (r && r.ok) toast('🔔 <b>¡Listo!</b> Te aviso antes de cada posteo 🙌');
+        if (r && r.ok) toast((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? '🔔 <b>Done!</b> I will let you know before each post 🙌' : '🔔 <b>¡Listo!</b> Te aviso antes de cada posteo 🙌');
       } catch (e) {}
     };
     ov.querySelector('#apvPushNo').onclick = close;

@@ -12,33 +12,34 @@
 function ajustesView() {
   const p = PROFILE, s = SETTINGS;
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const ajEnTop = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   // (AJUSTES-CARPETAS) Ajustes es un menú estilo Instagram: una lista de
   // filas agrupadas por tema; cada fila abre su sección en su propia
   // pantalla (#ajDetail) con botón ‹ para volver. Los deep-links
   // (?plan, ?ig, ...) abren la pantalla destino en bindSettings (ajDeepSec
   // + ajFoldAbrir); ajustesView ya nace en esa pantalla si la URL la trae.
-  const igMsg = q.get('ig') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} Instagram conectado: @${esc(p.ig_username)}</div>`
-    : q.get('ig') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${esc(q.get('msg') || 'Error al conectar')}</div>` : '';
-  const ttMsg = q.get('tiktok') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ¡TikTok conectado! Ya podés compartir tus posteos</div>`
-    : q.get('tiktok') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${esc(q.get('msg') || 'Error al conectar TikTok')}</div>` : '';
-  const ggMsg = q.get('google') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ¡Google conectado! Ya podés responder tus reseñas</div>`
-    : q.get('google') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${esc(q.get('msg') || 'Error al conectar Google')}</div>` : '';
-  const tnMsg = q.get('tn') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ¡Tiendanube conectada! Posty ya lee tu catálogo, tu stock y tus ventas</div>`
-    : q.get('tn') === 'error' ? `<div class="err">${pzIc('reject', 15)} No pudimos conectar tu Tiendanube. Probá de nuevo desde Conexiones.</div>` : '';
-  const planMsg = IS_NATIVE ? '' : q.get('plan') === 'ok' ? `<div class="okmsg" id="planConfirmMsg">${pzIc('clock', 15)} Confirmando tu pago…</div>`
-    : q.get('plan') === 'pending' ? `<div class="okmsg">${pzIc('clock', 15)} Tu pago está en proceso. Te avisamos cuando se acredite.</div>`
+  const igMsg = q.get('ig') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ${ajEnTop ? 'Instagram connected' : 'Instagram conectado'}: @${esc(p.ig_username)}</div>`
+    : q.get('ig') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${esc(q.get('msg') || (ajEnTop ? 'Connection error' : 'Error al conectar'))}</div>` : '';
+  const ttMsg = q.get('tiktok') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ${ajEnTop ? 'TikTok connected! You can now share your posts' : '¡TikTok conectado! Ya podés compartir tus posteos'}</div>`
+    : q.get('tiktok') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${esc(q.get('msg') || (ajEnTop ? 'Could not connect TikTok' : 'Error al conectar TikTok'))}</div>` : '';
+  const ggMsg = q.get('google') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ${ajEnTop ? 'Google connected! You can now reply to your reviews' : '¡Google conectado! Ya podés responder tus reseñas'}</div>`
+    : q.get('google') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${esc(q.get('msg') || (ajEnTop ? 'Could not connect Google' : 'Error al conectar Google'))}</div>` : '';
+  const tnMsg = q.get('tn') === 'ok' ? `<div class="okmsg">${pzIc('checkCircle', 15)} ${ajEnTop ? 'Tiendanube connected! Posty now reads your catalog, stock and sales' : '¡Tiendanube conectada! Posty ya lee tu catálogo, tu stock y tus ventas'}</div>`
+    : q.get('tn') === 'error' ? `<div class="err">${pzIc('reject', 15)} ${ajEnTop ? 'We could not connect your Tiendanube. Try again from Connections.' : 'No pudimos conectar tu Tiendanube. Probá de nuevo desde Conexiones.'}</div>` : '';
+  const planMsg = IS_NATIVE ? '' : q.get('plan') === 'ok' ? `<div class="okmsg" id="planConfirmMsg">${pzIc('clock', 15)} ${ajEnTop ? 'Confirming your payment…' : 'Confirmando tu pago…'}</div>`
+    : q.get('plan') === 'pending' ? `<div class="okmsg">${pzIc('clock', 15)} ${ajEnTop ? 'Your payment is being processed. We will let you know when it clears.' : 'Tu pago está en proceso. Te avisamos cuando se acredite.'}</div>`
     // (ARMA TODO ítem 1) plan=error: aviso AMABLE arriba, sin rojo ni ❌ — no
     // hubo cargo y el reintento vive en Mi plan (esta misma vista scrollea
     // hasta ahí). El parámetro se limpia en bindSettings tras el scroll.
     : q.get('plan') === 'error' ? `<div id="planErrorMsg" style="margin:0 0 12px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.55">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? "The payment wasn't completed — no charge was made. Whenever you're ready, we can try again from My plan." : 'El pago no se completó — no se hizo ningún cargo. Cuando quieras, lo intentamos de nuevo desde Mi plan.'}</div>` : '';
-  const tokenWarn = s.ig_token_warning ? `<div class="err" style="margin-bottom:18px">${pzIc('alert', 15)} <b>Tu conexión con Instagram necesita atención:</b> no pudimos renovar tu token automáticamente. Reconectá tu cuenta abajo.</div>` : '';
+  const tokenWarn = s.ig_token_warning ? `<div class="err" style="margin-bottom:18px">${pzIc('alert', 15)} ${ajEnTop ? '<b>Your Instagram connection needs attention:</b> we could not renew your token automatically. Reconnect your account below.' : '<b>Tu conexión con Instagram necesita atención:</b> no pudimos renovar tu token automáticamente. Reconectá tu cuenta abajo.'}</div>` : '';
   const bc = brandColors();
   // Resúmenes de estado en el título de cada sección (v257): texto chico a la
   // derecha del título. Todo con guardas: si el dato no está, no se muestra nada.
   let stIg = '', stPlan = '', stBrand = '', stPage = '';
-  try { stIg = `<span class="ajsec-st">${p.ig_connected ? (p.ig_username ? 'Conectada · @' + esc(p.ig_username) : 'Conectada') : 'Sin conectar'}</span>`; } catch (e) {}
-  try { if (typeof ME !== 'undefined' && ME && ME.plan) { const __pn = String(ME.plan); const __nm = __pn.charAt(0).toUpperCase() + __pn.slice(1); const __tl = (ME.is_trial && ME.trial_days_left) ? ` · quedan ${ME.trial_days_left} día${ME.trial_days_left === 1 ? '' : 's'}` : ''; stPlan = `<span class="ajsec-st">${esc(__nm)}${__tl}</span>`; } } catch (e) {}
-  try { stBrand = `<span class="ajsec-st">${assetLogo() ? 'Logo cargado' : 'Sin logo'}</span>`; } catch (e) {}
+  try { stIg = `<span class="ajsec-st">${p.ig_connected ? (p.ig_username ? (ajEnTop ? 'Connected' : 'Conectada') + ' · @' + esc(p.ig_username) : (ajEnTop ? 'Connected' : 'Conectada')) : (ajEnTop ? 'Not connected' : 'Sin conectar')}</span>`; } catch (e) {}
+  try { if (typeof ME !== 'undefined' && ME && ME.plan) { const __pn = String(ME.plan); const __nm = __pn.charAt(0).toUpperCase() + __pn.slice(1); const __tl = (ME.is_trial && ME.trial_days_left) ? (ajEnTop ? ` · ${ME.trial_days_left} day${ME.trial_days_left === 1 ? '' : 's'} left` : ` · quedan ${ME.trial_days_left} día${ME.trial_days_left === 1 ? '' : 's'}`) : ''; stPlan = `<span class="ajsec-st">${esc(__nm)}${__tl}</span>`; } } catch (e) {}
+  try { stBrand = `<span class="ajsec-st">${assetLogo() ? (ajEnTop ? 'Logo uploaded' : 'Logo cargado') : (ajEnTop ? 'No logo' : 'Sin logo')}</span>`; } catch (e) {}
   try { if (p.page_slug) stPage = `<span class="ajsec-st">${esc(p.page_slug)}</span>`; } catch (e) {}
   // (AJUSTES-CARPETAS) Si la URL trae un deep-link (?referidos=1, ?plan=1,
   // ...), la pantalla de detalle de esa sección nace abierta y el menú
@@ -59,8 +60,8 @@ function ajustesView() {
   const ajHid = (s) => (ajInitSec && ajInitSec !== s) ? ' hidden' : '';
   // Resúmenes de una línea para las filas de la vista plana (texto plano, sin HTML).
   let stPlanTx = '', stBrandTx = '', stPageTx = '';
-  try { if (typeof ME !== 'undefined' && ME && ME.plan) { const __pn = String(ME.plan); stPlanTx = __pn.charAt(0).toUpperCase() + __pn.slice(1) + ((ME.is_trial && ME.trial_days_left) ? ` · quedan ${ME.trial_days_left} día${ME.trial_days_left === 1 ? '' : 's'}` : ''); } } catch (e) {}
-  try { stBrandTx = assetLogo() ? 'Logo cargado' : 'Sin logo'; } catch (e) {}
+  try { if (typeof ME !== 'undefined' && ME && ME.plan) { const __pn = String(ME.plan); const __enTx = (typeof ME !== 'undefined' && ME && ME.lang === 'en'); stPlanTx = __pn.charAt(0).toUpperCase() + __pn.slice(1) + ((ME.is_trial && ME.trial_days_left) ? (__enTx ? ` · ${ME.trial_days_left} day${ME.trial_days_left === 1 ? '' : 's'} left` : ` · quedan ${ME.trial_days_left} día${ME.trial_days_left === 1 ? '' : 's'}`) : ''); } } catch (e) {}
+  try { stBrandTx = assetLogo() ? (((typeof ME !== 'undefined' && ME && ME.lang === 'en')) ? 'Logo uploaded' : 'Logo cargado') : (((typeof ME !== 'undefined' && ME && ME.lang === 'en')) ? 'No logo' : 'Sin logo'); } catch (e) {}
   try { stPageTx = p.page_slug || ''; } catch (e) {}
   const ajEn = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   // (REDISEÑO SIMPLE RS-1) Fila "Pago": el riel que cobra esta cuenta
@@ -80,58 +81,55 @@ function ajustesView() {
   // el bloque completo: checklist, modo Demo/Real y guía profesional.
   const igHealthy = !!(p.ig_connected && p.ig_username && !s.ig_token_warning);
   const igCuentaRow = `
-    <div class="set-row"><div><div class="t">${p.ig_connected ? 'Cuenta conectada' : 'Cuenta sin conectar'}</div>
-      <div class="d">${p.ig_connected ? `${pzIc('checkCircle', 15)} @${esc(p.ig_username)} — lista para publicar${igSince(s) ? ` · conectada el ${igSince(s)}` : ''} · <a href="https://www.instagram.com/${esc(p.ig_username)}/" target="_blank" rel="noopener" style="color:var(--cel);font-weight:700">ver perfil</a>` : 'Todavía no conectaste tu Instagram. Necesitás una <b>cuenta profesional</b> (Business o Creator). <a href="#" id="igProLink" style="color:var(--cel);font-weight:700">¿Cómo la hago profesional?</a>'}</div>
-      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Posty puede publicar fotos y videos, y leer tu perfil. Nunca vemos ni guardamos tu contraseña.${p.ig_connected ? '<br>' + pzIc('key', 15) + ' Si cambiás tu contraseña de Instagram, reconectá tu cuenta acá para que los posteos sigan saliendo.' : ''}</div></div>
-      ${p.ig_connected ? `<div style="display:flex;gap:8px;flex-wrap:wrap;flex:none"><button class="btn btn-soft btn-sm" id="btnIgVerify">${pzIc('search', 15)} Verificar conexión</button><button class="btn btn-danger btn-sm" id="btnIgDisc">Desconectar</button></div>` : `<button class="btn btn-primary btn-sm" id="btnIgConn">Conectar Instagram</button>`}
+    <div class="set-row"><div><div class="t">${p.ig_connected ? (ajEn ? 'Account connected' : 'Cuenta conectada') : (ajEn ? 'Account not connected' : 'Cuenta sin conectar')}</div>
+      <div class="d">${p.ig_connected ? `${pzIc('checkCircle', 15)} @${esc(p.ig_username)} — ${ajEn ? 'ready to post' : 'lista para publicar'}${igSince(s) ? ` · ${ajEn ? 'connected on' : 'conectada el'} ${igSince(s)}` : ''} · <a href="https://www.instagram.com/${esc(p.ig_username)}/" target="_blank" rel="noopener" style="color:var(--cel);font-weight:700">${ajEn ? 'view profile' : 'ver perfil'}</a>` : (ajEn ? 'You have not connected your Instagram yet. You need a <b>professional account</b> (Business or Creator). <a href="#" id="igProLink" style="color:var(--cel);font-weight:700">How do I make it professional?</a>' : 'Todavía no conectaste tu Instagram. Necesitás una <b>cuenta profesional</b> (Business o Creator). <a href="#" id="igProLink" style="color:var(--cel);font-weight:700">¿Cómo la hago profesional?</a>')}</div>
+      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} ${ajEn ? 'Posty can post photos and videos, and read your profile. We never see or store your password.' : 'Posty puede publicar fotos y videos, y leer tu perfil. Nunca vemos ni guardamos tu contraseña.'}${p.ig_connected ? '<br>' + pzIc('key', 15) + ' ' + (ajEn ? 'If you change your Instagram password, reconnect your account here so your posts keep going out.' : 'Si cambiás tu contraseña de Instagram, reconectá tu cuenta acá para que los posteos sigan saliendo.') : ''}</div></div>
+      ${p.ig_connected ? `<div style="display:flex;gap:8px;flex-wrap:wrap;flex:none"><button class="btn btn-soft btn-sm" id="btnIgVerify">${pzIc('search', 15)} ${ajEn ? 'Verify connection' : 'Verificar conexión'}</button><button class="btn btn-danger btn-sm" id="btnIgDisc">${ajEn ? 'Disconnect' : 'Desconectar'}</button></div>` : `<button class="btn btn-primary btn-sm" id="btnIgConn">${ajEn ? 'Connect Instagram' : 'Conectar Instagram'}</button>`}
     </div>
     <div id="igVerifyMsg" style="margin-top:10px"></div>`;
   const igKnowRow = `
     <div style="margin-top:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <button class="btn btn-soft btn-sm" id="btnKnowUpdate">${pzIc('refresh', 18)} Actualizar lo que Posty sabe de mí</button>
+      <button class="btn btn-soft btn-sm" id="btnKnowUpdate">${pzIc('refresh', 18)} ${ajEn ? 'Refresh what Posty knows about me' : 'Actualizar lo que Posty sabe de mí'}</button>
       <span class="hint" id="knowMsg"></span>
     </div>
-    <div class="hint" style="margin-top:6px">Relee tu Instagram completo: tu estilo visual, cómo escribís y tu brief — en ese orden.</div>`;
+    <div class="hint" style="margin-top:6px">${ajEn ? 'Re-reads your whole Instagram: your visual style, how you write and your brief — in that order.' : 'Relee tu Instagram completo: tu estilo visual, cómo escribís y tu brief — en ese orden.'}</div>`;
   const igBody = igHealthy ? `${igCuentaRow}${igKnowRow}
     <div id="igMsg"></div>` : `
     <div class="ig-checklist">
-      <div class="t">Tu Instagram está listo cuando:</div>
-      <div class="ig-check ${(p.ig_connected && p.ig_username) ? 'ok' : ''}">${(p.ig_connected && p.ig_username) ? pzIc('checkCircle', 15) : pzIc('circleEmpty', 15)} Cuenta profesional conectada</div>
-      <div class="ig-check ${!s.demo_mode ? 'ok' : ''}">${!s.demo_mode ? pzIc('checkCircle', 15) : pzIc('circleEmpty', 15)} Modo demo apagado</div>
-      <div class="ig-check ${IG_VERIFIED_AT ? 'ok' : ''}">${IG_VERIFIED_AT ? pzIc('checkCircle', 15) : pzIc('circleEmpty', 15)} Conexión verificada${IG_VERIFIED_AT ? ` <span style="color:var(--dim);font-weight:400">(${IG_VERIFIED_AT})</span>` : ''}</div>
+      <div class="t">${ajEn ? 'Your Instagram is ready when:' : 'Tu Instagram está listo cuando:'}</div>
+      <div class="ig-check ${(p.ig_connected && p.ig_username) ? 'ok' : ''}">${(p.ig_connected && p.ig_username) ? pzIc('checkCircle', 15) : pzIc('circleEmpty', 15)} ${ajEn ? 'Professional account connected' : 'Cuenta profesional conectada'}</div>
+      <div class="ig-check ${!s.demo_mode ? 'ok' : ''}">${!s.demo_mode ? pzIc('checkCircle', 15) : pzIc('circleEmpty', 15)} ${ajEn ? 'Demo mode off' : 'Modo demo apagado'}</div>
+      <div class="ig-check ${IG_VERIFIED_AT ? 'ok' : ''}">${IG_VERIFIED_AT ? pzIc('checkCircle', 15) : pzIc('circleEmpty', 15)} ${ajEn ? 'Connection verified' : 'Conexión verificada'}${IG_VERIFIED_AT ? ` <span style="color:var(--dim);font-weight:400">(${IG_VERIFIED_AT})</span>` : ''}</div>
     </div>
-    <div class="set-row"><div><div class="t">${s.demo_mode ? `${pzIc('flask', 16)} Modo Demo` : `${pzIc('rocket', 16)} Modo Real`}</div>
-      <div class="d">${s.demo_mode ? 'Posty <b>simula</b> las publicaciones: probás el flujo completo sin que salga nada real.' : 'Al conectar tu Instagram, Posty publica <b>de verdad</b>.'}</div></div>
-      <button class="btn btn-soft btn-sm" id="${s.demo_mode ? 'igModeToReal' : 'igModeToDemo'}" style="flex:none">${s.demo_mode ? `Pasar a Real ${pzIc('rocket', 16)}` : `Volver a Demo ${pzIc('flask', 16)}`}</button>
+    <div class="set-row"><div><div class="t">${s.demo_mode ? `${pzIc('flask', 16)} ${ajEn ? 'Demo Mode' : 'Modo Demo'}` : `${pzIc('rocket', 16)} ${ajEn ? 'Live Mode' : 'Modo Real'}`}</div>
+      <div class="d">${s.demo_mode ? (ajEn ? 'Posty <b>simulates</b> posting: you try the full flow without anything real going out.' : 'Posty <b>simula</b> las publicaciones: probás el flujo completo sin que salga nada real.') : (ajEn ? 'Once your Instagram is connected, Posty posts <b>for real</b>.' : 'Al conectar tu Instagram, Posty publica <b>de verdad</b>.')}</div></div>
+      <button class="btn btn-soft btn-sm" id="${s.demo_mode ? 'igModeToReal' : 'igModeToDemo'}" style="flex:none">${s.demo_mode ? `${ajEn ? 'Switch to Live' : 'Pasar a Real'} ${pzIc('rocket', 16)}` : `${ajEn ? 'Back to Demo' : 'Volver a Demo'} ${pzIc('flask', 16)}`}</button>
     </div>
-    ${IG_MODE_WARN ? `<div class="ig-warn" style="margin-bottom:14px">${pzIc('alert', 16)} Elegiste el modo <b>Real</b> pero todavía no conectaste tu Instagram. Conectalo abajo para publicar de verdad.</div>` : ''}
+    ${IG_MODE_WARN ? `<div class="ig-warn" style="margin-bottom:14px">${pzIc('alert', 16)} ${ajEn ? 'You chose <b>Live</b> mode but have not connected your Instagram yet. Connect it below to post for real.' : 'Elegiste el modo <b>Real</b> pero todavía no conectaste tu Instagram. Conectalo abajo para publicar de verdad.'}</div>` : ''}
     ${igCuentaRow}
     ${p.ig_connected ? '' : `<div style="margin-top:14px">
-      <div style="font-weight:700;font-size:13px">¿Todavía no conectás?</div>
-      <p style="color:var(--mut);font-size:11.5px;margin:4px 0 10px">Escribí tu @ y te analizo igual — tu estilo, tus horarios y tu competencia — sin conectar nada.</p>
+      <div style="font-weight:700;font-size:13px">${ajEn ? 'Not connecting yet?' : '¿Todavía no conectás?'}</div>
+      <p style="color:var(--mut);font-size:11.5px;margin:4px 0 10px">${ajEn ? 'Type your @ and I analyze you anyway — your style, your best times and your competition — without connecting anything.' : 'Escribí tu @ y te analizo igual — tu estilo, tus horarios y tu competencia — sin conectar nada.'}</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <div class="field" style="flex:1;min-width:170px;margin:0"><input id="s_iguser" value="${esc(p.ig_username)}" placeholder="tu_usuario" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-        <button class="btn btn-primary btn-sm" id="btnIgUserSave" style="flex:none">Guardar @</button>
+        <div class="field" style="flex:1;min-width:170px;margin:0"><input id="s_iguser" value="${esc(p.ig_username)}" placeholder="${ajEn ? 'your_username' : 'tu_usuario'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+        <button class="btn btn-primary btn-sm" id="btnIgUserSave" style="flex:none">${ajEn ? 'Save @' : 'Guardar @'}</button>
         <span id="igUserMsg"></span>
       </div>
     </div>`}
     ${igKnowRow}
     <div id="igProGuide" style="display:none;margin-top:4px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#F2F9FD">
-      <div style="font-weight:800;margin-bottom:10px">${pzIc('phone', 16)} Hacé tu cuenta profesional <span style="font-weight:400;color:var(--dim);font-size:11.5px">(gratis, 30 segundos)</span></div>
+      <div style="font-weight:800;margin-bottom:10px">${pzIc('phone', 16)} ${ajEn ? 'Make your account professional' : 'Hacé tu cuenta profesional'} <span style="font-weight:400;color:var(--dim);font-size:11.5px">(${ajEn ? 'free, 30 seconds' : 'gratis, 30 segundos'})</span></div>
       <ol style="margin:0 0 12px 20px;padding:0;font-size:11.5px;color:var(--mut);line-height:1.8">
-        <li>Abrí Instagram y andá a tu perfil</li>
-        <li>Tocá <b>☰</b> → <b>Configuración y privacidad</b></li>
-        <li><b>Tipo de cuenta y herramientas</b> → <b>Cambiar a cuenta profesional</b></li>
-        <li>Elegí <b>Creator</b> o <b>Business</b> y completá los pasos</li>
+        ${ajEn ? '<li>Open Instagram and go to your profile</li><li>Tap <b>☰</b> → <b>Settings and privacy</b></li><li><b>Account type and tools</b> → <b>Switch to professional account</b></li><li>Pick <b>Creator</b> or <b>Business</b> and finish the steps</li>' : '<li>Abrí Instagram y andá a tu perfil</li><li>Tocá <b>☰</b> → <b>Configuración y privacidad</b></li><li><b>Tipo de cuenta y herramientas</b> → <b>Cambiar a cuenta profesional</b></li><li>Elegí <b>Creator</b> o <b>Business</b> y completá los pasos</li>'}
       </ol>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <a class="btn btn-soft btn-sm" href="https://www.instagram.com/" target="_blank" rel="noopener">${pzIc('install', 18)} Abrir Instagram</a>
-        <button class="btn btn-primary btn-sm" id="btnIgRetry">${pzIc('refresh', 18)} Ya la hice profesional — conectar</button>
+        <a class="btn btn-soft btn-sm" href="https://www.instagram.com/" target="_blank" rel="noopener">${pzIc('install', 18)} ${ajEn ? 'Open Instagram' : 'Abrir Instagram'}</a>
+        <button class="btn btn-primary btn-sm" id="btnIgRetry">${pzIc('refresh', 18)} ${ajEn ? 'I made it professional — connect' : 'Ya la hice profesional — conectar'}</button>
       </div>
-      <div class="hint" style="margin-top:8px">Instagram no permite hacer este cambio desde otra app: se hace dentro de Instagram, por eso te llevamos hasta ahí.</div>
+      <div class="hint" style="margin-top:8px">${ajEn ? 'Instagram does not let another app make this change: it happens inside Instagram, which is why we take you there.' : 'Instagram no permite hacer este cambio desde otra app: se hace dentro de Instagram, por eso te llevamos hasta ahí.'}</div>
     </div>
     <div id="igMsg"></div>`;
-  return `<div class="page-head aj-head"><div class="ph-ico">${pzIc('gear', 26)}</div><div class="ph-txt"><h1>Ajustes</h1></div></div>
+  return `<div class="page-head aj-head"><div class="ph-ico">${pzIc('gear', 26)}</div><div class="ph-txt"><h1>${ajEn ? 'Settings' : 'Ajustes'}</h1></div></div>
   ${igMsg}${ttMsg}${ggMsg}${tnMsg}${planMsg}${tokenWarn}
   <div id="ajMenu"${ajInitSec ? ' hidden' : ''}>
     <button type="button" class="aj-chatline" onclick="pzChatGeneralAbrir()">${ajEn ? 'Something Posty knows about you is wrong? Fix it in the chat →' : '¿Algo de tu negocio está mal? Corregilo en el chat →'}</button>
@@ -169,33 +167,33 @@ function ajustesView() {
       </div>
       <div id="ajPushOn" style="display:none">${pzIc('checkCircle', 15)} ${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Notifications on in your phone.' : 'Notificaciones activadas en tu celu.'}</div>
     </div>
-        <div style="font-weight:800;margin-bottom:6px">Aviso antes de publicar</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:10px">Te aviso 30 minutos antes de que salga cada posteo automático, para que puedas frenarlo desde Schedule si querés.</p>
+        <div style="font-weight:800;margin-bottom:6px">${ajEn ? 'Heads-up before posting' : 'Aviso antes de publicar'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:10px">${ajEn ? 'I let you know 30 minutes before each automatic post goes out, so you can stop it from Schedule if you want.' : 'Te aviso 30 minutos antes de que salga cada posteo automático, para que puedas frenarlo desde Schedule si querés.'}</p>
     <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnPreNotifyToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnPreNotifyToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="preNotifyStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div style="font-weight:800;margin:12px 0 6px">${pzIc('mail', 16)} Tu carta del domingo</div>
+    <div style="font-weight:800;margin:12px 0 6px">${pzIc('mail', 16)} ${ajEn ? 'Your Sunday letter' : 'Tu carta del domingo'}</div>
         <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnLetterToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnLetterToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="letterNotifyStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div style="font-weight:800;margin:12px 0 6px">${pzIc('alert', 16)} Si un posteo no pudo salir</div>
+    <div style="font-weight:800;margin:12px 0 6px">${pzIc('alert', 16)} ${ajEn ? 'If a post could not go out' : 'Si un posteo no pudo salir'}</div>
         <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnFailToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnFailToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="failNotifyStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div style="font-weight:800;margin:12px 0 6px">Tu carta por WhatsApp</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:10px">Cada domingo a la noche, con el botón para aprobar tu semana en un toque.</p>
-    <div class="field"><label>Tu número de WhatsApp</label><input id="s_waNotify" placeholder="Ej.: 5491123456789" inputmode="tel" maxlength="20" autocomplete="off"><div class="hint">Con código de país (Argentina: 54 9 + tu número). Solo lo uso para mandarte tu carta y avisos de tu semana.</div></div>
+    <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'Your letter on WhatsApp' : 'Tu carta por WhatsApp'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:10px">${ajEn ? 'Every Sunday night, with the button to approve your week in one tap.' : 'Cada domingo a la noche, con el botón para aprobar tu semana en un toque.'}</p>
+    <div class="field"><label>${ajEn ? 'Your WhatsApp number' : 'Tu número de WhatsApp'}</label><input id="s_waNotify" placeholder="${ajEn ? 'E.g.: 5491123456789' : 'Ej.: 5491123456789'}" inputmode="tel" maxlength="20" autocomplete="off"><div class="hint">${ajEn ? 'With country code (Argentina: 54 9 + your number). I only use it to send you your letter and your week alerts.' : 'Con código de país (Argentina: 54 9 + tu número). Solo lo uso para mandarte tu carta y avisos de tu semana.'}</div></div>
     <div style="display:flex;align-items:center;gap:12px;margin-top:10px">
-      <button class="btn btn-ghost" id="btnWaNotifyToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnWaNotifyToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="waNotifyStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div class="hint" id="waNotifyGateHint" style="display:none;margin-top:10px">WhatsApp todavía no está encendido del lado de Posty: podés dejar tu número y tu permiso guardados, y te llega apenas se encienda. Mientras tanto, tu carta llega por notificación y en Estrategia.</div>
+    <div class="hint" id="waNotifyGateHint" style="display:none;margin-top:10px">${ajEn ? 'WhatsApp is not switched on yet on Posty\'s side: you can leave your number and your permission saved, and it arrives as soon as it is turned on. Meanwhile, your letter arrives by notification and in Strategy.' : 'WhatsApp todavía no está encendido del lado de Posty: podés dejar tu número y tu permiso guardados, y te llega apenas se encienda. Mientras tanto, tu carta llega por notificación y en Estrategia.'}</div>
   </div></div>
-  <div class="card ajsec ajflat"${ajHid('plan')} id="ajsec-plan"><div class="ajsec-h"><h3>${pzIc('card', 20)} Mi plan</h3>${stPlan}</div><div class="ajsec-b">
-    <div id="planZone"><p style="color:var(--dim)">Cargando...</p></div>
+  <div class="card ajsec ajflat"${ajHid('plan')} id="ajsec-plan"><div class="ajsec-h"><h3>${pzIc('card', 20)} ${ajEn ? 'My plan' : 'Mi plan'}</h3>${stPlan}</div><div class="ajsec-b">
+    <div id="planZone"><p style="color:var(--dim)">${ajEn ? 'Loading...' : 'Cargando...'}</p></div>
     <p style="font-size:11.5px;color:var(--mut);margin-top:12px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? "If your first week doesn't convince you, we'll redo the whole week for you, free." : 'Si tu primera semana no te convence, te la rehacemos entera, gratis.'}</p>
     <div id="founderZone"></div>
     ${(typeof ME !== 'undefined' && ME && ME.is_guest) ? '' : `
@@ -206,39 +204,39 @@ function ajustesView() {
       <div id="delAccZone"></div>
     </div>`}
   </div></div>
-<div class="card ajsec ajflat"${ajHid('auto')} id="ajsec-auto"><div class="ajsec-h"><h3>${pzIc('bolt', 20)} Posty en automático</h3><span class="ajsec-st" id="ajStAuto"></span></div><div class="ajsec-b">
-    <div style="font-weight:800;margin-bottom:8px">⏸ Pausar todo</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">Lo programado vuelve a borrador y nada sale hasta que reanudes.</p>
+<div class="card ajsec ajflat"${ajHid('auto')} id="ajsec-auto"><div class="ajsec-h"><h3>${pzIc('bolt', 20)} ${ajEn ? 'Posty on autopilot' : 'Posty en automático'}</h3><span class="ajsec-st" id="ajStAuto"></span></div><div class="ajsec-b">
+    <div style="font-weight:800;margin-bottom:8px">⏸ ${ajEn ? 'Pause everything' : 'Pausar todo'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Scheduled posts go back to draft and nothing goes out until you resume.' : 'Lo programado vuelve a borrador y nada sale hasta que reanudes.'}</p>
     <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnPauseAll">Cargando...</button>
+      <button class="btn btn-ghost" id="btnPauseAll">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="pauseStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
     <div style="border-bottom:1px solid var(--line);margin:18px 0"></div>
-    <div style="font-weight:800;margin-bottom:8px">Publicación</div>
+    <div style="font-weight:800;margin-bottom:8px">${ajEn ? 'Posting' : 'Publicación'}</div>
         <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnAutopilotToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnAutopilotToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="autopilotStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
     <div id="autopilotInfo" style="font-size:11.5px;color:var(--dim);margin-top:8px"></div>
-    <div style="font-weight:800;margin:12px 0 6px">Tu semana</div>
+    <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'Your week' : 'Tu semana'}</div>
         <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnAutoWeekToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnAutoWeekToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="autoWeekStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div style="font-weight:800;margin:12px 0 6px">Cuando subo fotos</div>
+    <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'When I upload photos' : 'Cuando subo fotos'}</div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <select id="sftDefaultSel" style="font-size:14px;border-radius:10px;padding:9px 12px;border:1px solid rgba(10,30,51,.15);background:#fff;color:#0A1E33;max-width:100%">
-        <option value="preguntar">Preguntar siempre</option>
-        <option value="guardar">Solo guardarla</option>
-        <option value="semana">Usarla en la semana</option>
-        <option value="armar">Que Posty lo arme</option>
+        <option value="preguntar">${ajEn ? 'Always ask' : 'Preguntar siempre'}</option>
+        <option value="guardar">${ajEn ? 'Just save it' : 'Solo guardarla'}</option>
+        <option value="semana">${ajEn ? 'Use it in the week' : 'Usarla en la semana'}</option>
+        <option value="armar">${ajEn ? 'Let Posty build it' : 'Que Posty lo arme'}</option>
       </select>
       <span id="sftDefaultStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div style="font-weight:800;margin:12px 0 6px">${pzIc('globe', 16)} Tu semana en dos idiomas</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">No cambia el idioma de la app.</p>
+    <div style="font-weight:800;margin:12px 0 6px">${pzIc('globe', 16)} ${ajEn ? 'Your week in two languages' : 'Tu semana en dos idiomas'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'It does not change the app language.' : 'No cambia el idioma de la app.'}</p>
     <div style="display:flex;align-items:center;gap:12px">
-      <button class="btn btn-ghost" id="btnBilingualWeekToggle">Cargando...</button>
+      <button class="btn btn-ghost" id="btnBilingualWeekToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="bilingualWeekStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
   </div></div>
@@ -254,90 +252,90 @@ function ajustesView() {
     <div id="horarioAviso" style="display:none;margin-top:10px;font-size:12.5px;font-weight:700;color:var(--navy)"></div>
     <p style="font-size:12.5px;color:var(--mut);margin-top:14px">${ajEn ? '7:00 PM is the recommended time.' : 'Las 19:00 es el horario recomendado.'}</p>
   </div></div>
-<div class="card ajsec ajflat"${ajHid('conex')} id="ajsec-conex"><div class="ajsec-h"><h3>${pzIc('plug', 20)} Conexiones</h3>${stIg}</div><div class="ajsec-b">
+<div class="card ajsec ajflat"${ajHid('conex')} id="ajsec-conex"><div class="ajsec-h"><h3>${pzIc('plug', 20)} ${ajEn ? 'Connections' : 'Conexiones'}</h3>${stIg}</div><div class="ajsec-b">
     <div style="font-weight:800;margin-bottom:8px">${pzIc('camera', 16)} Instagram</div>
     ${igBody}
     <div id="pzBioSealSlot"></div>
     <div style="font-weight:800;margin:12px 0 6px">${pzIc('music', 16)} TikTok</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">Cada posteo publicado suma el botón <b>${pzIc('music', 16)} Compartir en TikTok</b>. Posty nunca publica ahí sin que lo pidas.</p>
-    <div id="ttZone"><p class="hint">Cargando…</p></div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Each published post gets the <b>' + pzIc('music', 16) + ' Share on TikTok</b> button. Posty never posts there unless you ask.' : 'Cada posteo publicado suma el botón <b>' + pzIc('music', 16) + ' Compartir en TikTok</b>. Posty nunca publica ahí sin que lo pidas.'}</p>
+    <div id="ttZone"><p class="hint">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
     <div id="ttMsg"></div>
-    <div style="font-weight:800;margin:12px 0 6px">Google · Reseñas</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">Respondé las reseñas de tu ficha de Google sin salir de Posty: escribí <b>reseñas</b> en el chat y Posty te deja cada respuesta lista para mandar con un toque.</p>
-    <div id="ggZone"><p class="hint">Cargando…</p></div>
+    <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'Google · Reviews' : 'Google · Reseñas'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Reply to your Google listing reviews without leaving Posty: type <b>reviews</b> in the chat and Posty leaves each reply ready to send in one tap.' : 'Respondé las reseñas de tu ficha de Google sin salir de Posty: escribí <b>reseñas</b> en el chat y Posty te deja cada respuesta lista para mandar con un toque.'}</p>
+    <div id="ggZone"><p class="hint">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
     <div id="ggMsg"></div>
     <div style="font-weight:800;margin:12px 0 6px">${pzIc('bag', 16)} Tiendanube</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">Posty lee tu catálogo y stock para postear solo lo que tenés. Solo lee: nunca toca precios ni stock.</p>
-    <div id="tnZone"><p class="hint">Cargando…</p></div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Posty reads your catalog and stock to post only what you have. Read-only: it never touches prices or stock.' : 'Posty lee tu catálogo y stock para postear solo lo que tenés. Solo lee: nunca toca precios ni stock.'}</p>
+    <div id="tnZone"><p class="hint">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
     <div id="tnMsg"></div>
-    <div style="font-weight:800;margin:12px 0 6px">Publicidad en Meta (Ads)</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">La Página, el Instagram y la cuenta publicitaria con los que salen tus impulsos. Si quedaron conectadas las cuentas equivocadas, acá las cambiás.</p>
-    <div id="adsZone"><p class="hint">Cargando…</p></div>
+    <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'Meta Advertising (Ads)' : 'Publicidad en Meta (Ads)'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'The Page, Instagram and ad account your boosts run from. If the wrong accounts got connected, you change them here.' : 'La Página, el Instagram y la cuenta publicitaria con los que salen tus impulsos. Si quedaron conectadas las cuentas equivocadas, acá las cambiás.'}</p>
+    <div id="adsZone"><p class="hint">${ajEn ? 'Loading…' : 'Cargando…'}</p></div>
     <div id="adsMsg"></div>
   </div></div>
-  <div class="card ajsec ajflat"${ajHid('marca')} id="ajsec-marca"><div class="ajsec-h"><h3>${pzIc('palette', 20)} Tu marca</h3>${stBrand}</div><div class="ajsec-b">
+  <div class="card ajsec ajflat"${ajHid('marca')} id="ajsec-marca"><div class="ajsec-h"><h3>${pzIc('palette', 20)} ${ajEn ? 'Your brand' : 'Tu marca'}</h3>${stBrand}</div><div class="ajsec-b">
         <div class="row2">
       <div class="field"><label>Logo</label>
         <div style="display:flex;gap:10px;align-items:center">
-          ${assetLogo() ? `<img src="${assetLogo().file_path}" style="max-height:48px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:4px">` : '<span style="color:var(--dim);font-size:11.5px">Sin logo</span>'}
-          <button class="btn btn-ghost btn-sm" id="btnBrandLogo">${pzIc('share', 18)} ${assetLogo() ? 'Cambiar' : 'Subir'}</button>
-          ${assetLogo() ? '<button class="btn btn-ghost btn-sm" id="btnBrandLogoDel">' + pzIc('trash', 18) + ' Quitar</button>' : ''}
+          ${assetLogo() ? `<img src="${assetLogo().file_path}" style="max-height:48px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:4px">` : `<span style="color:var(--dim);font-size:11.5px">${ajEn ? 'No logo' : 'Sin logo'}</span>`}
+          <button class="btn btn-ghost btn-sm" id="btnBrandLogo">${pzIc('share', 18)} ${assetLogo() ? (ajEn ? 'Change' : 'Cambiar') : (ajEn ? 'Upload' : 'Subir')}</button>
+          ${assetLogo() ? '<button class="btn btn-ghost btn-sm" id="btnBrandLogoDel">' + pzIc('trash', 18) + ' ' + (ajEn ? 'Remove' : 'Quitar') + '</button>' : ''}
         </div>
         <input type="file" id="s_logofile" accept="image/*,.pdf,.docx" style="display:none">
-        <div class="hint" style="font-size:10.5px;color:var(--dim);margin-top:6px">Aceptamos imagen, PDF o Word.</div>
+        <div class="hint" style="font-size:10.5px;color:var(--dim);margin-top:6px">${ajEn ? 'We accept image, PDF or Word.' : 'Aceptamos imagen, PDF o Word.'}</div>
       </div>
     </div>
-    <div class="field"><label>Colores de tu marca <span style="color:var(--dim);font-weight:400">(con 2 alcanza para activar "Mi marca")</span></label>
-      <div style="font-size:10.5px;color:var(--dim);margin:0 0 10px">Tocá el rol de cada color para reordenarlos ↕</div>
+    <div class="field"><label>${ajEn ? 'Your brand colors' : 'Colores de tu marca'} <span style="color:var(--dim);font-weight:400">(${ajEn ? '2 is enough to turn on "My brand"' : 'con 2 alcanza para activar "Mi marca"'})</span></label>
+      <div style="font-size:10.5px;color:var(--dim);margin:0 0 10px">${ajEn ? 'Tap each color\'s role to reorder them ↕' : 'Tocá el rol de cada color para reordenarlos ↕'}</div>
       <div style="display:flex;gap:10px">
         ${[0, 1, 2].map(i => `
         <div style="display:flex;flex-direction:column;gap:4px;align-items:center">
           <input type="color" id="s_c${i}" value="${bc[i] || NEUTRAL_TRIO[i]}" style="width:56px;height:44px;border:1px solid var(--line);border-radius:12px;padding:4px;background:#fff;cursor:pointer">
           <input type="text" id="s_h${i}" value="${(bc[i] || NEUTRAL_TRIO[i]).toUpperCase()}" maxlength="7" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="#000000" style="width:88px;text-align:center;font-size:16px;font-family:monospace;padding:6px 4px;border:1px solid var(--line);border-radius:8px;text-transform:uppercase">
           <div style="position:relative">
-            <select id="s_r${i}" aria-label="Rol del color ${i + 1}: tocá para reordenar" style="appearance:none;-webkit-appearance:none;font-size:16px;font-weight:700;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:9px 30px 9px 14px;background:#F2F9FD;max-width:150px;cursor:pointer">
-              ${['Principal', 'Secundario', 'Acento'].map((r, ri) => `<option value="${ri}"${ri === i ? ' selected' : ''}>${r}</option>`).join('')}
+            <select id="s_r${i}" aria-label="${ajEn ? 'Role of color ' + (i + 1) + ': tap to reorder' : 'Rol del color ' + (i + 1) + ': tocá para reordenar'}" style="appearance:none;-webkit-appearance:none;font-size:16px;font-weight:700;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:9px 30px 9px 14px;background:#F2F9FD;max-width:150px;cursor:pointer">
+              ${(ajEn ? ['Primary', 'Secondary', 'Accent'] : ['Principal', 'Secundario', 'Acento']).map((r, ri) => `<option value="${ri}"${ri === i ? ' selected' : ''}>${r}</option>`).join('')}
             </select>
             <span style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--dim);pointer-events:none">⌄</span>
           </div>
         </div>`).join('')}
       </div>
-      <div class="hint">Subí tu logo y detectamos tus colores, o elegilos a mano. El principal domina los diseños, el secundario lo acompaña y el acento va en detalles.</div>
+      <div class="hint">${ajEn ? 'Upload your logo and we detect your colors, or pick them by hand. The primary one leads the designs, the secondary supports it and the accent goes in details.' : 'Subí tu logo y detectamos tus colores, o elegilos a mano. El principal domina los diseños, el secundario lo acompaña y el acento va en detalles.'}</div>
     </div>
     <div class="field"><label>${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Headline font' : 'Tipografía de tus titulares'}</label>
       <div style="font-size:11.5px;color:var(--mut);margin-bottom:10px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'It changes only the headline inside your post images.' : 'Solo cambia el titular dentro de tus posteos.'}</div>
       <div id="fontRow" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px"></div>
       <div class="hint">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Applies to new weeks and regenerations. Published posts keep their look.' : 'Aplica a semanas nuevas y regeneraciones. Los posteos ya publicados conservan su look.'}</div>
     </div>
-    <div class="field"><label>Vista previa</label>
+    <div class="field"><label>${ajEn ? 'Preview' : 'Vista previa'}</label>
       <div id="brandPrev"></div>
           </div>
-    <div class="field"><label>Foto de perfil</label>
+    <div class="field"><label>${ajEn ? 'Profile photo' : 'Foto de perfil'}</label>
       <div style="display:flex;gap:12px;align-items:center">
         <div class="brand-pf" id="brandPf"></div>
               </div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn btn-primary" id="btnSaveBrand">Guardar marca</button> <span id="brandMsg"></span>
-      <span id="brandDirty" style="display:none;color:var(--yel);font-size:11.5px;font-weight:700">● Tenemos cambios sin guardar</span>
+      <button class="btn btn-primary" id="btnSaveBrand">${ajEn ? 'Save brand' : 'Guardar marca'}</button> <span id="brandMsg"></span>
+      <span id="brandDirty" style="display:none;color:var(--yel);font-size:11.5px;font-weight:700">● ${ajEn ? 'We have unsaved changes' : 'Tenemos cambios sin guardar'}</span>
     </div>
-    <div style="margin-top:10px"><button class="linklike" id="btnResetBrand" style="font-size:11.5px;color:var(--mut);text-decoration:underline;background:none;border:0;cursor:pointer;padding:0">Reiniciar todo</button></div>
+    <div style="margin-top:10px"><button class="linklike" id="btnResetBrand" style="font-size:11.5px;color:var(--mut);text-decoration:underline;background:none;border:0;cursor:pointer;padding:0">${ajEn ? 'Reset everything' : 'Reiniciar todo'}</button></div>
   </div></div>
-  <div class="card ajsec ajflat"${ajHid('pagina')} id="ajsec-pagina"><div class="ajsec-h"><h3>${pzIc('globe', 20)} Tu página</h3>${stPage}</div><div class="ajsec-b">
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">Tu link para la <b>bio de Instagram</b>: tu negocio y tus posteos ya publicados, con botón a tu WhatsApp.</p>
-    <div class="field"><label>Tu dirección</label>
+  <div class="card ajsec ajflat"${ajHid('pagina')} id="ajsec-pagina"><div class="ajsec-h"><h3>${pzIc('globe', 20)} ${ajEn ? 'Your page' : 'Tu página'}</h3>${stPage}</div><div class="ajsec-b">
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Your link for your <b>Instagram bio</b>: your business and your published posts, with a button to your WhatsApp.' : 'Tu link para la <b>bio de Instagram</b>: tu negocio y tus posteos ya publicados, con botón a tu WhatsApp.'}</p>
+    <div class="field"><label>${ajEn ? 'Your address' : 'Tu dirección'}</label>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span style="font-size:13.5px;color:var(--mut)">postycommunitymanager.com/p/</span>
         <input id="s_slug" value="${esc(p.page_slug || '')}" maxlength="40" style="flex:1;min-width:150px" autocomplete="off" autocapitalize="none">
-        <button class="btn btn-ghost btn-sm" id="btnCopyPage" type="button" style="flex:none">${pzIc('copy', 18)} Copiar link</button>
+        <button class="btn btn-ghost btn-sm" id="btnCopyPage" type="button" style="flex:none">${pzIc('copy', 18)} ${ajEn ? 'Copy link' : 'Copiar link'}</button>
       </div>
-      <div class="hint">Solo letras minúsculas, números y guiones. Si la dirección está libre, queda para vos.</div></div>
-    <div class="field"><label>${pzIc('chat', 16)} WhatsApp de tu negocio</label><input id="s_whats" value="${esc(p.whatsapp || '')}" placeholder="Ej.: 5491123456789" inputmode="tel" maxlength="20" autocomplete="off"><div class="hint">El número al que te escriben tus clientes, con código de país (Argentina: 54 9 + tu número). Aparece como botón grande en tu página.</div></div>
-    <div class="field"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="s_pageon" ${p.page_enabled === 0 ? '' : 'checked'}> Página visible para todos</label><div class="hint">Si la apagás, tu link muestra "página no disponible". Solo se ven posteos ya publicados — nunca borradores.</div></div>
+      <div class="hint">${ajEn ? 'Lowercase letters, numbers and dashes only. If the address is free, it is yours.' : 'Solo letras minúsculas, números y guiones. Si la dirección está libre, queda para vos.'}</div></div>
+    <div class="field"><label>${pzIc('chat', 16)} ${ajEn ? 'Your business WhatsApp' : 'WhatsApp de tu negocio'}</label><input id="s_whats" value="${esc(p.whatsapp || '')}" placeholder="${ajEn ? 'E.g.: 5491123456789' : 'Ej.: 5491123456789'}" inputmode="tel" maxlength="20" autocomplete="off"><div class="hint">${ajEn ? 'The number your customers write to, with country code (Argentina: 54 9 + your number). It shows as a big button on your page.' : 'El número al que te escriben tus clientes, con código de país (Argentina: 54 9 + tu número). Aparece como botón grande en tu página.'}</div></div>
+    <div class="field"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="s_pageon" ${p.page_enabled === 0 ? '' : 'checked'}> ${ajEn ? 'Page visible to everyone' : 'Página visible para todos'}</label><div class="hint">${ajEn ? 'If you turn it off, your link shows "page not available". Only published posts are shown — never drafts.' : 'Si la apagás, tu link muestra "página no disponible". Solo se ven posteos ya publicados — nunca borradores.'}</div></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <button class="btn btn-primary btn-sm" id="btnSavePage" type="button">Guardar página</button>
+      <button class="btn btn-primary btn-sm" id="btnSavePage" type="button">${ajEn ? 'Save page' : 'Guardar página'}</button>
       <span id="pageMsg"></span>
-      <a href="/p/${esc(p.page_slug || '')}" target="_blank" rel="noopener" id="pagePreviewLink" style="font-size:13.5px;font-weight:700">Ver mi página ${pzIc('arrowRight', 13)}</a>
+      <a href="/p/${esc(p.page_slug || '')}" target="_blank" rel="noopener" id="pagePreviewLink" style="font-size:13.5px;font-weight:700">${ajEn ? 'View my page' : 'Ver mi página'} ${pzIc('arrowRight', 13)}</a>
     </div>
   </div></div>
   <div class="card ajsec ajflat"${ajHid('contacto')} id="ajsec-contacto"><div class="ajsec-h"><h3>${pzIc('help', 20)} ${ajEn ? 'Contact us' : 'Contactanos'}</h3></div><div class="ajsec-b">
@@ -349,18 +347,18 @@ function ajustesView() {
     </div>
     <div id="contactoOk" style="display:none;margin-top:12px" class="okmsg">${pzIc('checkCircle', 15)} ${ajEn ? 'Done, we got it. We will write to you soon.' : 'Listo, ya nos llegó. Te escribimos en breve.'}</div>
   </div></div>
-  <details class="card int-advanced"${ajHid('avanzado')} id="ajsec-avanzado"${ajInitSec === 'avanzado' ? ' open' : ''}><summary>${pzIc('gear', 16)} Configuración avanzada</summary>
+  <details class="card int-advanced"${ajHid('avanzado')} id="ajsec-avanzado"${ajInitSec === 'avanzado' ? ' open' : ''}><summary>${pzIc('gear', 16)} ${ajEn ? 'Advanced settings' : 'Configuración avanzada'}</summary>
     <div class="know" style="margin:12px 0">
       <div class="row" data-ajnav="marca"><span class="k">${ajEn ? 'Your brand' : 'Tu marca'}</span><span class="v">${esc(stBrandTx)}</span><span class="chev">›</span></div>
       <div class="row" data-ajnav="pagina"><span class="k">${ajEn ? 'Your page' : 'Tu página'}</span><span class="v">${esc(stPageTx) || (ajEn ? 'Your link in bio' : 'Tu link en la bio')}</span><span class="chev">›</span></div>
     </div>
-    <p class="hint" style="margin:12px 0">Solo si necesitás pegar la dirección de embed que Meta genera para tu Instagram. La mayoría no tiene que tocar nada acá.</p>
+    <p class="hint" style="margin:12px 0">${ajEn ? 'Only if you need to paste the embed address Meta generates for your Instagram. Most people never need to touch anything here.' : 'Solo si necesitás pegar la dirección de embed que Meta genera para tu Instagram. La mayoría no tiene que tocar nada acá.'}</p>
     <div class="int-block"><h4>Instagram Embed URL</h4>
       <div class="field"><label>Instagram Embed URL</label>
         <input id="s_igembed" value="${esc(s.ig_embed_url)}" placeholder="https://www.instagram.com/oauth/authorize?...">
-        <p class="hint">La dirección que Meta genera para conectar tu Instagram. Se copia del dashboard de Meta: caso de uso Instagram → "API setup with Instagram login".</p></div>
+        <p class="hint">${ajEn ? 'The address Meta generates to connect your Instagram. It is copied from the Meta dashboard: Instagram use case → "API setup with Instagram login".' : 'La dirección que Meta genera para conectar tu Instagram. Se copia del dashboard de Meta: caso de uso Instagram → "API setup with Instagram login".'}</p></div>
     </div>
-    <button class="btn btn-primary" id="btnSaveSettings">Guardar</button> <span id="setMsg"></span>
+    <button class="btn btn-primary" id="btnSaveSettings">${ajEn ? 'Save' : 'Guardar'}</button> <span id="setMsg"></span>
   </details>
   </div>
   <div id="gzAjustesBox"></div>`;
@@ -388,7 +386,7 @@ function ttSemanalRow(sem, connected) {
   const last = (sem && Array.isArray(sem.last) && sem.last.length)
     ? `<div class="hint" style="margin-top:6px">${(sem.last || []).map(r => `${esc(r.status || '')}${r.privacy ? ' · ' + esc(r.privacy) : ''}${r.created_at ? ' · ' + esc(String(r.created_at).slice(0, 10)) : ''}`).join('<br>')}</div>`
     : '';
-  return `<div class="set-row" style="margin-top:12px"><div><div class="t">TikTok semanal (opcional)</div>
+  return `<div class="set-row" style="margin-top:12px"><div><div class="t">${en ? 'Weekly TikTok (optional)' : 'TikTok semanal (opcional)'}</div>
     <div class="d">${nota}</div>${last}</div>
     <button class="btn ${on ? 'btn-danger' : 'btn-primary'} btn-sm" id="btnTtSemanal" style="flex:none">${on ? (en ? 'Turn off weekly TikTok' : 'Desactivar TikTok semanal') : (en ? 'Turn on weekly TikTok' : 'Activar TikTok semanal')}</button></div>`;
 }
@@ -405,19 +403,20 @@ async function ttSemanalToggle() {
 async function ttZoneLoad() {
   const zone = $('#ttZone');
   if (!zone) return;
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   let st = null;
   try { st = await api.get('/api/tiktok/status'); } catch (e) { /* queda el fallback */ }
-  if (!st) { zone.innerHTML = '<p class="hint">No se pudo cargar el estado de TikTok.</p>'; return; }
+  if (!st) { zone.innerHTML = `<p class="hint">${en ? 'Could not load the TikTok status.' : 'No se pudo cargar el estado de TikTok.'}</p>`; return; }
   if (!st.configured) {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">${pzIc('music', 16)} TikTok — Próximamente</div>
-      <div class="d">Estamos terminando la conexión con TikTok. Cuando esté lista, vas a poder compartir tus posteos ahí con un toque, sin salir de Posty.</div></div></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${pzIc('music', 16)} ${en ? 'TikTok — Coming soon' : 'TikTok — Próximamente'}</div>
+      <div class="d">${en ? 'We are finishing the TikTok connection. When it is ready, you will be able to share your posts there in one tap, without leaving Posty.' : 'Estamos terminando la conexión con TikTok. Cuando esté lista, vas a poder compartir tus posteos ahí con un toque, sin salir de Posty.'}</div></div></div>`;
     return;
   }
   if (!st.connected) {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">Cuenta de TikTok</div>
-      <div class="d">Todavía no conectaste tu TikTok. Al conectar, Posty puede compartir tus posteos ahí cuando vos lo pidas — nunca publica solo.</div>
-      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Entrás con el login oficial de TikTok. Nunca vemos ni guardamos tu contraseña.</div></div>
-      <button class="btn btn-primary btn-sm" id="btnTtConn" style="flex:none">Conectar TikTok</button></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'TikTok account' : 'Cuenta de TikTok'}</div>
+      <div class="d">${en ? 'You have not connected your TikTok yet. Once connected, Posty can share your posts there when you ask — it never posts on its own.' : 'Todavía no conectaste tu TikTok. Al conectar, Posty puede compartir tus posteos ahí cuando vos lo pidas — nunca publica solo.'}</div>
+      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} ${en ? 'You sign in with the official TikTok login. We never see or store your password.' : 'Entrás con el login oficial de TikTok. Nunca vemos ni guardamos tu contraseña.'}</div></div>
+      <button class="btn btn-primary btn-sm" id="btnTtConn" style="flex:none">${en ? 'Connect TikTok' : 'Conectar TikTok'}</button></div>`;
     const bc = $('#btnTtConn');
     if (bc) bc.onclick = () => { location.href = '/api/tiktok/connect'; };
     zone.innerHTML += ttSemanalRow(st.semanal, false);
@@ -425,13 +424,13 @@ async function ttZoneLoad() {
     if (bs) bs.onclick = ttSemanalToggle;
     return;
   }
-  zone.innerHTML = `<div class="set-row"><div><div class="t">Cuenta conectada</div>
-    <div class="d">${pzIc('checkCircle', 15)} ${st.username ? '@' + esc(st.username) : 'Tu TikTok'} — lista para compartir tus posteos</div>
-    <div class="hint" style="margin-top:6px">En cada posteo publicado de tu Schedule vas a ver el botón <b>${pzIc('music', 16)} Compartir en TikTok</b>.</div></div>
-    <button class="btn btn-danger btn-sm" id="btnTtDisc" style="flex:none">Desconectar</button></div>`;
+  zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Account connected' : 'Cuenta conectada'}</div>
+    <div class="d">${pzIc('checkCircle', 15)} ${st.username ? '@' + esc(st.username) : (en ? 'Your TikTok' : 'Tu TikTok')} — ${en ? 'ready to share your posts' : 'lista para compartir tus posteos'}</div>
+    <div class="hint" style="margin-top:6px">${en ? 'On each published post in your Schedule you will see the <b>' + pzIc('music', 16) + ' Share on TikTok</b> button.' : 'En cada posteo publicado de tu Schedule vas a ver el botón <b>' + pzIc('music', 16) + ' Compartir en TikTok</b>.'}</div></div>
+    <button class="btn btn-danger btn-sm" id="btnTtDisc" style="flex:none">${en ? 'Disconnect' : 'Desconectar'}</button></div>`;
   const bd = $('#btnTtDisc');
   if (bd) bd.onclick = async () => {
-    if (!confirm('¿Desconectar tu TikTok de Posty?')) return;
+    if (!confirm(en ? 'Disconnect your TikTok from Posty?' : '¿Desconectar tu TikTok de Posty?')) return;
     try { await api.post('/api/tiktok/disconnect'); } catch (e) {}
     ttZoneLoad();
   };
@@ -444,30 +443,31 @@ async function ttZoneLoad() {
 async function ggZoneLoad() {
   const zone = $('#ggZone');
   if (!zone) return;
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   let st = null;
   try { st = await api.get('/api/google/status'); } catch (e) { /* queda el fallback */ }
-  if (!st) { zone.innerHTML = '<p class="hint">No se pudo cargar el estado de Google.</p>'; return; }
+  if (!st) { zone.innerHTML = `<p class="hint">${en ? 'Could not load the Google status.' : 'No se pudo cargar el estado de Google.'}</p>`; return; }
   if (!st.configured) {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">Google — Próximamente</div>
-      <div class="d">Estamos terminando la conexión con Google. Cuando esté lista, vas a poder responder las reseñas de tu negocio con un toque, sin salir de Posty.</div></div></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Google — Coming soon' : 'Google — Próximamente'}</div>
+      <div class="d">${en ? 'We are finishing the Google connection. When it is ready, you will be able to reply to your business reviews in one tap, without leaving Posty.' : 'Estamos terminando la conexión con Google. Cuando esté lista, vas a poder responder las reseñas de tu negocio con un toque, sin salir de Posty.'}</div></div></div>`;
     return;
   }
   if (!st.connected) {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">Cuenta de Google</div>
-      <div class="d">Todavía no conectaste tu Google. Al conectar, Posty trae las reseñas de tu ficha y te deja cada respuesta lista — nunca responde solo.</div>
-      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Entrás con el login oficial de Google. Nunca vemos ni guardamos tu contraseña.</div></div>
-      <button class="btn btn-primary btn-sm" id="btnGgConn" style="flex:none">Conectar Google</button></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Google account' : 'Cuenta de Google'}</div>
+      <div class="d">${en ? 'You have not connected your Google yet. Once connected, Posty brings your listing reviews and leaves each reply ready — it never replies on its own.' : 'Todavía no conectaste tu Google. Al conectar, Posty trae las reseñas de tu ficha y te deja cada respuesta lista — nunca responde solo.'}</div>
+      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} ${en ? 'You sign in with the official Google login. We never see or store your password.' : 'Entrás con el login oficial de Google. Nunca vemos ni guardamos tu contraseña.'}</div></div>
+      <button class="btn btn-primary btn-sm" id="btnGgConn" style="flex:none">${en ? 'Connect Google' : 'Conectar Google'}</button></div>`;
     const bc = $('#btnGgConn');
     if (bc) bc.onclick = () => { location.href = '/api/google/connect'; };
     return;
   }
-  zone.innerHTML = `<div class="set-row"><div><div class="t">Cuenta conectada</div>
-    <div class="d">${pzIc('checkCircle', 15)} ${st.businessName ? esc(st.businessName) : 'Tu ficha de Google'} — lista para responder reseñas</div>
-    <div class="hint" style="margin-top:6px">Escribí <b>reseñas</b> en el chat y Posty te muestra las que faltan responder, con la respuesta lista.</div></div>
-    <button class="btn btn-danger btn-sm" id="btnGgDisc" style="flex:none">Desconectar</button></div>`;
+  zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Account connected' : 'Cuenta conectada'}</div>
+    <div class="d">${pzIc('checkCircle', 15)} ${st.businessName ? esc(st.businessName) : (en ? 'Your Google listing' : 'Tu ficha de Google')} — ${en ? 'ready to reply to reviews' : 'lista para responder reseñas'}</div>
+    <div class="hint" style="margin-top:6px">${en ? 'Type <b>reviews</b> in the chat and Posty shows you the ones still unanswered, with the reply ready.' : 'Escribí <b>reseñas</b> en el chat y Posty te muestra las que faltan responder, con la respuesta lista.'}</div></div>
+    <button class="btn btn-danger btn-sm" id="btnGgDisc" style="flex:none">${en ? 'Disconnect' : 'Desconectar'}</button></div>`;
   const bd = $('#btnGgDisc');
   if (bd) bd.onclick = async () => {
-    if (!confirm('¿Desconectar tu Google de Posty?')) return;
+    if (!confirm(en ? 'Disconnect your Google from Posty?' : '¿Desconectar tu Google de Posty?')) return;
     try { await api.post('/api/google/disconnect'); } catch (e) {}
     ggZoneLoad();
   };
@@ -478,55 +478,56 @@ async function ggZoneLoad() {
 async function tnZoneLoad() {
   const zone = $('#tnZone');
   if (!zone) return;
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   let st = null;
   try { st = await api.get('/api/connections/tiendanube/status'); } catch (e) { /* queda el fallback */ }
-  if (!st) { zone.innerHTML = '<p class="hint">No se pudo cargar el estado de Tiendanube.</p>'; return; }
+  if (!st) { zone.innerHTML = `<p class="hint">${en ? 'Could not load the Tiendanube status.' : 'No se pudo cargar el estado de Tiendanube.'}</p>`; return; }
   if (!st.configured) {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">${pzIc('bag', 16)} Tiendanube — Muy pronto</div>
-      <div class="d">Estamos terminando la conexión con Tiendanube. Cuando esté lista, vas a poder conectar tu tienda con un toque y Posty va a postear solo lo que tenés en stock.</div></div></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${pzIc('bag', 16)} ${en ? 'Tiendanube — Coming soon' : 'Tiendanube — Muy pronto'}</div>
+      <div class="d">${en ? 'We are finishing the Tiendanube connection. When it is ready, you will be able to connect your store in one tap and Posty will post only what you have in stock.' : 'Estamos terminando la conexión con Tiendanube. Cuando esté lista, vas a poder conectar tu tienda con un toque y Posty va a postear solo lo que tenés en stock.'}</div></div></div>`;
     return;
   }
   if (!st.connected) {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">Tu tienda de Tiendanube</div>
-      <div class="d">Conectá tu tienda y Posty postea solo lo que tenés en stock, con tu producto más vendido al frente.</div>
-      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Entrás con el login oficial de Tiendanube. Nunca vemos ni guardamos tu contraseña, y Posty solo lee: nunca toca precios ni stock.</div></div>
-      <button class="btn btn-primary btn-sm" id="btnTnConn" style="flex:none">Conectar Tiendanube</button></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Your Tiendanube store' : 'Tu tienda de Tiendanube'}</div>
+      <div class="d">${en ? 'Connect your store and Posty posts only what you have in stock, with your best seller up front.' : 'Conectá tu tienda y Posty postea solo lo que tenés en stock, con tu producto más vendido al frente.'}</div>
+      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} ${en ? 'You sign in with the official Tiendanube login. We never see or store your password, and Posty only reads: it never touches prices or stock.' : 'Entrás con el login oficial de Tiendanube. Nunca vemos ni guardamos tu contraseña, y Posty solo lee: nunca toca precios ni stock.'}</div></div>
+      <button class="btn btn-primary btn-sm" id="btnTnConn" style="flex:none">${en ? 'Connect Tiendanube' : 'Conectar Tiendanube'}</button></div>`;
     const bc = $('#btnTnConn');
     if (bc) bc.onclick = () => { location.href = '/api/connections/tiendanube/start'; };
     return;
   }
   if (st.broken) {
     zone.innerHTML = `<div class="set-row"><div><div class="t">${pzIc('bag', 16)} Tiendanube</div>
-      <div class="d">${pzIc('alert', 15)} La conexión con ${st.store_name ? esc(st.store_name) : 'tu tienda'} se cortó. Volvé a conectarla para que Posty siga leyendo tu stock y tus ventas.</div></div>
-      <button class="btn btn-primary btn-sm" id="btnTnConn" style="flex:none">Reconectar</button></div>`;
+      <div class="d">${pzIc('alert', 15)} ${en ? 'The connection with ' + (st.store_name ? esc(st.store_name) : 'your store') + ' was cut. Reconnect it so Posty keeps reading your stock and sales.' : 'La conexión con ' + (st.store_name ? esc(st.store_name) : 'tu tienda') + ' se cortó. Volvé a conectarla para que Posty siga leyendo tu stock y tus ventas.'}</div></div>
+      <button class="btn btn-primary btn-sm" id="btnTnConn" style="flex:none">${en ? 'Reconnect' : 'Reconectar'}</button></div>`;
     const bc = $('#btnTnConn');
     if (bc) bc.onclick = () => { location.href = '/api/connections/tiendanube/start'; };
     return;
   }
   const datos = [];
-  if (st.products_total != null) datos.push(`${st.products_total} productos`);
-  if (st.star && st.star.name) datos.push(`tu más vendido: <b>${esc(st.star.name)}</b> (${st.star.units_30d} ventas en 30 días)`);
+  if (st.products_total != null) datos.push(`${st.products_total} ${en ? 'products' : 'productos'}`);
+  if (st.star && st.star.name) datos.push(en ? `your best seller: <b>${esc(st.star.name)}</b> (${st.star.units_30d} sales in 30 days)` : `tu más vendido: <b>${esc(st.star.name)}</b> (${st.star.units_30d} ventas en 30 días)`);
   let syncTxt = '';
   if (st.synced_at) {
     const d = new Date(String(st.synced_at).replace(' ', 'T'));
-    if (!isNaN(d)) syncTxt = ` · Actualizado ${d.toLocaleDateString('es-AR')} ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`;
+    if (!isNaN(d)) syncTxt = en ? ` · Updated ${d.toLocaleDateString('en-US')} ${d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}` : ` · Actualizado ${d.toLocaleDateString('es-AR')} ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`;
   }
-  zone.innerHTML = `<div class="set-row"><div><div class="t">Tienda conectada</div>
-    <div class="d">${pzIc('checkCircle', 15)} ${st.store_name ? esc(st.store_name) : 'Tu Tiendanube'} — Posty lee tu catálogo, tu stock y tus ventas</div>
+  zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Store connected' : 'Tienda conectada'}</div>
+    <div class="d">${pzIc('checkCircle', 15)} ${st.store_name ? esc(st.store_name) : (en ? 'Your Tiendanube' : 'Tu Tiendanube')} — ${en ? 'Posty reads your catalog, stock and sales' : 'Posty lee tu catálogo, tu stock y tus ventas'}</div>
     ${datos.length ? `<div class="hint" style="margin-top:6px">${datos.join(' · ')}${syncTxt}</div>` : ''}</div>
     <div style="display:flex;gap:8px;flex:none">
-      <button class="btn btn-ghost btn-sm" id="btnTnSync">Actualizar ahora</button>
-      <button class="btn btn-danger btn-sm" id="btnTnDisc">Desconectar</button>
+      <button class="btn btn-ghost btn-sm" id="btnTnSync">${en ? 'Update now' : 'Actualizar ahora'}</button>
+      <button class="btn btn-danger btn-sm" id="btnTnDisc">${en ? 'Disconnect' : 'Desconectar'}</button>
     </div></div>`;
   const bs = $('#btnTnSync');
   if (bs) bs.onclick = async () => {
-    bs.disabled = true; bs.textContent = 'Actualizando…';
+    bs.disabled = true; bs.textContent = en ? 'Updating…' : 'Actualizando…';
     try { await api.post('/api/connections/tiendanube/sync'); } catch (e) {}
     tnZoneLoad();
   };
   const bd = $('#btnTnDisc');
   if (bd) bd.onclick = async () => {
-    if (!confirm('¿Desconectar tu Tiendanube de Posty? Posty deja de leer tu tienda.')) return;
+    if (!confirm(en ? 'Disconnect your Tiendanube from Posty? Posty stops reading your store.' : '¿Desconectar tu Tiendanube de Posty? Posty deja de leer tu tienda.')) return;
     try { await api.post('/api/connections/tiendanube/disconnect'); } catch (e) {}
     tnZoneLoad();
   };
@@ -541,13 +542,14 @@ async function tnZoneLoad() {
 async function adsZoneLoad() {
   const zone = $('#adsZone');
   if (!zone) return;
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   let cfg = null;
   try { cfg = await api.get('/api/ads/config'); } catch (e) { /* queda el fallback */ }
-  if (!cfg || !cfg.ok) { zone.innerHTML = '<p class="hint">No se pudo cargar el estado de tu conexión publicitaria.</p>'; return; }
+  if (!cfg || !cfg.ok) { zone.innerHTML = `<p class="hint">${en ? 'Could not load the status of your ad connection.' : 'No se pudo cargar el estado de tu conexión publicitaria.'}</p>`; return; }
   const cx = cfg.conexion || null;
   const url = cfg.connect_url || '';
   const abrir = () => {
-    if (!url) { const m = $('#adsMsg'); if (m) m.innerHTML = '<div class="err">La conexión no está disponible ahora. Probá de nuevo en un momento.</div>'; return; }
+    if (!url) { const m = $('#adsMsg'); if (m) m.innerHTML = `<div class="err">${en ? 'The connection is not available right now. Try again in a moment.' : 'La conexión no está disponible ahora. Probá de nuevo en un momento.'}</div>`; return; }
     const dest = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'next=' + encodeURIComponent('/#/app/ajustes');
     if (typeof pzConectarConAviso === 'function') {
       pzConectarConAviso(() => { location.href = dest; }, () => {});
@@ -555,20 +557,20 @@ async function adsZoneLoad() {
   };
   if (cx && (cx.page_id || cx.ig_id || cx.ad_account_id)) {
     const partes = [];
-    if (cx.page_name || cx.page_id) partes.push(`Página <b>${esc(cx.page_name || cx.page_id)}</b>`);
+    if (cx.page_name || cx.page_id) partes.push(`${en ? 'Page' : 'Página'} <b>${esc(cx.page_name || cx.page_id)}</b>`);
     if (cx.ig_username) partes.push(`Instagram <b>@${esc(cx.ig_username)}</b>`);
     else if (cx.ig_id) partes.push(`Instagram <b>${esc(cx.ig_id)}</b>`);
-    if (cx.ad_account_name || cx.ad_account_id) partes.push(`cuenta publicitaria <b>${esc(cx.ad_account_name || cx.ad_account_id)}</b>`);
+    if (cx.ad_account_name || cx.ad_account_id) partes.push(`${en ? 'ad account' : 'cuenta publicitaria'} <b>${esc(cx.ad_account_name || cx.ad_account_id)}</b>`);
     const falta = !cx.ad_account_id;
-    zone.innerHTML = `<div class="set-row"><div><div class="t">Conexión publicitaria</div>
-      <div class="d">${pzIc('checkCircle', 15)} Conectado: ${partes.join(' · ')}${falta ? ' — <b>falta la cuenta publicitaria</b>' : ''}</div>
-      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Entrás con el login oficial de Meta. Nunca vemos ni guardamos tu contraseña.</div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;flex:none"><button class="btn btn-soft btn-sm" id="btnAdsConn">${falta ? 'Conectar mi cuenta publicitaria' : 'Cambiar conexión'}</button><button class="btn btn-danger btn-sm" id="btnAdsDisc">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Disconnect' : 'Desconectar'}</button></div></div>`;
+    zone.innerHTML = `<div class=\"set-row\"><div><div class=\"t\">${en ? 'Ad connection' : 'Conexión publicitaria'}</div>
+      <div class=\"d\">${pzIc('checkCircle', 15)} ${en ? 'Connected' : 'Conectado'}: ${partes.join(' · ')}${falta ? (en ? ' — <b>the ad account is missing</b>' : ' — <b>falta la cuenta publicitaria</b>') : ''}</div>
+      <div class=\"hint\" style=\"margin-top:6px\">${pzIc('lock', 15)} ${en ? 'You sign in with the official Meta login. We never see or store your password.' : 'Entrás con el login oficial de Meta. Nunca vemos ni guardamos tu contraseña.'}</div></div>
+      <div style=\"display:flex;gap:8px;flex-wrap:wrap;flex:none\"><button class=\"btn btn-soft btn-sm\" id=\"btnAdsConn\">${falta ? (en ? 'Connect my ad account' : 'Conectar mi cuenta publicitaria') : (en ? 'Change connection' : 'Cambiar conexión')}</button><button class=\"btn btn-danger btn-sm\" id=\"btnAdsDisc\">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Disconnect' : 'Desconectar'}</button></div></div>`;
   } else {
-    zone.innerHTML = `<div class="set-row"><div><div class="t">Tu cuenta publicitaria</div>
-      <div class="d">Todavía no conectaste la cuenta con la que salen tus impulsos en Meta.</div>
-      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} Entrás con el login oficial de Meta. Nunca vemos ni guardamos tu contraseña.</div></div>
-      <button class="btn btn-primary btn-sm" id="btnAdsConn" style="flex:none">Conectar mi cuenta publicitaria</button></div>`;
+    zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Your ad account' : 'Tu cuenta publicitaria'}</div>
+      <div class="d">${en ? 'You have not connected the account your boosts run from in Meta yet.' : 'Todavía no conectaste la cuenta con la que salen tus impulsos en Meta.'}</div>
+      <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} ${en ? 'You sign in with the official Meta login. We never see or store your password.' : 'Entrás con el login oficial de Meta. Nunca vemos ni guardamos tu contraseña.'}</div></div>
+      <button class="btn btn-primary btn-sm" id="btnAdsConn" style="flex:none">${en ? 'Connect my ad account' : 'Conectar mi cuenta publicitaria'}</button></div>`;
   }
   // (LOTE ADS-PREGUNTAS) El botón de info de la guía «sin cuenta»,
   // en los dos estados de la conexión (conectada o no): la MISMA
@@ -642,22 +644,23 @@ async function gustosZoneLoad() {
 async function styleGalleryLoad() {
   const box = document.getElementById('styleGallery');
   if (!box) return;
+  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   const msg = document.getElementById('styleFavMsg');
   let data = null;
   try { data = await api.get('/api/image-styles'); } catch (e) {}
   const rec = (data && data.recommended) || [];
   let favs = ((data && data.favorites) || []).slice();
   if (!rec.length) {
-    box.innerHTML = '<div style="color:var(--mut);font-size:12.5px">Por ahora no hay estilos para mostrarte — Posty sigue eligiendo por vos</div>';
+    box.innerHTML = `<div style="color:var(--mut);font-size:12.5px">${en ? 'No styles to show you for now — Posty keeps choosing for you' : 'Por ahora no hay estilos para mostrarte — Posty sigue eligiendo por vos'}</div>`;
     return;
   }
   const paint = () => {
     box.innerHTML = '<div class="sgal-grid">' + rec.map((s) => {
       const on = favs.includes(s.code);
       return `<div class="sgal-card${on ? ' on' : ''}">
-        <img class="sgal-img" src="/api/style-sample?style=${encodeURIComponent(s.code)}" alt="Muestra del estilo ${esc(s.name)}" loading="lazy" onerror="this.style.opacity='0'">
+        <img class="sgal-img" src="/api/style-sample?style=${encodeURIComponent(s.code)}" alt="${en ? 'Sample of the style' : 'Muestra del estilo'} ${esc(s.name)}" loading="lazy" onerror="this.style.opacity='0'">
         <div class="sgal-name">${esc(s.name)}</div>
-        <button type="button" class="sgal-btn" data-sgal-code="${esc(s.code)}">${on ? (pzIc('starFill', 18) + ' Favorito') : (pzIc('star', 18) + ' Marcar favorito')}</button>
+        <button type="button" class="sgal-btn" data-sgal-code="${esc(s.code)}">${on ? (pzIc('starFill', 18) + ' ' + (en ? 'Favorite' : 'Favorito')) : (pzIc('star', 18) + ' ' + (en ? 'Mark as favorite' : 'Marcar favorito'))}</button>
       </div>`;
     }).join('') + '</div>';
     box.querySelectorAll('[data-sgal-code]').forEach((b) => { b.onclick = () => toggle(b.getAttribute('data-sgal-code')); });
@@ -666,17 +669,17 @@ async function styleGalleryLoad() {
     let next;
     if (favs.includes(code)) next = favs.filter((c) => c !== code);
     else {
-      if (favs.length >= 3) { if (msg) msg.textContent = 'Hasta 3 favoritos — sacá uno para cambiarlo por otro.'; return; }
+      if (favs.length >= 3) { if (msg) msg.textContent = en ? 'Up to 3 favorites — remove one to swap in another.' : 'Hasta 3 favoritos — sacá uno para cambiarlo por otro.'; return; }
       next = favs.concat([code]);
     }
     try {
       const r = await api.put('/api/style-favorites', { favorites: next });
       if (r && r.ok) {
         favs = r.favorites || next;
-        if (msg) msg.innerHTML = favs.length ? `${pzIc('star', 15)} Guardado: tus posteos nuevos van a preferir estos estilos.` : 'Listo: sin favoritos, Posty elige por vos';
+        if (msg) msg.innerHTML = favs.length ? `${pzIc('star', 15)} ${en ? 'Saved: your new posts will prefer these styles.' : 'Guardado: tus posteos nuevos van a preferir estos estilos.'}` : (en ? 'Done: no favorites, Posty chooses for you' : 'Listo: sin favoritos, Posty elige por vos');
         paint();
-      } else if (msg) msg.textContent = 'No se pudo guardar — probá de nuevo.';
-    } catch (e) { if (msg) msg.textContent = 'No se pudo guardar — probá de nuevo.'; }
+      } else if (msg) msg.textContent = en ? 'Could not save — try again.' : 'No se pudo guardar — probá de nuevo.';
+    } catch (e) { if (msg) msg.textContent = en ? 'Could not save — try again.' : 'No se pudo guardar — probá de nuevo.'; }
   };
   paint();
 }
@@ -798,6 +801,7 @@ function pzDelAccListo(en) {
 }
 
 function bindSettings() {
+  const enB = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
   // (ARMA TODO ítem 1) plan=error ya se mostró en ajustesView: limpiamos el
   // parámetro para que un refresh no resucite el aviso. Diferido a propósito:
   // render() usa el MISMO parámetro, apenas después de bindApp, para abrir la
@@ -851,8 +855,8 @@ function bindSettings() {
     try {
       const r = await api.post('/api/settings/language', { lang: next });
       if (r && r.ok) { try { toast(next === 'en' ? 'Language: English' : 'Idioma: Español'); } catch (e) {} location.reload(); return; }
-      alert('No pude cambiarlo');
-    } catch (e) { alert('No pude cambiarlo'); }
+      alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+    } catch (e) { alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
     rsLangBtn.disabled = false;
   };
   // Saldo para impulsar (billetera de ads, USD): GET /api/ads/config.
@@ -900,8 +904,8 @@ function bindSettings() {
   if (btnCopyPage) btnCopyPage.onclick = async () => {
     const slug = (($('#s_slug') && $('#s_slug').value.trim()) || (PROFILE && PROFILE.page_slug) || '');
     const url = 'https://postycommunitymanager.com/p/' + slug.replace(/^\/+/, '');
-    try { await navigator.clipboard.writeText(url); btnCopyPage.innerHTML = pzIc('checkCircle', 15) + ' ¡Copiado!'; setTimeout(() => { btnCopyPage.innerHTML = pzIc('copy', 15) + ' Copiar link'; }, 1800); }
-    catch (e) { window.prompt('Copiá tu link:', url); }
+    try { await navigator.clipboard.writeText(url); btnCopyPage.innerHTML = pzIc('checkCircle', 15) + (enB ? ' Copied!' : ' ¡Copiado!'); setTimeout(() => { btnCopyPage.innerHTML = pzIc('copy', 15) + (enB ? ' Copy link' : ' Copiar link'); }, 1800); }
+    catch (e) { window.prompt(enB ? 'Copy your link:' : 'Copiá tu link:', url); }
   };
   const btnSavePage = $('#btnSavePage');
   if (btnSavePage) btnSavePage.onclick = async () => {
@@ -916,9 +920,9 @@ function bindSettings() {
       PROFILE = await api.get('/api/profile');
       if ($('#s_slug') && PROFILE.page_slug) $('#s_slug').value = PROFILE.page_slug;
       const pv = $('#pagePreviewLink'); if (pv && PROFILE.page_slug) pv.href = '/p/' + PROFILE.page_slug;
-      if (msg) msg.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 15) + ' ¡Página guardada!</span>';
+      if (msg) msg.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 15) + (enB ? ' Page saved!' : ' ¡Página guardada!') + '</span>';
     } catch (e) {
-      if (msg) msg.innerHTML = '<span style="color:#c0392b;font-size:12.5px">' + esc((e && e.message) || 'No se pudo guardar') + '</span>';
+      if (msg) msg.innerHTML = '<span style="color:#c0392b;font-size:12.5px">' + esc((e && e.message) || (enB ? 'Could not save' : 'No se pudo guardar')) + '</span>';
     }
     btnSavePage.disabled = false;
   };
@@ -956,8 +960,8 @@ function bindSettings() {
   // recién cuando AMBOS toggles cargaron su estado real; si algo falla, no se muestra nada.
   let __apOn = null, __awOn = null;
   let __pausedAll = false;
-  const fmtPauseAt = (iso) => { try { let s = String(iso || '').trim().replace(' ', 'T'); if (!s) return ''; if (!/[zZ]$/.test(s) && !/[+-]\d{2}:?\d{2}$/.test(s)) s += 'Z'; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
-  const paintAjStAuto = () => { try { const el = $('#ajStAuto'); if (!el || __apOn === null || __awOn === null) return; el.textContent = (__apOn && __awOn) ? 'Activado' : (!__apOn && !__awOn) ? 'Desactivado' : 'Parcial'; const em = $('#ajStAutoMenu'); if (em) em.textContent = el.textContent; } catch (e) {} };
+  const fmtPauseAt = (iso) => { try { let s = String(iso || '').trim().replace(' ', 'T'); if (!s) return ''; if (!/[zZ]$/.test(s) && !/[+-]\d{2}:?\d{2}$/.test(s)) s += 'Z'; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString(enB ? 'en-US' : 'es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+  const paintAjStAuto = () => { try { const el = $('#ajStAuto'); if (!el || __apOn === null || __awOn === null) return; el.textContent = (__apOn && __awOn) ? (enB ? 'On' : 'Activado') : (!__apOn && !__awOn) ? (enB ? 'Off' : 'Desactivado') : (enB ? 'Partial' : 'Parcial'); const em = $('#ajStAutoMenu'); if (em) em.textContent = el.textContent; } catch (e) {} };
   // --- Autopiloto (4 puntos, 2026-10-02) ---
   const btnAp = $('#btnAutopilotToggle');
   if (btnAp) {
@@ -967,17 +971,17 @@ function bindSettings() {
         const on = !!(r && r.enabled);
         __apOn = on; paintAjStAuto();
         btnAp.disabled = false;
-        btnAp.innerHTML = on ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+        btnAp.innerHTML = on ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
         btnAp.classList.toggle('btn-primary', !on);
         const demoOn = !!((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.demo_mode));
         $('#autopilotStatus').textContent = on
           ? (demoOn
-            ? 'Tus posteos salen solos — pero estás en modo Demo: por ahora se simulan, no sale nada real hasta que conectes tu Instagram.'
-            : 'Tus posteos salen solos. Te aviso 30 min antes de cada uno, por si querés frenarlo.')
-          : 'Modo manual: nada se publica sin tu aprobación.';
+            ? (enB ? 'Your posts go out on their own — but you are in Demo mode: for now they are simulated, nothing real goes out until you connect your Instagram.' : 'Tus posteos salen solos — pero estás en modo Demo: por ahora se simulan, no sale nada real hasta que conectes tu Instagram.')
+            : (enB ? 'Your posts go out on their own. I let you know 30 min before each one, in case you want to stop it.' : 'Tus posteos salen solos. Te aviso 30 min antes de cada uno, por si querés frenarlo.'))
+          : (enB ? 'Manual mode: nothing is posted without your approval.' : 'Modo manual: nada se publica sin tu aprobación.');
         $('#autopilotInfo').textContent = on
-          ? 'El filtro de calidad chequea cada posteo antes de programarlo: imagen válida, caption con contenido, hashtags y que no sea duplicado.'
-          : 'Al activarla, las semanas nuevas se programan solas. Lo ya programado a mano no se toca.';
+          ? (enB ? 'The quality filter checks each post before scheduling it: valid image, a caption with content, hashtags and that it is not a duplicate.' : 'El filtro de calidad chequea cada posteo antes de programarlo: imagen válida, caption con contenido, hashtags y que no sea duplicado.')
+          : (enB ? 'When you turn it on, new weeks are scheduled on their own. What you already scheduled by hand is untouched.' : 'Al activarla, las semanas nuevas se programan solas. Lo ya programado a mano no se toca.');
         // Aviso pre-publicación (30 min): el server lo soporta desde siempre
         // (POST /api/autopilot/pre-notify) pero la UI no lo exponía. En nivel 1
         // es obligatorio (el server lo reporta siempre en true): se muestra
@@ -988,29 +992,29 @@ function bindSettings() {
           const pnSt = $('#preNotifyStatus');
           if (((r && r.trust_level) || 0) >= 2) {
             btnPn.disabled = false;
-            btnPn.innerHTML = pnOn ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+            btnPn.innerHTML = pnOn ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
             btnPn.classList.toggle('btn-primary', !pnOn);
-            if (pnSt) pnSt.textContent = pnOn ? 'Te aviso 30 min antes de cada publicación automática.' : 'Sin aviso: los posteos automáticos salen directo.';
+            if (pnSt) pnSt.textContent = pnOn ? (enB ? 'I let you know 30 min before each automatic post.' : 'Te aviso 30 min antes de cada publicación automática.') : (enB ? 'No heads-up: automatic posts go straight out.' : 'Sin aviso: los posteos automáticos salen directo.');
             btnPn.onclick = async () => {
               // (LOTE PRECARGA-TOTAL) Optimista: se da vuelta en el acto y
               // el POST confirma por detrás; loadAp reconcilia o restaura.
               if (btnPn.dataset.busy) return;
               const nextPn = !pnOn;
-              btnPn.innerHTML = nextPn ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+              btnPn.innerHTML = nextPn ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
               btnPn.classList.toggle('btn-primary', !nextPn);
-              if (pnSt) pnSt.textContent = nextPn ? 'Te aviso 30 min antes de cada publicación automática.' : 'Sin aviso: los posteos automáticos salen directo.';
+              if (pnSt) pnSt.textContent = nextPn ? (enB ? 'I let you know 30 min before each automatic post.' : 'Te aviso 30 min antes de cada publicación automática.') : (enB ? 'No heads-up: automatic posts go straight out.' : 'Sin aviso: los posteos automáticos salen directo.');
               btnPn.dataset.busy = '1';
               try {
                 const rr = await api.post('/api/autopilot/pre-notify', { enabled: nextPn });
                 await loadAp();
-                if (!(rr && rr.ok)) alert('No pude cambiarlo');
-              } catch (e) { try { await loadAp(); } catch (e2) {} alert('No pude cambiarlo'); }
+                if (!(rr && rr.ok)) alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+              } catch (e) { try { await loadAp(); } catch (e2) {} alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
               delete btnPn.dataset.busy;
             };
           } else {
             btnPn.disabled = true;
-            btnPn.innerHTML = pzDot('#22A06B', 12) + ' Activado';
-            if (pnSt) pnSt.textContent = 'En tu nivel el aviso es obligatorio: es tu freno de emergencia antes de cada publicación.';
+            btnPn.innerHTML = pzDot('#22A06B', 12) + (enB ? ' On' : ' Activado');
+            if (pnSt) pnSt.textContent = enB ? 'At your level the heads-up is mandatory: it is your emergency brake before each post.' : 'En tu nivel el aviso es obligatorio: es tu freno de emergencia antes de cada publicación.';
           }
           // (REDISEÑO SIMPLE RS-1) Chip "Avisos" de la vista plana: mismo estado.
           const rsAv = document.getElementById('rsAvisosChip');
@@ -1023,20 +1027,20 @@ function bindSettings() {
         const btnPause = $('#btnPauseAll');
         if (btnPause) {
           btnPause.disabled = false;
-          btnPause.textContent = r.paused ? '▶️ Reanudar todo' : '⏸ Pausar todo';
+          btnPause.textContent = r.paused ? (enB ? '▶️ Resume everything' : '▶️ Reanudar todo') : (enB ? '⏸ Pause everything' : '⏸ Pausar todo');
           btnPause.classList.toggle('btn-primary', !!r.paused);
           const pSt = $('#pauseStatus');
           if (pSt) {
             if (r.paused) {
               const f = fmtPauseAt(r.paused_at);
-              pSt.textContent = `Todo pausado${f ? ' desde el ' + f : ''} — nada va a salir hasta que reanudes.${r.paused_count ? ` ${r.paused_count} posteo${r.paused_count === 1 ? '' : 's'} en borrador, esperándote.` : ''}`;
+              pSt.textContent = enB ? `Everything paused${f ? ' since ' + f : ''} — nothing will go out until you resume.${r.paused_count ? ` ${r.paused_count} post${r.paused_count === 1 ? '' : 's'} in draft, waiting for you.` : ''}` : `Todo pausado${f ? ' desde el ' + f : ''} — nada va a salir hasta que reanudes.${r.paused_count ? ` ${r.paused_count} posteo${r.paused_count === 1 ? '' : 's'} en borrador, esperándote.` : ''}`;
             } else pSt.textContent = '';
           }
         }
         if (r.paused) {
           const apSt = $('#autopilotStatus');
-          if (apSt) apSt.textContent = '⏸ Todo está pausado: nada va a salir hasta que reanudes.';
-          const aws = $('#autoWeekStatus'); if (aws && __awOn) aws.textContent = `${pzIc('pause', 15)} En pausa: tu semana no se arma mientras esté todo pausado.`;
+          if (apSt) apSt.textContent = enB ? '⏸ Everything is paused: nothing will go out until you resume.' : '⏸ Todo está pausado: nada va a salir hasta que reanudes.';
+          const aws = $('#autoWeekStatus'); if (aws && __awOn) aws.textContent = `${pzIc('pause', 15)} ${enB ? 'Paused: your week is not built while everything is paused.' : 'En pausa: tu semana no se arma mientras esté todo pausado.'}`;
         }
       } catch (e) {
         btnAp.textContent = 'Error';
@@ -1057,32 +1061,32 @@ function bindSettings() {
           btnAp.disabled = true;
           const r2 = await api.post('/api/autopilot', { enabled: next });
           if (r2 && r2.ok) await loadAp();
-          else alert('No pude cambiarlo');
-        } catch (e) { alert('No pude cambiarlo'); }
+          else alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+        } catch (e) { alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
         btnAp.disabled = false;
         return;
       }
       const next = !__apOn;
       __apOn = next; paintAjStAuto();
-      btnAp.innerHTML = next ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+      btnAp.innerHTML = next ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
       btnAp.classList.toggle('btn-primary', !next);
       try {
         const demoOn = !!((typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.demo_mode));
         $('#autopilotStatus').textContent = next
           ? (demoOn
-            ? 'Tus posteos salen solos — pero estás en modo Demo: por ahora se simulan, no sale nada real hasta que conectes tu Instagram.'
-            : 'Tus posteos salen solos. Te aviso 30 min antes de cada uno, por si querés frenarlo.')
-          : 'Modo manual: nada se publica sin tu aprobación.';
+            ? (enB ? 'Your posts go out on their own — but you are in Demo mode: for now they are simulated, nothing real goes out until you connect your Instagram.' : 'Tus posteos salen solos — pero estás en modo Demo: por ahora se simulan, no sale nada real hasta que conectes tu Instagram.')
+            : (enB ? 'Your posts go out on their own. I let you know 30 min before each one, in case you want to stop it.' : 'Tus posteos salen solos. Te aviso 30 min antes de cada uno, por si querés frenarlo.'))
+          : (enB ? 'Manual mode: nothing is posted without your approval.' : 'Modo manual: nada se publica sin tu aprobación.');
         $('#autopilotInfo').textContent = next
-          ? 'El filtro de calidad chequea cada posteo antes de programarlo: imagen válida, caption con contenido, hashtags y que no sea duplicado.'
-          : 'Al activarla, las semanas nuevas se programan solas. Lo ya programado a mano no se toca.';
+          ? (enB ? 'The quality filter checks each post before scheduling it: valid image, a caption with content, hashtags and that it is not a duplicate.' : 'El filtro de calidad chequea cada posteo antes de programarlo: imagen válida, caption con contenido, hashtags y que no sea duplicado.')
+          : (enB ? 'When you turn it on, new weeks are scheduled on their own. What you already scheduled by hand is untouched.' : 'Al activarla, las semanas nuevas se programan solas. Lo ya programado a mano no se toca.');
       } catch (e) {}
       btnAp.dataset.busy = '1';
       try {
         const r2 = await api.post('/api/autopilot', { enabled: next });
         await loadAp();
-        if (!(r2 && r2.ok)) alert('No pude cambiarlo');
-      } catch (e) { try { await loadAp(); } catch (e2) {} alert('No pude cambiarlo'); }
+        if (!(r2 && r2.ok)) alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+      } catch (e) { try { await loadAp(); } catch (e2) {} alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
       delete btnAp.dataset.busy;
     };
     const btnPauseAll = $('#btnPauseAll');
@@ -1095,11 +1099,11 @@ function bindSettings() {
         if (btnPauseAll.dataset.busy) return;
         const pausar = !__pausedAll;
         __pausedAll = pausar;
-        btnPauseAll.textContent = pausar ? '▶️ Reanudar todo' : '⏸ Pausar todo';
+        btnPauseAll.textContent = pausar ? (enB ? '▶️ Resume everything' : '▶️ Reanudar todo') : (enB ? '⏸ Pause everything' : '⏸ Pausar todo');
         btnPauseAll.classList.toggle('btn-primary', pausar);
         try {
           const pSt = $('#pauseStatus');
-          if (pSt) pSt.textContent = pausar ? 'Todo pausado — nada va a salir hasta que reanudes.' : '';
+          if (pSt) pSt.textContent = pausar ? (enB ? 'Everything paused — nothing will go out until you resume.' : 'Todo pausado — nada va a salir hasta que reanudes.') : '';
         } catch (e) {}
         btnPauseAll.dataset.busy = '1';
         try {
@@ -1107,8 +1111,8 @@ function bindSettings() {
             ? await api.post('/api/autopilot/pause-all', {})
             : await api.post('/api/autopilot/resume-all', {});
           await loadAp();
-          if (!(r2 && r2.ok)) alert('No pude cambiarlo');
-        } catch (e) { try { await loadAp(); } catch (e2) {} alert('No pude cambiarlo'); }
+          if (!(r2 && r2.ok)) alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+        } catch (e) { try { await loadAp(); } catch (e2) {} alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
         delete btnPauseAll.dataset.busy;
       };
     }
@@ -1255,23 +1259,27 @@ function bindSettings() {
       const paintT = (btn, st, on, onText, offText) => {
         if (!btn) return;
         btn.disabled = false;
-        btn.innerHTML = on ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+        btn.innerHTML = on ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
         btn.classList.toggle('btn-primary', !on);
         if (st) st.textContent = on ? onText : offText;
       };
+      const L_ON = enB ? 'I let you know on Sunday as soon as your letter is ready.' : 'Te aviso el domingo apenas tu carta esté lista.';
+      const L_OFF = enB ? 'No heads-up: the letter arrives anyway — you read it in Strategy.' : 'Sin aviso: la carta llega igual — la leés en Estrategia.';
+      const F_ON = enB ? 'I let you know as soon as a post cannot go out.' : 'Te aviso apenas un posteo no pueda salir.';
+      const F_OFF = enB ? 'No heads-up: you see failures when you open your week.' : 'Sin aviso: los fallos los ves al entrar a tu semana.';
+      const WA_OFF = enB ? 'No WhatsApp: your letter arrives by notification and in Strategy.' : 'Sin WhatsApp: tu carta llega por notificación y en Estrategia.';
+      const waOnTxt = (masked) => masked ? (enB ? 'On: your letter arrives at ' + masked + ' with the approve button.' : 'Activado: tu carta llega al ' + masked + ' con el botón para aprobar.') : (enB ? 'On: your letter arrives on WhatsApp with the approve button.' : 'Activado: tu carta llega por WhatsApp con el botón para aprobar.');
       let letterOn = !!r.notify_letter, failOn = !!r.notify_failed;
       const btnL = $('#btnLetterToggle'), btnF = $('#btnFailToggle');
-      paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.');
-      paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.');
+      paintT(btnL, $('#letterNotifyStatus'), letterOn, L_ON, L_OFF);
+      paintT(btnF, $('#failNotifyStatus'), failOn, F_ON, F_OFF);
       // --- 💬 WhatsApp: carta del domingo con botón de aprobar (whatsapp-aprobacion) ---
       // La UI nunca promete envío: si el server no tiene WhatsApp encendido, se avisa y solo se guarda número + permiso.
       let waOn = !!r.wa_opted_in;
       const waMasked = r.wa_number_masked || '';
       const btnWa = $('#btnWaNotifyToggle'), waSt = $('#waNotifyStatus'), waIn = $('#s_waNotify'), waGate = $('#waNotifyGateHint');
       if (waGate) waGate.style.display = r.wa_available ? 'none' : '';
-      const paintWa = () => paintT(btnWa, waSt, waOn,
-        waMasked ? ('Activado: tu carta llega al ' + waMasked + ' con el botón para aprobar.') : 'Activado: tu carta llega por WhatsApp con el botón para aprobar.',
-        'Sin WhatsApp: tu carta llega por notificación y en Estrategia.');
+      const paintWa = () => paintT(btnWa, waSt, waOn, waOnTxt(waMasked), WA_OFF);
       paintWa();
       if (btnWa) btnWa.onclick = async () => {
         btnWa.disabled = true;
@@ -1280,12 +1288,10 @@ function bindSettings() {
           const r2 = await api.post('/api/settings/notify-prefs', body);
           if (r2 && r2.ok) {
             waOn = !!r2.wa_opted_in;
-            paintT(btnWa, waSt, waOn,
-              (r2.wa_number_masked || waMasked) ? ('Activado: tu carta llega al ' + (r2.wa_number_masked || waMasked) + ' con el botón para aprobar.') : 'Activado: tu carta llega por WhatsApp con el botón para aprobar.',
-              'Sin WhatsApp: tu carta llega por notificación y en Estrategia.');
+            paintT(btnWa, waSt, waOn, waOnTxt(r2.wa_number_masked || waMasked), WA_OFF);
             if (waIn) waIn.value = '';
-          } else alert((r2 && r2.error) || 'No pude cambiarlo');
-        } catch (e) { alert('No pude cambiarlo'); }
+          } else alert((r2 && r2.error) || (enB ? 'I could not change it' : 'No pude cambiarlo'));
+        } catch (e) { alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
         btnWa.disabled = false;
       };
       const paintSum = () => {
@@ -1293,7 +1299,7 @@ function bindSettings() {
           const el = $('#ajStAvisos');
           if (!el) return;
           const n = (r.pre_notify ? 1 : 0) + (letterOn ? 1 : 0) + (failOn ? 1 : 0);
-          el.textContent = n === 3 ? 'Todos activos' : n === 0 ? 'Silenciados' : `${n} de 3 activos`;
+          el.textContent = n === 3 ? (enB ? 'All on' : 'Todos activos') : n === 0 ? (enB ? 'Muted' : 'Silenciados') : (enB ? `${n} of 3 on` : `${n} de 3 activos`);
           const em = $('#ajStAvisosMenu');
           if (em) em.textContent = el.textContent;
         } catch (e) {}
@@ -1306,13 +1312,13 @@ function bindSettings() {
         if (btnL.dataset.busy) return;
         const prevL = letterOn;
         letterOn = !letterOn;
-        paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum();
+        paintT(btnL, $('#letterNotifyStatus'), letterOn, L_ON, L_OFF); paintSum();
         btnL.dataset.busy = '1';
         try {
           const r2 = await api.post('/api/settings/notify-prefs', { notify_letter: letterOn });
-          if (r2 && r2.ok) { letterOn = !!r2.notify_letter; paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum(); }
-          else { letterOn = prevL; paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum(); alert('No pude cambiarlo'); }
-        } catch (e) { letterOn = prevL; paintT(btnL, $('#letterNotifyStatus'), letterOn, 'Te aviso el domingo apenas tu carta esté lista.', 'Sin aviso: la carta llega igual — la leés en Estrategia.'); paintSum(); alert('No pude cambiarlo'); }
+          if (r2 && r2.ok) { letterOn = !!r2.notify_letter; paintT(btnL, $('#letterNotifyStatus'), letterOn, L_ON, L_OFF); paintSum(); }
+          else { letterOn = prevL; paintT(btnL, $('#letterNotifyStatus'), letterOn, L_ON, L_OFF); paintSum(); alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
+        } catch (e) { letterOn = prevL; paintT(btnL, $('#letterNotifyStatus'), letterOn, L_ON, L_OFF); paintSum(); alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
         delete btnL.dataset.busy;
       };
       if (btnF) btnF.onclick = async () => {
@@ -1320,13 +1326,13 @@ function bindSettings() {
         if (btnF.dataset.busy) return;
         const prevF = failOn;
         failOn = !failOn;
-        paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum();
+        paintT(btnF, $('#failNotifyStatus'), failOn, F_ON, F_OFF); paintSum();
         btnF.dataset.busy = '1';
         try {
           const r2 = await api.post('/api/settings/notify-prefs', { notify_failed: failOn });
-          if (r2 && r2.ok) { failOn = !!r2.notify_failed; paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum(); }
-          else { failOn = prevF; paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum(); alert('No pude cambiarlo'); }
-        } catch (e) { failOn = prevF; paintT(btnF, $('#failNotifyStatus'), failOn, 'Te aviso apenas un posteo no pueda salir.', 'Sin aviso: los fallos los ves al entrar a tu semana.'); paintSum(); alert('No pude cambiarlo'); }
+          if (r2 && r2.ok) { failOn = !!r2.notify_failed; paintT(btnF, $('#failNotifyStatus'), failOn, F_ON, F_OFF); paintSum(); }
+          else { failOn = prevF; paintT(btnF, $('#failNotifyStatus'), failOn, F_ON, F_OFF); paintSum(); alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
+        } catch (e) { failOn = prevF; paintT(btnF, $('#failNotifyStatus'), failOn, F_ON, F_OFF); paintSum(); alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
         delete btnF.dataset.busy;
       };
     } catch (e) { /* sin prefs: los botones quedan en "Cargando..." solo si el GET falla */ }
@@ -1340,13 +1346,13 @@ function bindSettings() {
         const r = await api.get('/api/settings/auto-week');
         const on = !!(r && r.enabled);
         __awOn = on; paintAjStAuto();
-        btnAw.innerHTML = on ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+        btnAw.innerHTML = on ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
         btnAw.classList.toggle('btn-primary', !on);
         $('#autoWeekStatus').innerHTML = (__pausedAll && on)
-          ? `${pzIc('pause', 15)} En pausa: tu semana no se arma mientras esté todo pausado.`
+          ? `${pzIc('pause', 15)} ${enB ? 'Paused: your week is not built while everything is paused.' : 'En pausa: tu semana no se arma mientras esté todo pausado.'}`
           : on
-          ? 'Tu semana se arma y programa sola'
-          : 'Vos armás tu semana a mano.';
+          ? (enB ? 'Your week is built and scheduled on its own' : 'Tu semana se arma y programa sola')
+          : (enB ? 'You build your week by hand.' : 'Vos armás tu semana a mano.');
       } catch (e) { btnAw.textContent = 'Error'; }
     };
     btnAw.onclick = async () => {
@@ -1359,26 +1365,26 @@ function bindSettings() {
           const r = await api.get('/api/settings/auto-week');
           const r2 = await api.post('/api/settings/auto-week', { enabled: !(r && r.enabled) });
           if (r2 && r2.ok) await loadAw();
-          else alert('No pude cambiarlo');
-        } catch (e) { alert('No pude cambiarlo'); }
+          else alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+        } catch (e) { alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
         btnAw.disabled = false;
         return;
       }
       const next = !__awOn;
       __awOn = next; paintAjStAuto();
-      btnAw.innerHTML = next ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+      btnAw.innerHTML = next ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
       btnAw.classList.toggle('btn-primary', !next);
       try {
         $('#autoWeekStatus').innerHTML = (__pausedAll && next)
-          ? `${pzIc('pause', 15)} En pausa: tu semana no se arma mientras esté todo pausado.`
-          : next ? 'Tu semana se arma y programa sola' : 'Vos armás tu semana a mano.';
+          ? `${pzIc('pause', 15)} ${enB ? 'Paused: your week is not built while everything is paused.' : 'En pausa: tu semana no se arma mientras esté todo pausado.'}`
+          : next ? (enB ? 'Your week is built and scheduled on its own' : 'Tu semana se arma y programa sola') : (enB ? 'You build your week by hand.' : 'Vos armás tu semana a mano.');
       } catch (e) {}
       btnAw.dataset.busy = '1';
       try {
         const r2 = await api.post('/api/settings/auto-week', { enabled: next });
         await loadAw();
-        if (!(r2 && r2.ok)) alert('No pude cambiarlo');
-      } catch (e) { try { await loadAw(); } catch (e2) {} alert('No pude cambiarlo'); }
+        if (!(r2 && r2.ok)) alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+      } catch (e) { try { await loadAw(); } catch (e2) {} alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
       delete btnAw.dataset.busy;
     };
     loadAw();
@@ -1387,7 +1393,7 @@ function bindSettings() {
   const sftSel = $('#sftDefaultSel');
   if (sftSel) {
     const loadSft = async () => { try { const r = await api.get('/api/settings/fotos-default'); sftSel.value = (r && r.default) || 'preguntar'; } catch (e) {} };
-    sftSel.onchange = async () => { try { const r = await api.post('/api/settings/fotos-default', { default: sftSel.value }); const st = $('#sftDefaultStatus'); if (st) st.textContent = (r && r.ok) ? 'Guardado' : 'No se pudo guardar'; } catch (e) { const st = $('#sftDefaultStatus'); if (st) st.textContent = 'No se pudo guardar'; } };
+    sftSel.onchange = async () => { try { const r = await api.post('/api/settings/fotos-default', { default: sftSel.value }); const st = $('#sftDefaultStatus'); if (st) st.textContent = (r && r.ok) ? (enB ? 'Saved' : 'Guardado') : (enB ? 'Could not save' : 'No se pudo guardar'); } catch (e) { const st = $('#sftDefaultStatus'); if (st) st.textContent = enB ? 'Could not save' : 'No se pudo guardar'; } };
     loadSft();
   }
   // --- SEMANA-DOS-IDIOMAS:START — Semana en dos idiomas (opt-in, apagado por defecto, 2026-10-30) ---
@@ -1399,11 +1405,11 @@ function bindSettings() {
         const r = await api.get('/api/settings/bilingual-week');
         const on = !!(r && r.enabled);
         bwOn = on;
-        btnBw.innerHTML = on ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+        btnBw.innerHTML = on ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
         btnBw.classList.toggle('btn-primary', !on);
         $('#bilingualWeekStatus').textContent = on
-          ? 'Tu semana sale en espa\u00f1ol y en ingl\u00e9s, con la misma idea en los dos idiomas.'
-          : 'Solo en espa\u00f1ol. Activ\u00e1 para sumar la versi\u00f3n en ingl\u00e9s de la misma semana.';
+          ? (enB ? 'Your week goes out in English and Spanish, with the same idea in both languages.' : 'Tu semana sale en espa\u00f1ol y en ingl\u00e9s, con la misma idea en los dos idiomas.')
+          : (enB ? 'Only in English. Turn on to add the Spanish version of the same week.' : 'Solo en espa\u00f1ol. Activ\u00e1 para sumar la versi\u00f3n en ingl\u00e9s de la misma semana.');
       } catch (e) { btnBw.textContent = 'Error'; }
     };
     btnBw.onclick = async () => {
@@ -1416,26 +1422,26 @@ function bindSettings() {
           const r = await api.get('/api/settings/bilingual-week');
           const r2 = await api.post('/api/settings/bilingual-week', { enabled: !(r && r.enabled) });
           if (r2 && r2.ok) await loadBw();
-          else alert('No pude cambiarlo \ud83d\ude05');
-        } catch (e) { alert('No pude cambiarlo \ud83d\ude05'); }
+          else alert(enB ? 'I could not change it \ud83d\ude05' : 'No pude cambiarlo \ud83d\ude05');
+        } catch (e) { alert(enB ? 'I could not change it \ud83d\ude05' : 'No pude cambiarlo \ud83d\ude05'); }
         btnBw.disabled = false;
         return;
       }
       const next = !bwOn;
       bwOn = next;
-      btnBw.innerHTML = next ? (pzIc('checkCircle', 15) + ' Activado') : (pzIc('circleEmpty', 15) + ' Activar');
+      btnBw.innerHTML = next ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
       btnBw.classList.toggle('btn-primary', !next);
       try {
         $('#bilingualWeekStatus').textContent = next
-          ? 'Tu semana sale en espa\u00f1ol y en ingl\u00e9s, con la misma idea en los dos idiomas.'
-          : 'Solo en espa\u00f1ol. Activ\u00e1 para sumar la versi\u00f3n en ingl\u00e9s de la misma semana.';
+          ? (enB ? 'Your week goes out in English and Spanish, with the same idea in both languages.' : 'Tu semana sale en espa\u00f1ol y en ingl\u00e9s, con la misma idea en los dos idiomas.')
+          : (enB ? 'Only in English. Turn on to add the Spanish version of the same week.' : 'Solo en espa\u00f1ol. Activ\u00e1 para sumar la versi\u00f3n en ingl\u00e9s de la misma semana.');
       } catch (e) {}
       btnBw.dataset.busy = '1';
       try {
         const r2 = await api.post('/api/settings/bilingual-week', { enabled: next });
         await loadBw();
-        if (!(r2 && r2.ok)) alert('No pude cambiarlo \ud83d\ude05');
-      } catch (e) { try { await loadBw(); } catch (e2) {} alert('No pude cambiarlo \ud83d\ude05'); }
+        if (!(r2 && r2.ok)) alert(enB ? 'I could not change it \ud83d\ude05' : 'No pude cambiarlo \ud83d\ude05');
+      } catch (e) { try { await loadBw(); } catch (e2) {} alert(enB ? 'I could not change it \ud83d\ude05' : 'No pude cambiarlo \ud83d\ude05'); }
       delete btnBw.dataset.busy;
     };
     loadBw();
@@ -1698,10 +1704,11 @@ function bindSettings() {
       throw lastErr;
     };
     const showPlansError = (err) => {
-      const detail = err && err.message ? `<br><small style="opacity:.65;font-size:11px">Motivo: ${esc(String(err.message)).slice(0, 160)}</small>` : '';
-      z.innerHTML = `<div class="err">No se pudieron cargar los planes. Revisá tu conexión.${detail}<br><button class="btn btn-soft btn-sm" id="plansRetry" style="margin-top:8px">${pzIc('refresh', 18)} Reintentar</button></div>`;
+      const enE = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+      const detail = err && err.message ? `<br><small style="opacity:.65;font-size:11px">${enE ? 'Reason' : 'Motivo'}: ${esc(String(err.message)).slice(0, 160)}</small>` : '';
+      z.innerHTML = `<div class="err">${enE ? 'Could not load the plans. Check your connection.' : 'No se pudieron cargar los planes. Revisá tu conexión.'}${detail}<br><button class="btn btn-soft btn-sm" id="plansRetry" style="margin-top:8px">${pzIc('refresh', 18)} ${enE ? 'Retry' : 'Reintentar'}</button></div>`;
       const rb = document.getElementById('plansRetry');
-      if (rb) rb.onclick = () => { z.innerHTML = '<p style="color:var(--dim)">Cargando...</p>'; run(); };
+      if (rb) rb.onclick = () => { z.innerHTML = `<p style="color:var(--dim)">${enE ? 'Loading...' : 'Cargando...'}</p>`; run(); };
     };
     const run = async () => {
     try {
@@ -1716,15 +1723,16 @@ function bindSettings() {
         setRsPlan(planName);
         const hasActive = ME && !ME.is_trial && ME.plan_status === 'active';
         const trialLeft = (ME && ME.trial_days_left) || 0;
-        let estado = 'Activo';
+        const enN = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
+        let estado = enN ? 'Active' : 'Activo';
         if (!hasActive) {
-          if (ME && ME.plan_status === 'cancelled') estado = 'Cancelado';
+          if (ME && ME.plan_status === 'cancelled') estado = enN ? 'Cancelled' : 'Cancelado';
           else if (ME && ME.trial_expired) estado = (ME && ME.lang === 'en') ? 'Your trial ended.' : 'Tu prueba terminó.';
-          else estado = trialLeft > 0 ? `Estás en tu prueba gratis: te quedan ${trialLeft} día${trialLeft === 1 ? '' : 's'}.` : 'En prueba';
+          else estado = trialLeft > 0 ? (enN ? `You are on your free trial: ${trialLeft} day${trialLeft === 1 ? '' : 's'} left.` : `Estás en tu prueba gratis: te quedan ${trialLeft} día${trialLeft === 1 ? '' : 's'}.`) : (enN ? 'On trial' : 'En prueba');
         }
         z.innerHTML = `
         <div style="margin-bottom:16px">
-          <div style="font-size:11.5px;color:var(--dim)">Tu plan actual</div>
+          <div style="font-size:11.5px;color:var(--dim)">${enN ? 'Your current plan' : 'Tu plan actual'}</div>
           <div style="font-size:17.5px;font-weight:800">${esc(planName)}</div>
           <div style="font-size:12.5px;color:var(--dim);margin-top:4px">${estado}</div>
         </div>`;
@@ -1766,7 +1774,7 @@ function bindSettings() {
         : isStripe
         ? (isUS ? pzIc('clock', 14) + ' Your payment is being confirmed with Stripe. In a few seconds your plan will activate on its own — nothing else to do.' : pzIc('clock', 14) + ' Tu pago está confirmándose con Stripe. En unos segundos tu plan se activa solo — no hace falta que hagas nada.')
         : (isUS ? pzIc('clock', 14) + ' Your payment is being confirmed with MercadoPago. In a few seconds your plan will activate on its own — nothing else to do.' : pzIc('clock', 14) + ' Tu pago está confirmándose con MercadoPago. En unos segundos tu plan se activa solo — no hace falta que hagas nada.');
-      const statusTag = !hasActive ? `<span style="font-size:11.5px;color:var(--dim)">(${ME && ME.plan_status === 'cancelled' ? 'cancelado' : (ME && ME.trial_expired) ? (isUS ? 'trial ended' : 'prueba terminada') : 'trial'})</span>` : '';
+      const statusTag = !hasActive ? `<span style="font-size:11.5px;color:var(--dim)">(${ME && ME.plan_status === 'cancelled' ? (isUS ? 'cancelled' : 'cancelado') : (ME && ME.trial_expired) ? (isUS ? 'trial ended' : 'prueba terminada') : 'trial'})</span>` : '';
       const trialLeft = (ME && ME.trial_days_left) || 0;
       // refInfo se obtiene una sola vez acá: lo usan bindSub (clic Suscribirse) y los banners
       let refInfo = null;
@@ -1775,17 +1783,17 @@ function bindSettings() {
       if (!hasActive && ME && ME.plan_status === 'trial') {
         if (ME.trial_expired) trialBanner = isUS ? `<div class="pz-trial-exp">${pzIc('lock', 14)} <b>Your trial ended.</b> Pick your plan and let's keep posting together</div>` : `<div class="pz-trial-exp">${pzIc('lock', 14)} <b>Se terminó la prueba.</b> Elegí tu plan y seguimos publicando juntos</div>`;
         else if (trialLeft > 0) trialBanner = trialLeft <= 3
-          ? `<div class="pz-trial-warn">⏰ <b>¡Te ${trialLeft === 1 ? 'queda 1 día' : `quedan ${trialLeft} días`} de prueba!</b> Suscribite para no frenar tus posteos.</div>`
-          : `<div class="pz-trial-ok">${pzIc('gift', 14)} Estás en tu prueba gratis: te quedan <b>${trialLeft} días</b>.</div>`;
+          ? (isUS ? `<div class="pz-trial-warn">⏰ <b>You have ${trialLeft === 1 ? '1 day' : trialLeft + ' days'} of trial left!</b> Subscribe so your posts don't stop.</div>` : `<div class="pz-trial-warn">⏰ <b>¡Te ${trialLeft === 1 ? 'queda 1 día' : `quedan ${trialLeft} días`} de prueba!</b> Suscribite para no frenar tus posteos.</div>`)
+          : (isUS ? `<div class="pz-trial-ok">${pzIc('gift', 14)} You are on your free trial: <b>${trialLeft} days</b> left.</div>` : `<div class="pz-trial-ok">${pzIc('gift', 14)} Estás en tu prueba gratis: te quedan <b>${trialLeft} días</b>.</div>`);
       }
-      const pmMixTxt = (pl) => [pl.postsPerWeek > 0 && `${pl.postsPerWeek} posteos`, pl.reelsPerWeek > 0 && `${pl.reelsPerWeek} reels`].filter(Boolean).join(' + ');
+      const pmMixTxt = (pl) => [pl.postsPerWeek > 0 && `${pl.postsPerWeek} ${isUS ? 'posts' : 'posteos'}`, pl.reelsPerWeek > 0 && `${pl.reelsPerWeek} reels`].filter(Boolean).join(' + ');
       const curPlan = plans.find(p => p.id === cur) || plans[0];
       setRsPlan(curPlan && curPlan.name ? curPlan.name : cur);
       // Mix semanal con iconos (solo lo que el plan incluye) + features sin duplicar el mix.
       const pmMixItem = (icon, n, label) => n > 0 ? `<span>${icon} <b>${n}</b> ${label}</span>` : '';
       const pmMixHTML = (p) => {
         const items = [
-          pmMixItem(pzIc('post', 14), p.postsPerWeek, p.postsPerWeek === 1 ? 'posteo' : 'posteos'),
+          pmMixItem(pzIc('post', 14), p.postsPerWeek, isUS ? (p.postsPerWeek === 1 ? 'post' : 'posts') : (p.postsPerWeek === 1 ? 'posteo' : 'posteos')),
           pmMixItem(pzIc('reel', 14), p.reelsPerWeek, p.reelsPerWeek === 1 ? 'reel' : 'reels'),
         ].filter(Boolean).join('');
         return items ? `<div class="pm-mix">${items}</div>` : '';
@@ -1799,13 +1807,13 @@ function bindSettings() {
         return `
           <div class="plan-mini${p.id === cur && hasActive ? ' cur' : ''}${p.highlighted ? ' rec' : ''}">
             ${p.highlighted ? `<div class="pm-flag">${isUS ? 'RECOMMENDED' : 'RECOMENDADO'}</div>` : ''}
-            <div class="pm-top"><b>${esc(p.name)}</b>${p.id === cur && hasActive ? '<span class="pm-cur-tag">Tu plan</span>' : ''}</div>
+            <div class="pm-top"><b>${esc(p.name)}</b>${p.id === cur && hasActive ? `<span class="pm-cur-tag">${isUS ? 'Your plan' : 'Tu plan'}</span>` : ''}</div>
             ${p.tagline ? `<p class="pm-tagline">${esc(p.tagline)}</p>` : ''}
-            <div class="pm-price">${esc(p.price_label)}<small>/mes</small></div>
-            <div class="pm-perday">≈ ${pmSym}${pmPer} por día</div>
+            <div class="pm-price">${esc(p.price_label)}<small>${isUS ? '/mo' : '/mes'}</small></div>
+            <div class="pm-perday">≈ ${pmSym}${pmPer} ${isUS ? 'per day' : 'por día'}</div>
             ${pmMixHTML(p)}
             <ul class="pm-feats">${feats.map(f => `<li><span class="tick">${pzIc('check', 13)}</span><span>${esc(f)}</span></li>`).join('')}</ul>
-            <button class="btn ${p.id === cur && hasActive ? 'btn-ghost' : 'btn-primary'} btn-sm btn-block" data-sub="${p.id}" ${p.id === cur && hasActive ? 'disabled' : ''}>${p.id === cur && hasActive ? 'Plan actual' : 'Suscribirse'}</button>
+            <button class="btn ${p.id === cur && hasActive ? 'btn-ghost' : 'btn-primary'} btn-sm btn-block" data-sub="${p.id}" ${p.id === cur && hasActive ? 'disabled' : ''}>${p.id === cur && hasActive ? (isUS ? 'Current plan' : 'Plan actual') : (isUS ? 'Subscribe' : 'Suscribirse')}</button>
             ${(p.detail && p.detail.length) ? `<button type="button" class="pm-more" data-plan-more aria-expanded="false">${isUS ? 'See everything it does for you' : 'Ver todo lo que hace por vos'} <span class="pm-chev">▾</span></button>
             <div class="pm-detail" hidden>
               <div class="pm-detail-title">${isUS ? `Everything the ${esc(p.name)} plan does for you` : `Todo lo que el plan ${esc(p.name)} hace por vos`}</div>
@@ -1858,7 +1866,7 @@ function bindSettings() {
             }
             return;
           }
-          if (!mp_configured) { $('#planMsg').innerHTML = `<div class="err">Pagos no configurados todavía.</div>`; return; }
+          if (!mp_configured) { $('#planMsg').innerHTML = `<div class="err">${isUS ? 'Payments are not configured yet.' : 'Pagos no configurados todavía.'}</div>`; return; }
           // Paso 1: pedir el email de la cuenta de MercadoPago (debe coincidir con la que paga)
           const preset = esc((ME && (ME.mp_payer_email || ME.email)) || '');
           const subPlan = plans.find(p => p.id === b.dataset.sub) || curPlan;
@@ -1866,29 +1874,29 @@ function bindSettings() {
           const discLine = (codInfo && codInfo.fuente === 'codigo' && codInfo.codigo)
             ? `<div class="pz-disc" style="margin:0 0 10px">${pzIc('gift', 14)} ${isUS ? `You have <b>${codInfo.codigo.percent}% off</b> with your code <b>${esc(codInfo.codigo.code)}</b>: this plan comes to <b>${discSym}${Math.round(subPlan.price * codInfo.mult).toLocaleString(isUS ? 'en-US' : 'es-AR')}/mo</b>.` : `Tenés <b>${codInfo.codigo.percent}% off</b> con tu código <b>${esc(codInfo.codigo.code)}</b>: este plan te queda en <b>${discSym}${Math.round(subPlan.price * codInfo.mult).toLocaleString(isUS ? 'en-US' : 'es-AR')}/mes</b>.`}</div>`
             : (refInfo && refInfo.discount_active)
-            ? `<div class="pz-disc" style="margin:0 0 10px">${pzIc('gift', 14)} Tenés <b>50% off</b> por referidos: este plan te queda en <b>${discSym}${Math.round(subPlan.price / 2).toLocaleString(isUS ? 'en-US' : 'es-AR')}/mes</b>.</div>`
+            ? `<div class="pz-disc" style="margin:0 0 10px">${pzIc('gift', 14)} ${isUS ? `You have <b>50% off</b> for referrals: this plan comes to <b>${discSym}${Math.round(subPlan.price / 2).toLocaleString('en-US')}/mo</b>.` : `Tenés <b>50% off</b> por referidos: este plan te queda en <b>${discSym}${Math.round(subPlan.price / 2).toLocaleString('es-AR')}/mes</b>.`}</div>`
             : (refInfo && refInfo.invited)
-              ? `<div class="pz-disc" style="margin:0 0 10px">${pzIc('gift', 14)} Tenés <b>20% off</b> de invitado: este plan te queda en <b>${discSym}${Math.round(subPlan.price * 0.8).toLocaleString(isUS ? 'en-US' : 'es-AR')}/mes</b>.</div>`
+              ? `<div class="pz-disc" style="margin:0 0 10px">${pzIc('gift', 14)} ${isUS ? `You have <b>20% off</b> as a guest: this plan comes to <b>${discSym}${Math.round(subPlan.price * 0.8).toLocaleString('en-US')}/mo</b>.` : `Tenés <b>20% off</b> de invitado: este plan te queda en <b>${discSym}${Math.round(subPlan.price * 0.8).toLocaleString('es-AR')}/mes</b>.`}</div>`
               : '';
           $('#planMsg').innerHTML = `
             <div style="background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:12px">
               ${discLine}
-              <div style="font-weight:800;margin-bottom:6px">Un paso más ${pzIc('card', 14)}</div>
-              <div style="font-size:12.5px;color:var(--mut);margin-bottom:10px">Ingresá el <b>email de tu cuenta de MercadoPago</b>.</div>
-              <div style="font-size:11.5px;background:#FFF7E6;border:1px solid #FEC14D;border-radius:10px;padding:10px 12px;margin-bottom:10px">El comprobante de pago te va a llegar a <b>ese email</b>: fijate que sea el de tu cuenta de MercadoPago.</div>
-              <div class="field"><input id="mpEmail" type="email" placeholder="tu@email.com" value="${preset}" autocomplete="email"></div>
-              <button class="btn btn-primary btn-block" id="btnGoMP">Continuar al pago</button>
+              <div style="font-weight:800;margin-bottom:6px">${isUS ? 'One more step' : 'Un paso más'} ${pzIc('card', 14)}</div>
+              <div style="font-size:12.5px;color:var(--mut);margin-bottom:10px">${isUS ? 'Enter the <b>email of your MercadoPago account</b>.' : 'Ingresá el <b>email de tu cuenta de MercadoPago</b>.'}</div>
+              <div style="font-size:11.5px;background:#FFF7E6;border:1px solid #FEC14D;border-radius:10px;padding:10px 12px;margin-bottom:10px">${isUS ? 'Your payment receipt will arrive at <b>that email</b>: make sure it is the one on your MercadoPago account.' : 'El comprobante de pago te va a llegar a <b>ese email</b>: fijate que sea el de tu cuenta de MercadoPago.'}</div>
+              <div class="field"><input id="mpEmail" type="email" placeholder="${isUS ? 'you@email.com' : 'tu@email.com'}" value="${preset}" autocomplete="email"></div>
+              <button class="btn btn-primary btn-block" id="btnGoMP">${isUS ? 'Continue to payment' : 'Continuar al pago'}</button>
             </div>`;
           const emInput = $('#mpEmail');
           if (emInput) emInput.focus();
           $('#btnGoMP').onclick = async () => {
             const em = ($('#mpEmail').value || '').trim();
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
-              $('#planMsg').innerHTML = `<div class="err">Ingresá un email válido.</div>`;
+              $('#planMsg').innerHTML = `<div class="err">${isUS ? 'Enter a valid email.' : 'Ingresá un email válido.'}</div>`;
               return;
             }
             const btn = $('#btnGoMP');
-            btn.disabled = true; btn.textContent = '⏳ Redirigiendo a MercadoPago...';
+            btn.disabled = true; btn.textContent = isUS ? '⏳ Redirecting to MercadoPago...' : '⏳ Redirigiendo a MercadoPago...';
             try {
               const { init_point } = await api.post('/api/billing/subscribe', { plan: b.dataset.sub, payer_email: em, country: pzPayCountry, agente: (pzDl.agente || 'posty'), codigo: pzCodigoEnviar() });
               track('checkout_start', { plan: b.dataset.sub, kind: 'plan' }); trackBeacon();
@@ -1915,18 +1923,18 @@ function bindSettings() {
           <div id="pzCodMsg" style="font-size:12.5px;margin-top:8px"></div>
         </div>`}
         <div style="margin-bottom:16px">
-          <div style="font-size:11.5px;color:var(--dim)">Plan actual</div>
+          <div style="font-size:11.5px;color:var(--dim)">${isUS ? 'Current plan' : 'Plan actual'}</div>
           <div style="font-size:17.5px;font-weight:800">${esc(curPlan.name)} ${statusTag}</div>
         </div>
         ${trialBanner}
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-          <button class="btn btn-primary btn-sm" id="btnShowPlans">Ver planes</button>
-          <span style="font-size:12.5px;color:var(--dim)">${(ME && ME.trial_expired) ? (isUS ? "Pick your plan and let's keep posting together." : 'Elegí tu plan y seguimos publicando juntos.') : 'Mirá los planes cuando quieras suscribirte.'}</span>
+          <button class="btn btn-primary btn-sm" id="btnShowPlans">${isUS ? 'See plans' : 'Ver planes'}</button>
+          <span style="font-size:12.5px;color:var(--dim)">${(ME && ME.trial_expired) ? (isUS ? "Pick your plan and let's keep posting together." : 'Elegí tu plan y seguimos publicando juntos.') : (isUS ? 'Look at the plans whenever you want to subscribe.' : 'Mirá los planes cuando quieras suscribirte.')}</span>
         </div>
         <div id="planAll" style="display:none">
           <div style="font-size:14px;font-weight:800;margin:14px 0 12px">${ME && ME.trial_expired ? (isUS ? 'Pick your plan to keep going' : 'Elegí tu plan para seguir') : (isUS ? 'Pick your plan to start' : 'Elegí tu plan para empezar')}</div>
           <div id="planList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">${plans.map(planCard).join('')}</div>
-          <p style="font-size:11.5px;color:var(--dim);margin-top:12px">Se renueva automáticamente cada mes. Podés cancelar cuando quieras.</p>
+          <p style="font-size:11.5px;color:var(--dim);margin-top:12px">${isUS ? 'It renews automatically every month. You can cancel anytime.' : 'Se renueva automáticamente cada mes. Podés cancelar cuando quieras.'}</p>
         </div>
         <div id="planMsg" style="margin-top:10px"></div>`;
         bindSub();
@@ -1958,15 +1966,15 @@ function bindSettings() {
           if (!pa) return;
           const show = pa.style.display === 'none';
           pa.style.display = show ? '' : 'none';
-          bsp.textContent = show ? 'Ocultar planes' : 'Ver planes';
+          bsp.textContent = show ? (isUS ? 'Hide plans' : 'Ocultar planes') : (isUS ? 'See plans' : 'Ver planes');
         };
       } else if (ME && ME.plan === 'free') {
         z.innerHTML = `
         <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
           <div class="plan-cur">
-            <div class="pc-label">Plan actual</div>
+            <div class="pc-label">${isUS ? 'Current plan' : 'Plan actual'}</div>
             <div class="pc-name">Founder</div>
-            <div class="pc-det">Gratis para siempre · 7 posteos + 2 reels/semana</div>
+            <div class="pc-det">${isUS ? 'Free forever · 7 posts + 2 reels/week' : 'Gratis para siempre · 7 posteos + 2 reels/semana'}</div>
           </div>
         </div>
         <div id="planMsg" style="margin-top:10px"></div>`;
@@ -1974,16 +1982,16 @@ function bindSettings() {
         z.innerHTML = `
         <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:16px">
           <div class="plan-cur">
-            <div class="pc-label">Plan actual</div>
+            <div class="pc-label">${isUS ? 'Current plan' : 'Plan actual'}</div>
             <div class="pc-name">${esc(curPlan.name)}</div>
-            <div class="pc-det">${esc(curPlan.price_label)}/mes · ${pmMixTxt(curPlan)}/semana · se renueva solo cada mes</div>
+            <div class="pc-det">${esc(curPlan.price_label)}${isUS ? '/mo' : '/mes'} · ${pmMixTxt(curPlan)}${isUS ? '/week' : '/semana'} · ${isUS ? 'renews on its own every month' : 'se renueva solo cada mes'}</div>
           </div>
           ${(ME && ME.billing_provider === 'stripe')
             ? '<button class="btn btn-ghost btn-sm" id="btnStripePortal">Manage subscription</button>'
-            : '<button class="btn btn-ghost btn-sm" id="btnCancelSub" style="color:#c0392b">Cancelar suscripción</button>'}
+            : `<button class="btn btn-ghost btn-sm" id="btnCancelSub" style="color:#c0392b">${isUS ? 'Cancel subscription' : 'Cancelar suscripción'}</button>`}
         </div>
         <div id="planMsg" style="margin-top:10px"></div>
-        <p style="font-size:11.5px;color:var(--dim)">${(ME && ME.billing_provider === 'stripe') ? 'Manage or cancel your subscription in the secure Stripe portal.' : 'Para cambiar de plan, primero cancelá tu suscripción actual y después elegí el nuevo.'}</p>`;
+        <p style="font-size:11.5px;color:var(--dim)">${(ME && ME.billing_provider === 'stripe') ? 'Manage or cancel your subscription in the secure Stripe portal.' : (isUS ? 'To change plans, first cancel your current subscription and then pick the new one.' : 'Para cambiar de plan, primero cancelá tu suscripción actual y después elegí el nuevo.')}</p>`;
         // (v285) Usuario Stripe: gestionar/cancelar vive en el Billing Portal.
         const btnPortal = $('#btnStripePortal');
         if (btnPortal) btnPortal.onclick = async () => {
@@ -1998,17 +2006,17 @@ function bindSettings() {
         };
         const btnCancel = $('#btnCancelSub');
         if (btnCancel) btnCancel.onclick = async () => {
-          if (!confirm('¿Cancelar tu suscripción? Mantenés tu plan hasta el fin del período ya pago.')) return;
-          const reasonRaw = prompt('¿Nos contás por qué te vas? (opcional)\n\n1 · Precio\n2 · No me sirvió el contenido\n3 · Prefiero hacerlo yo\n4 · Otro motivo', '');
-          const reasonMap = { 1: 'Precio', 2: 'No me sirvió el contenido', 3: 'Prefiero hacerlo yo', 4: 'Otro motivo' };
+          if (!confirm(isUS ? 'Cancel your subscription? You keep your plan until the end of the period you already paid for.' : '¿Cancelar tu suscripción? Mantenés tu plan hasta el fin del período ya pago.')) return;
+          const reasonRaw = prompt(isUS ? 'Can you tell us why you are leaving? (optional)\n\n1 · Price\n2 · The content did not work for me\n3 · I prefer to do it myself\n4 · Another reason' : '¿Nos contás por qué te vas? (opcional)\n\n1 · Precio\n2 · No me sirvió el contenido\n3 · Prefiero hacerlo yo\n4 · Otro motivo', '');
+          const reasonMap = isUS ? { 1: 'Price', 2: 'The content did not work for me', 3: 'I prefer to do it myself', 4: 'Another reason' } : { 1: 'Precio', 2: 'No me sirvió el contenido', 3: 'Prefiero hacerlo yo', 4: 'Otro motivo' };
           const reason = reasonRaw && reasonMap[reasonRaw.trim()] ? reasonMap[reasonRaw.trim()] : String(reasonRaw || '').slice(0, 60);
-          const b = $('#btnCancelSub'); b.disabled = true; b.textContent = 'Cancelando...';
+          const b = $('#btnCancelSub'); b.disabled = true; b.textContent = isUS ? 'Cancelling...' : 'Cancelando...';
           try {
             await api.post('/api/billing/cancel', { reason });
             await refreshSession(); render();
           } catch (e) {
             $('#planMsg').innerHTML = `<div class="err">${esc(e.message)}</div>`;
-            b.disabled = false; b.textContent = 'Cancelar suscripción';
+            b.disabled = false; b.textContent = isUS ? 'Cancel subscription' : 'Cancelar suscripción';
           }
         };
       }
@@ -2025,9 +2033,9 @@ function bindSettings() {
           }
         }
         if (refInfo && refInfo.discount_active) {
-          z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} <b>50% off por referidos</b>: se aplica automáticamente al suscribirte, todos los meses, mientras tu negocio referido siga en Posty.</div>`);
+          z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} ${isUS ? '<b>50% off for referrals</b>: it applies automatically when you subscribe, every month, while your referred business stays on Posty.' : '<b>50% off por referidos</b>: se aplica automáticamente al suscribirte, todos los meses, mientras tu negocio referido siga en Posty.'}</div>`);
         } else if (refInfo && refInfo.invited && !hasActive) {
-          z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} <b>Tenés 20% off de invitado</b>: se aplica automáticamente al suscribirte, todos los meses.</div>`);
+          z.insertAdjacentHTML('afterbegin', `<div class="pz-disc">${pzIc('gift', 14)} ${isUS ? '<b>You have 20% off as a guest</b>: it applies automatically when you subscribe, every month.' : '<b>Tenés 20% off de invitado</b>: se aplica automáticamente al suscribirte, todos los meses.'}</div>`);
         }
       } catch (e) {}
       // (Pagos lado app) Deep link con agente: PRESELECCIÓN sin
@@ -2039,7 +2047,7 @@ function bindSettings() {
         const paDl = document.getElementById('planAll');
         if (paDl) paDl.style.display = '';
         const bspDl = document.getElementById('btnShowPlans');
-        if (bspDl) bspDl.textContent = 'Ocultar planes';
+        if (bspDl) bspDl.textContent = isUS ? 'Hide plans' : 'Ocultar planes';
         const tierNameDl = (plans.find(p => p.id === pzDl.tier) || {}).name || pzDl.tier;
         const agNameDl = pzDl.agente === 'completo'
           ? (isUS ? 'Bambooty complete' : 'Bambooty completo')
@@ -2075,7 +2083,7 @@ function bindSettings() {
           const paAuto = document.getElementById('planAll');
           if (paAuto) paAuto.style.display = '';
           const bspAuto = document.getElementById('btnShowPlans');
-          if (bspAuto) bspAuto.textContent = 'Ocultar planes';
+          if (bspAuto) bspAuto.textContent = isUS ? 'Hide plans' : 'Ocultar planes';
           const btn = document.querySelector(`#planList [data-sub="${sel}"]`);
           if (btn && !btn.disabled) btn.click();
         }
@@ -2144,7 +2152,7 @@ function bindSettings() {
     try {
       const cc = (typeof CREATOR !== 'undefined' && CREATOR) || null;
       if (!cc || !Array.isArray(cc.options) || cc.options.length !== 6 || !cc.topic) return false;
-      if (msgEl) msgEl.innerHTML = '<span style="font-size:12.5px;color:var(--cel)">' + pzIc('palette', 13) + ' Actualizando tus diseños…</span>';
+      if (msgEl) msgEl.innerHTML = '<span style="font-size:12.5px;color:var(--cel)">' + pzIc('palette', 13) + (enB ? ' Updating your designs…' : ' Actualizando tus diseños…') + '</span>';
       const out = await api.post('/api/creator/options', { topic: cc.topic, productPhoto: cc.productPhoto || undefined });
       if (out && Array.isArray(out.options) && out.options.length === 6) {
         cc.options = out.options; cc.detected = out.detected || null;
@@ -2162,7 +2170,7 @@ function bindSettings() {
     if (!orig) return;
     try {
       const nm = (orig.name || '').toLowerCase();
-      if (nm.endsWith('.pdf') || nm.endsWith('.docx')) $('#brandMsg').innerHTML = '<span style="font-size:12.5px;color:var(--dim)">Convirtiendo tu archivo a imagen…</span>';
+      if (nm.endsWith('.pdf') || nm.endsWith('.docx')) $('#brandMsg').innerHTML = '<span style="font-size:12.5px;color:var(--dim)">' + (enB ? 'Turning your file into an image…' : 'Convirtiendo tu archivo a imagen…') + '</span>';
       const f = await logoFileToImage(orig);
       await uploadAssetFile(f, 'logo');
       try {
@@ -2172,7 +2180,7 @@ function bindSettings() {
       } catch (e) { /* el logo quedó; los colores se eligen a mano */ }
       SETTINGS = await api.get('/api/settings').catch(() => SETTINGS);
       const refreshed = await refreshCreatorWithNewColors($('#brandMsg'));
-      if (refreshed) $('#brandMsg').innerHTML = '<span style="font-size:12.5px;color:var(--cel)">' + pzIc('checkCircle', 13) + ' Colores actualizados en tus diseños</span>';
+      if (refreshed) $('#brandMsg').innerHTML = '<span style="font-size:12.5px;color:var(--cel)">' + pzIc('checkCircle', 13) + (enB ? ' Colors updated in your designs' : ' Colores actualizados en tus diseños') + '</span>';
       render();
     }
     catch (e) { $('#brandMsg').innerHTML = (e && e.cancelled) ? '' : `<span style="color:var(--red);font-size:12.5px">${esc(e.message)}</span>`; }
@@ -2191,13 +2199,13 @@ function bindSettings() {
     if (!box) return;
     const c = [$('#s_c0') && $('#s_c0').value, $('#s_c1') && $('#s_c1').value, $('#s_c2') && $('#s_c2').value].filter(Boolean);
     if (!c.length) { box.innerHTML = ''; return; }
-    const biz = (PROFILE && PROFILE.business_name) || 'Tu negocio';
+    const biz = (PROFILE && PROFILE.business_name) || (enB ? 'Your business' : 'Tu negocio');
     const ink = lumInk(c[0]);
     box.innerHTML = `
       <div class="bp-card" style="background:linear-gradient(135deg,${c[0]},${c[1] || c[0]})">
         <div class="bp-head">${logo ? `<img src="${logo.file_path}">` : ''}<span style="color:${ink}">${esc(biz)}</span></div>
-        <div class="bp-title" style="color:${ink};font-family:${(BRAND_FONT_OPTS.find(o => o.id === selFont) || BRAND_FONT_OPTS[0]).fam},sans-serif">¡NUEVA<br>COLECCIÓN!</div>
-        <div><span class="bp-cta" style="background:${c[2] || c[1] || c[0]};color:${lumInk(c[2] || c[1] || c[0])}">Ver más ${pzIc('arrowRight', 13)}</span></div>
+        <div class="bp-title" style="color:${ink};font-family:${(BRAND_FONT_OPTS.find(o => o.id === selFont) || BRAND_FONT_OPTS[0]).fam},sans-serif">${enB ? 'NEW<br>COLLECTION!' : '¡NUEVA<br>COLECCIÓN!'}</div>
+        <div><span class="bp-cta" style="background:${c[2] || c[1] || c[0]};color:${lumInk(c[2] || c[1] || c[0])}">${enB ? 'See more' : 'Ver más'} ${pzIc('arrowRight', 13)}</span></div>
       </div>`;
   }
   let brandDirty = false;
@@ -2268,7 +2276,7 @@ function bindSettings() {
     const row = $('#fontRow'); if (!row) return;
     ensureFontFaces();
     row.innerHTML = BRAND_FONT_OPTS.map(o => '<button type="button" data-font="' + o.id + '" style="border:2px solid ' + (o.id === selFont ? 'var(--cel)' : 'var(--line)') + ';border-radius:12px;padding:10px 8px;background:#fff;cursor:pointer;text-align:center;min-width:0">' +
-      '<span style="display:block;font-family:' + o.fam + ',sans-serif;font-size:21px;font-weight:700;line-height:1.25;overflow-wrap:break-word">¡Nueva colección!</span>' +
+      '<span style="display:block;font-family:' + o.fam + ',sans-serif;font-size:21px;font-weight:700;line-height:1.25;overflow-wrap:break-word">' + (enB ? 'New collection!' : '¡Nueva colección!') + '</span>' +
       '<span style="display:block;font-size:12px;font-weight:700;margin-top:5px">' + (o.id === selFont ? pzIc('check', 14) + ' ' : '') + o.name + '</span>' +
       '<span style="display:block;font-size:11px;color:var(--dim)">' + o.desc + '</span></button>').join('');
     row.querySelectorAll('[data-font]').forEach(b => b.addEventListener('click', () => { selFont = b.dataset.font; markBrandDirty(); renderFontRow(); renderBrandPrev(); }));
@@ -2276,7 +2284,7 @@ function bindSettings() {
   renderBrandPrev(); renderFontRow();
   const bBlogDel = $('#btnBrandLogoDel');
   if (bBlogDel) bBlogDel.onclick = async () => {
-    if (!confirm('¿Quitar el logo de tu marca?')) return;
+    if (!confirm(enB ? 'Remove your brand logo?' : '¿Quitar el logo de tu marca?')) return;
     const logo = assetLogo();
     if (logo && logo.id) { try { await api.del('/api/assets/' + logo.id); } catch (e) {} }
     ASSETS = await api.get('/api/assets').catch(() => []);
@@ -2292,29 +2300,29 @@ function bindSettings() {
       const cols = extractTopColors(img, 3);
       let filled = 0;
       cols.forEach((c, i) => { const inp = $('#s_c' + i); if (inp && c) { inp.value = c; syncHexFromPicker(i); filled++; } });
-      if (filled >= 2) $('#brandMsg').innerHTML = '<span style="color:var(--mut);font-size:12.5px">' + pzIc('palette', 13) + ' Detectamos tus colores del logo — tocá Guardar marca para confirmar.</span>';
+      if (filled >= 2) $('#brandMsg').innerHTML = '<span style="color:var(--mut);font-size:12.5px">' + pzIc('palette', 13) + (enB ? ' We detected your colors from your logo — tap Save brand to confirm.' : ' Detectamos tus colores del logo — tocá Guardar marca para confirmar.') + '</span>';
     } catch (e) { /* quedan los valores actuales */ }
   })();
   $('#btnSaveBrand').onclick = async () => {
     const colors = [$('#s_c0').value, $('#s_c1').value, $('#s_c2').value].filter((c, i, a) => a.indexOf(c) === i);
     const untouched = NEUTRAL_TRIO.every((d, i) => (colors[i] || '').toUpperCase() === d);
-    if (untouched && !assetLogo()) { $('#brandMsg').innerHTML = `<span style="color:var(--red);font-size:12.5px">Subí tu logo o elegí tus colores</span>`; return; }
+    if (untouched && !assetLogo()) { $('#brandMsg').innerHTML = `<span style="color:var(--red);font-size:12.5px">${enB ? 'Upload your logo or pick your colors' : 'Subí tu logo o elegí tus colores'}</span>`; return; }
     await api.put('/api/settings', { brand_colors: colors, brand_font: selFont });
     const brandMsgEl = $('#brandMsg');
-    brandMsgEl.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + ' Marca guardada</span>';
+    brandMsgEl.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + (enB ? ' Brand saved' : ' Marca guardada') + '</span>';
     brandDirty = false; if (bDirtyEl) bDirtyEl.style.display = 'none';
     SETTINGS = await api.get('/api/settings');
     if (await refreshCreatorWithNewColors(brandMsgEl))
-      brandMsgEl.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + ' Marca guardada — diseños actualizados</span>';
+      brandMsgEl.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + (enB ? ' Brand saved — designs updated' : ' Marca guardada — diseños actualizados') + '</span>';
   };
   // Reiniciar todo: marca (logo, colores, nombre) + posteos pendientes (borradores y
   // programados). Para cuando se cambió de negocio/cuenta. El historial publicado no se toca.
   const btnResetBrand = $('#btnResetBrand');
   if (btnResetBrand) btnResetBrand.onclick = async () => {
-    if (!confirm('¿Reiniciar todo? Se borran el logo, los colores, el nombre del negocio y los posteos pendientes (borradores y programados). El historial publicado no se toca.')) return;
+    if (!confirm(enB ? 'Reset everything? Your logo, colors, business name and pending posts (drafts and scheduled) are deleted. Your published history is untouched.' : '¿Reiniciar todo? Se borran el logo, los colores, el nombre del negocio y los posteos pendientes (borradores y programados). El historial publicado no se toca.')) return;
     const brandMsgEl = $('#brandMsg');
     try {
-      brandMsgEl.innerHTML = '<span style="color:var(--mut);font-size:12.5px">Reiniciando…</span>';
+      brandMsgEl.innerHTML = '<span style="color:var(--mut);font-size:12.5px">' + (enB ? 'Resetting…' : 'Reiniciando…') + '</span>';
       await api.post('/api/brand/reset', {});
       ASSETS = await api.get('/api/assets').catch(() => []);
       SETTINGS = await api.get('/api/settings').catch(() => SETTINGS);
@@ -2329,7 +2337,7 @@ function bindSettings() {
     await api.put('/api/settings', {
       ig_embed_url: $('#s_igembed').value,
     });
-    $('#setMsg').innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + ' Guardado</span>';
+    $('#setMsg').innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + (enB ? ' Saved' : ' Guardado') + '</span>';
   };
   const setDemoMode = async (v) => {
     await api.put('/api/settings', { demo_mode: v });
@@ -2345,8 +2353,8 @@ function bindSettings() {
   if (bc) bc.onclick = igConnect;
   const bd = $('#btnIgDisc');
   if (bd) bd.onclick = async () => {
-    const u = (PROFILE && PROFILE.ig_username) ? '@' + PROFILE.ig_username : 'tu cuenta';
-    if (!confirm(`¿Desconectar ${u} de Posty?\n\nTus posteos programados se pausarán hasta que vuelvas a conectar.`)) return;
+    const u = (PROFILE && PROFILE.ig_username) ? '@' + PROFILE.ig_username : (enB ? 'your account' : 'tu cuenta');
+    if (!confirm(enB ? `Disconnect ${u} from Posty?\n\nYour scheduled posts will pause until you reconnect.` : `¿Desconectar ${u} de Posty?\n\nTus posteos programados se pausarán hasta que vuelvas a conectar.`)) return;
     track('ig_disconnect'); trackBeacon();
     try {
       await api.post('/api/ig/disconnect');
@@ -2354,7 +2362,7 @@ function bindSettings() {
       // (LOTE DESCONECTAR-REFRESCA) Si la desconexión falla, la vista sigue
       // mostrando el estado conectado y el fallo se VE: nada de silencio.
       const vm = $('#igVerifyMsg');
-      if (vm) vm.innerHTML = `<div class="err">${pzIc('reject', 13)} No se pudo desconectar: ${esc(e.message || 'probá de nuevo')}</div>`;
+      if (vm) vm.innerHTML = `<div class="err">${pzIc('reject', 13)} ${enB ? 'Could not disconnect' : 'No se pudo desconectar'}: ${esc(e.message || (enB ? 'try again' : 'probá de nuevo'))}</div>`;
       return;
     }
     // (LOTE DESCONECTAR-REFRESCA) El servidor ya desconectó, pero PROFILE en
@@ -2373,7 +2381,7 @@ function bindSettings() {
   const bv = $('#btnIgVerify');
   if (bv) bv.onclick = async () => {
     const vm = $('#igVerifyMsg');
-    if (vm) vm.innerHTML = '<div class="hint">' + pzIc('search', 13) + ' Verificando tu conexión con Instagram…</div>';
+    if (vm) vm.innerHTML = '<div class="hint">' + pzIc('search', 13) + (enB ? ' Verifying your Instagram connection…' : ' Verificando tu conexión con Instagram…') + '</div>';
     try {
       const r = await api.get('/api/ig/sync');
       if (r && r.username) {
@@ -2381,10 +2389,10 @@ function bindSettings() {
         stampVerified();
         render();
       } else if (vm) {
-        vm.innerHTML = `<div class="err">${pzIc('reject', 13)} No se pudo verificar: ${esc((r && r.error) || 'respuesta vacía')}</div>`;
+        vm.innerHTML = `<div class="err">${pzIc('reject', 13)} ${enB ? 'Could not verify' : 'No se pudo verificar'}: ${esc((r && r.error) || (enB ? 'empty response' : 'respuesta vacía'))}</div>`;
       }
     } catch (e) {
-      if (vm) vm.innerHTML = `<div class="err">${pzIc('reject', 13)} La verificación falló: ${esc(e.message)}</div>`;
+      if (vm) vm.innerHTML = `<div class="err">${pzIc('reject', 13)} ${enB ? 'Verification failed' : 'La verificación falló'}: ${esc(e.message)}</div>`;
     }
   };
   const igProLink = $('#igProLink');
@@ -2397,28 +2405,32 @@ function bindSettings() {
   const bKnow = $('#btnKnowUpdate');
   if (bKnow) bKnow.onclick = async () => {
     const m = $('#knowMsg');
-    const steps = [
+    const steps = enB ? [
+      ['your visual style', '/api/style-visual/analyze'],
+      ['how you write', '/api/caption-style/analyze'],
+      ['your brief', '/api/client-brief/refresh'],
+    ] : [
       ['tu estilo visual', '/api/style-visual/analyze'],
       ['cómo escribís', '/api/caption-style/analyze'],
       ['tu brief', '/api/client-brief/refresh'],
     ];
     bKnow.disabled = true;
     for (let i = 0; i < steps.length; i++) {
-      if (m) m.textContent = `Actualizando ${steps[i][0]}… (${i + 1} de ${steps.length})`;
+      if (m) m.textContent = enB ? `Updating ${steps[i][0]}… (${i + 1} of ${steps.length})` : `Actualizando ${steps[i][0]}… (${i + 1} de ${steps.length})`;
       try {
         const r = await api.post(steps[i][1]);
         if (!r || !r.ok) {
-          if (m) m.textContent = `Se cortó en ${steps[i][0]}: ${(r && r.error) || 'probá de nuevo'}.`;
+          if (m) m.textContent = enB ? `It stopped at ${steps[i][0]}: ${(r && r.error) || 'try again'}.` : `Se cortó en ${steps[i][0]}: ${(r && r.error) || 'probá de nuevo'}.`;
           bKnow.disabled = false;
           return;
         }
       } catch (e) {
-        if (m) m.textContent = `Se cortó en ${steps[i][0]}: probá de nuevo.`;
+        if (m) m.textContent = enB ? `It stopped at ${steps[i][0]}: try again.` : `Se cortó en ${steps[i][0]}: probá de nuevo.`;
         bKnow.disabled = false;
         return;
       }
     }
-    if (m) m.textContent = 'Listo Posty ya sabe quién sos: qué vendés, cómo hablás y cómo te ves.';
+    if (m) m.textContent = enB ? 'Done — Posty now knows who you are: what you sell, how you talk and how you look.' : 'Listo Posty ya sabe quién sos: qué vendés, cómo hablás y cómo te ves.';
     bKnow.disabled = false;
   };
   // Carga manual del @ sin conectar (v282): el campo vive en Conexiones y
@@ -2444,9 +2456,9 @@ function bindSettings() {
         monthly_goal: (PROFILE && PROFILE.monthly_goal) || '',
       });
       PROFILE = await api.get('/api/profile');
-      if (m) m.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + ' Guardado — Posty te analiza con ese @.</span>';
+      if (m) m.innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + (enB ? ' Saved — Posty analyzes you with that @.' : ' Guardado — Posty te analiza con ese @.') + '</span>';
     } catch (e) {
-      if (m) m.innerHTML = `<span style="color:#B3402E;font-size:12.5px">${esc((e && e.message) || 'No se pudo guardar')}</span>`;
+      if (m) m.innerHTML = `<span style="color:#B3402E;font-size:12.5px">${esc((e && e.message) || (enB ? 'Could not save' : 'No se pudo guardar'))}</span>`;
     }
     bIgU.disabled = false;
   };
@@ -2463,13 +2475,13 @@ function bindSettings() {
       try {
         const r = await api.get('/api/ig/sync');
         if (r && r.username) { PROFILE.ig_username = r.username; render(); return; }
-        throw new Error((r && r.error) || 'respuesta vacía');
+        throw new Error((r && r.error) || (enB ? 'empty response' : 'respuesta vacía'));
       } catch (e) {
         if (!isRetry) {
-          if (m) m.innerHTML = `<div class="hint">${pzIc('refresh', 13)} Sincronizando tu cuenta de Instagram…</div>`;
+          if (m) m.innerHTML = `<div class="hint">${pzIc('refresh', 13)} ${enB ? 'Syncing your Instagram account…' : 'Sincronizando tu cuenta de Instagram…'}</div>`;
           setTimeout(() => doIgSync(true), 10000);
         } else {
-          if (m) m.innerHTML = `<div class="err">${pzIc('alert', 13)} No se pudo leer tu @ de Instagram: ${esc(e.message)} <a href="#" id="igSyncRetry" style="color:var(--cel);font-weight:700">Reintentar</a></div>`;
+          if (m) m.innerHTML = `<div class="err">${pzIc('alert', 13)} ${enB ? 'Could not read your Instagram @' : 'No se pudo leer tu @ de Instagram'}: ${esc(e.message)} <a href="#" id="igSyncRetry" style="color:var(--cel);font-weight:700">${enB ? 'Retry' : 'Reintentar'}</a></div>`;
           bindRetry();
         }
       }

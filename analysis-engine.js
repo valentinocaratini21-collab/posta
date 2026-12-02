@@ -387,7 +387,15 @@ function profileKit({ business = {}, digest = null, reviews = null, lang }) {
   const star = (d.inferred_star && d.inferred_star.item) || (firstOffering && (firstOffering.nombre || firstOffering)) || null;
   const lines = [];
   if (star) lines.push('⭐ ' + cutWords(star, 42));
-  else if (business.category) lines.push('✨ ' + cutWords(business.category, 42));
+  else if (business.category) {
+    // (LOTE ESPEJO-EN-SIN-FUGAS) business.category guarda el ID interno del
+    // rubro (vocabulario ES: 'gastronomia', 'otro'…). Como texto de bio para
+    // una cuenta EN se muestra su etiqueta en inglés; un texto libre del
+    // negocio (no es un id conocido) va tal cual en ambos idiomas.
+    const CAT_EN = { moda: 'Fashion', gastronomia: 'Food & drink', belleza: 'Beauty', fitness: 'Fitness', mascotas: 'Pets', salud: 'Health', hogar: 'Home', inmobiliaria: 'Real estate', educacion: 'Education', tecnologia: 'Technology', eventos: 'Events', viajes: 'Travel', arte: 'Art', cafeteria: 'Coffee shop', barberia: 'Barbershop', servicios: 'Services', otro: 'Other' };
+    const catTxt = en && CAT_EN[business.category] ? CAT_EN[business.category] : business.category;
+    lines.push('✨ ' + cutWords(catTxt, 42));
+  }
   if (d.diferencial) lines.push('💛 ' + cutWords(d.diferencial, 42));
   if (reviews && reviews.rating) lines.push('⭐ ' + fmtRate(reviews.rating, lang) + T(' en Google', ' on Google') + (reviews.total ? ' (' + reviews.total + T(' reseñas)', ' reviews)') : ''));
   if (business.city || d.ciudad) lines.push('📍 ' + cutWords(business.city || d.ciudad, 30));
