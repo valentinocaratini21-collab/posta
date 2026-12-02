@@ -77,9 +77,9 @@ function parteA() {
   const lnp = span(ajJs, 'const loadNotifyPrefs', 'loadNotifyPrefs');
 
   if (!CONTROL) {
-    ok('A1 · BUILD_ID v1500 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1500';"));
-    ok('A2 · PZ_BUILD v1500 en app.js (paridad)', appJs.includes("const PZ_BUILD = '20261105-v1500';"));
-    ok('A3 · app.js?v=1070 en el index ES', idxEs.includes('app.js?v=1070'));
+    ok('A1 · BUILD_ID v1500 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1501';"));
+    ok('A2 · PZ_BUILD v1500 en app.js (paridad)', appJs.includes("const PZ_BUILD = '20261105-v1501';"));
+    ok('A3 · app.js?v=1071 en el index ES', idxEs.includes('app.js?v=1071'));
     ok('A4 · pzPushRefreshOnOpen: el chequeo de permiso va ANTES de estampar el freno',
       refresh.indexOf("pzNativePermState() !== 'granted'") >= 0
       && refresh.indexOf("pzNativePermState() !== 'granted'") < refresh.indexOf('PZ_PUSH_REFRESH_AT = now;'),
@@ -172,7 +172,7 @@ async function parteBC() {
     }
     ok('B1 · el servidor levanta y /api/version responde', !!ver, log.slice(-300));
     if (!ver) return;
-    ok('B2 · BUILD servido = ' + (CONTROL ? 'v1497 (base)' : 'v1500'), ver.build === (CONTROL ? '20261105-v1497' : '20261105-v1500'), ver.build);
+    ok('B2 · BUILD servido = ' + (CONTROL ? 'v1497 (base)' : 'v1500'), ver.build === (CONTROL ? '20261105-v1497' : '20261105-v1501'), ver.build);
 
     let pw = null;
     for (const cand of ['/tmp/pw-boot/node_modules/playwright-core',

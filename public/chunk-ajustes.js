@@ -183,14 +183,6 @@ function ajustesView() {
       <button class="btn btn-ghost" id="btnFailToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="failNotifyStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
-    <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'Your letter on WhatsApp' : 'Tu carta por WhatsApp'}</div>
-    <p style="color:var(--mut);font-size:11.5px;margin-bottom:10px">${ajEn ? 'Every Sunday night, with the button to approve your week in one tap.' : 'Cada domingo a la noche, con el botón para aprobar tu semana en un toque.'}</p>
-    <div class="field"><label>${ajEn ? 'Your WhatsApp number' : 'Tu número de WhatsApp'}</label><input id="s_waNotify" placeholder="${ajEn ? 'E.g.: 5491123456789' : 'Ej.: 5491123456789'}" inputmode="tel" maxlength="20" autocomplete="off"><div class="hint">${ajEn ? 'With country code (Argentina: 54 9 + your number). I only use it to send you your letter and your week alerts.' : 'Con código de país (Argentina: 54 9 + tu número). Solo lo uso para mandarte tu carta y avisos de tu semana.'}</div></div>
-    <div style="display:flex;align-items:center;gap:12px;margin-top:10px">
-      <button class="btn btn-ghost" id="btnWaNotifyToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
-      <span id="waNotifyStatus" style="font-size:12px;color:var(--dim)"></span>
-    </div>
-    <div class="hint" id="waNotifyGateHint" style="display:none;margin-top:10px">${ajEn ? 'WhatsApp is not switched on yet on Posty\'s side: you can leave your number and your permission saved, and it arrives as soon as it is turned on. Meanwhile, your letter arrives by notification and in Strategy.' : 'WhatsApp todavía no está encendido del lado de Posty: podés dejar tu número y tu permiso guardados, y te llega apenas se encienda. Mientras tanto, tu carta llega por notificación y en Estrategia.'}</div>
   </div></div>
   <div class="card ajsec ajflat"${ajHid('plan')} id="ajsec-plan"><div class="ajsec-h"><h3>${pzIc('card', 20)} ${ajEn ? 'My plan' : 'Mi plan'}</h3>${stPlan}</div><div class="ajsec-b">
     <div id="planZone"><p style="color:var(--dim)">${ajEn ? 'Loading...' : 'Cargando...'}</p></div>
@@ -352,52 +344,16 @@ function ajustesView() {
       <div class="row" data-ajnav="marca"><span class="k">${ajEn ? 'Your brand' : 'Tu marca'}</span><span class="v">${esc(stBrandTx)}</span><span class="chev">›</span></div>
       <div class="row" data-ajnav="pagina"><span class="k">${ajEn ? 'Your page' : 'Tu página'}</span><span class="v">${esc(stPageTx) || (ajEn ? 'Your link in bio' : 'Tu link en la bio')}</span><span class="chev">›</span></div>
     </div>
-    <p class="hint" style="margin:12px 0">${ajEn ? 'Only if you need to paste the embed address Meta generates for your Instagram. Most people never need to touch anything here.' : 'Solo si necesitás pegar la dirección de embed que Meta genera para tu Instagram. La mayoría no tiene que tocar nada acá.'}</p>
-    <div class="int-block"><h4>Instagram Embed URL</h4>
-      <div class="field"><label>Instagram Embed URL</label>
-        <input id="s_igembed" value="${esc(s.ig_embed_url)}" placeholder="https://www.instagram.com/oauth/authorize?...">
-        <p class="hint">${ajEn ? 'The address Meta generates to connect your Instagram. It is copied from the Meta dashboard: Instagram use case → "API setup with Instagram login".' : 'La dirección que Meta genera para conectar tu Instagram. Se copia del dashboard de Meta: caso de uso Instagram → "API setup with Instagram login".'}</p></div>
-    </div>
-    <button class="btn btn-primary" id="btnSaveSettings">${ajEn ? 'Save' : 'Guardar'}</button> <span id="setMsg"></span>
   </details>
   </div>
   <div id="gzAjustesBox"></div>`;
 }
 
 
-// TikTok semanal (Lote 7): fila de opt-in dentro de la zona TikTok.
-// El toggle guarda solo la preferencia; publicar exige conexión +
-// auditoría (TIKTOK_AUDITED=1), y la UI lo dice sin prometer nada.
-function ttSemanalRow(sem, connected) {
-  const en = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
-  const on = !!(sem && sem.optin);
-  const aud = !!(sem && sem.audited);
-  const nota = !aud
-    ? (en ? 'Weekly TikTok is not live yet: TikTok\'s audit is still pending. Your preference is saved and videos will start going out on their own once it is approved.'
-           : 'TikTok semanal todavía no está activo: falta la auditoría de TikTok. Tu preferencia queda guardada y los videos empiezan a salir solos cuando se apruebe.')
-    : !connected
-    ? (en ? 'Connect your TikTok so your weekly videos can go out on their own.'
-           : 'Falta conectar tu TikTok para que tus videos semanales salgan solos.')
-    : on
-    ? (en ? 'Your weekly videos go out on TikTok on their own.'
-           : 'Tus videos semanales salen solos en TikTok.')
-    : (en ? 'Your weekly videos do NOT go to TikTok unless you ask.'
-           : 'Tus videos semanales NO salen en TikTok salvo que lo pidas.');
-  const last = (sem && Array.isArray(sem.last) && sem.last.length)
-    ? `<div class="hint" style="margin-top:6px">${(sem.last || []).map(r => `${esc(r.status || '')}${r.privacy ? ' · ' + esc(r.privacy) : ''}${r.created_at ? ' · ' + esc(String(r.created_at).slice(0, 10)) : ''}`).join('<br>')}</div>`
-    : '';
-  return `<div class="set-row" style="margin-top:12px"><div><div class="t">${en ? 'Weekly TikTok (optional)' : 'TikTok semanal (opcional)'}</div>
-    <div class="d">${nota}</div>${last}</div>
-    <button class="btn ${on ? 'btn-danger' : 'btn-primary'} btn-sm" id="btnTtSemanal" style="flex:none">${on ? (en ? 'Turn off weekly TikTok' : 'Desactivar TikTok semanal') : (en ? 'Turn on weekly TikTok' : 'Activar TikTok semanal')}</button></div>`;
-}
-async function ttSemanalToggle() {
-  try {
-    const st = await api.get('/api/tiktok/status');
-    const cur = !!(st && st.semanal && st.semanal.optin);
-    await api.post('/api/tiktok/optin', { opt_in: !cur });
-  } catch (e) {}
-  ttZoneLoad();
-}
+// TikTok semanal (Lote 7): la fila de opt-in SALIÓ de la superficie de
+// Ajustes (veredicto del dueño 2026-12-02, lote AJUSTES-LIMPIO). El endpoint
+// de opt-in semanal queda dormido en el backend; la zona de conexión
+// TikTok (ttZoneLoad) no se toca.
 
 // Zona TikTok: estado desde /api/tiktok/status (configurado / conectado).
 async function ttZoneLoad() {
@@ -419,9 +375,6 @@ async function ttZoneLoad() {
       <button class="btn btn-primary btn-sm" id="btnTtConn" style="flex:none">${en ? 'Connect TikTok' : 'Conectar TikTok'}</button></div>`;
     const bc = $('#btnTtConn');
     if (bc) bc.onclick = () => { location.href = '/api/tiktok/connect'; };
-    zone.innerHTML += ttSemanalRow(st.semanal, false);
-    const bs = $('#btnTtSemanal');
-    if (bs) bs.onclick = ttSemanalToggle;
     return;
   }
   zone.innerHTML = `<div class="set-row"><div><div class="t">${en ? 'Account connected' : 'Cuenta conectada'}</div>
@@ -434,9 +387,6 @@ async function ttZoneLoad() {
     try { await api.post('/api/tiktok/disconnect'); } catch (e) {}
     ttZoneLoad();
   };
-  zone.innerHTML += ttSemanalRow(st.semanal, true);
-  const bs2 = $('#btnTtSemanal');
-  if (bs2) bs2.onclick = ttSemanalToggle;
 }
 
 // Zona Google: estado desde /api/google/status (configurado / conectado).
@@ -1291,33 +1241,10 @@ function bindSettings() {
       const L_OFF = enB ? 'No heads-up: the letter arrives anyway — you read it in Strategy.' : 'Sin aviso: la carta llega igual — la leés en Estrategia.';
       const F_ON = enB ? 'I let you know as soon as a post cannot go out.' : 'Te aviso apenas un posteo no pueda salir.';
       const F_OFF = enB ? 'No heads-up: you see failures when you open your week.' : 'Sin aviso: los fallos los ves al entrar a tu semana.';
-      const WA_OFF = enB ? 'No WhatsApp: your letter arrives by notification and in Strategy.' : 'Sin WhatsApp: tu carta llega por notificación y en Estrategia.';
-      const waOnTxt = (masked) => masked ? (enB ? 'On: your letter arrives at ' + masked + ' with the approve button.' : 'Activado: tu carta llega al ' + masked + ' con el botón para aprobar.') : (enB ? 'On: your letter arrives on WhatsApp with the approve button.' : 'Activado: tu carta llega por WhatsApp con el botón para aprobar.');
       let letterOn = !!r.notify_letter, failOn = !!r.notify_failed;
       const btnL = $('#btnLetterToggle'), btnF = $('#btnFailToggle');
       paintT(btnL, $('#letterNotifyStatus'), letterOn, L_ON, L_OFF);
       paintT(btnF, $('#failNotifyStatus'), failOn, F_ON, F_OFF);
-      // --- 💬 WhatsApp: carta del domingo con botón de aprobar (whatsapp-aprobacion) ---
-      // La UI nunca promete envío: si el server no tiene WhatsApp encendido, se avisa y solo se guarda número + permiso.
-      let waOn = !!r.wa_opted_in;
-      const waMasked = r.wa_number_masked || '';
-      const btnWa = $('#btnWaNotifyToggle'), waSt = $('#waNotifyStatus'), waIn = $('#s_waNotify'), waGate = $('#waNotifyGateHint');
-      if (waGate) waGate.style.display = r.wa_available ? 'none' : '';
-      const paintWa = () => paintT(btnWa, waSt, waOn, waOnTxt(waMasked), WA_OFF);
-      paintWa();
-      if (btnWa) btnWa.onclick = async () => {
-        btnWa.disabled = true;
-        try {
-          const body = waOn ? { wa_notify_optin: false } : { wa_notify_num: waIn ? waIn.value : '', wa_notify_optin: true };
-          const r2 = await api.post('/api/settings/notify-prefs', body);
-          if (r2 && r2.ok) {
-            waOn = !!r2.wa_opted_in;
-            paintT(btnWa, waSt, waOn, waOnTxt(r2.wa_number_masked || waMasked), WA_OFF);
-            if (waIn) waIn.value = '';
-          } else alert((r2 && r2.error) || (enB ? 'I could not change it' : 'No pude cambiarlo'));
-        } catch (e) { alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
-        btnWa.disabled = false;
-      };
       const paintSum = () => {
         try {
           const el = $('#ajStAvisos');
@@ -2356,12 +2283,6 @@ function bindSettings() {
     } catch (e) {
       brandMsgEl.innerHTML = `<span style="color:var(--red);font-size:12.5px">${esc(e.message)}</span>`;
     }
-  };
-  $('#btnSaveSettings').onclick = async () => {
-    await api.put('/api/settings', {
-      ig_embed_url: $('#s_igembed').value,
-    });
-    $('#setMsg').innerHTML = '<span style="color:var(--cel);font-size:12.5px">' + pzIc('checkCircle', 13) + (enB ? ' Saved' : ' Guardado') + '</span>';
   };
   const setDemoMode = async (v) => {
     await api.put('/api/settings', { demo_mode: v });
