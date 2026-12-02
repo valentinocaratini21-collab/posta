@@ -197,6 +197,13 @@ function ajustesView() {
     <div id="planZone"><p style="color:var(--dim)">Cargando...</p></div>
     <p style="font-size:11.5px;color:var(--mut);margin-top:12px">${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? "If your first week doesn't convince you, we'll redo the whole week for you, free." : 'Si tu primera semana no te convence, te la rehacemos entera, gratis.'}</p>
     <div id="founderZone"></div>
+    ${(typeof ME !== 'undefined' && ME && ME.is_guest) ? '' : `
+    <div style="border-top:1px solid var(--line);margin-top:18px;padding-top:16px">
+      <div style="font-weight:800;margin-bottom:6px">${ajEn ? 'Delete my account' : 'Eliminar mi cuenta'}</div>
+      <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'If you no longer want to use Posty, you can delete your account and all your data right here.' : 'Si ya no querés usar Posty, podés borrar tu cuenta y todos tus datos desde acá.'}</p>
+      <button class="btn btn-danger btn-sm" id="btnDelAcc" type="button">${ajEn ? 'Delete my account' : 'Eliminar mi cuenta'}</button>
+      <div id="delAccZone"></div>
+    </div>`}
   </div></div>
 <div class="card ajsec ajflat"${ajHid('auto')} id="ajsec-auto"><div class="ajsec-h"><h3>${pzIc('bolt', 20)} Posty en automático</h3><span class="ajsec-st" id="ajStAuto"></span></div><div class="ajsec-b">
     <div style="font-weight:800;margin-bottom:8px">⏸ Pausar todo</div>
@@ -695,6 +702,84 @@ const AJ_FOLDABLE = ['negocio', 'plan', 'auto', 'conex', 'marca', 'pagina'];
 function ajFoldAbrir(id) { ajNav(id); }
 function ajFoldInit() {}
 
+// (LOTE BORRADO-DE-CUENTA-EN-LA-APP · Guideline 5.1.1(v)) Eliminar mi
+// cuenta desde Ajustes → Mi plan: un toque abre la explicación, la
+// confirmación es escribir la palabra (ELIMINAR / DELETE) y el borrado lo
+// ejecuta POST /api/account/delete. Al terminar, la sesión queda cerrada
+// y la pantalla de confirmación lleva a la puerta de entrada.
+function pzDelAccEn() { return (typeof ME !== 'undefined' && ME && ME.lang === 'en'); }
+function pzDelAccAbrir() {
+  const zone = document.getElementById('delAccZone');
+  if (!zone) return;
+  const en = pzDelAccEn();
+  const word = en ? 'DELETE' : 'ELIMINAR';
+  const planActivo = (typeof ME !== 'undefined' && ME && ME.plan_status === 'active');
+  zone.innerHTML = `
+    <div style="margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff">
+      <p style="font-size:12.5px;color:var(--mut);line-height:1.6;margin-bottom:10px">${en
+        ? 'This deletes your account and everything Posty stores about your business: your profile, your posts and drafts, your photos and designs, your connections (Instagram, Google, TikTok) and your conversations with Posty. Anything already posted to your Instagram stays there — we don\'t touch it. We only keep, without your name or email, the minimum billing record the law requires us to keep. This can\'t be undone.'
+        : 'Esto borra tu cuenta y todo lo que Posty guarda de tu negocio: tu perfil, tus posteos y borradores, tus fotos y diseños, tus conexiones (Instagram, Google, TikTok) y tus conversaciones con Posty. Lo que ya salió en tu Instagram no se toca: queda publicado en tu cuenta. Solo conservamos, sin tu nombre ni tu email, el registro mínimo de facturación que la ley nos obliga a guardar. No se puede deshacer.'}</p>
+      ${planActivo ? `<p style="font-size:12.5px;font-weight:700;color:var(--navy);margin-bottom:10px">${en ? 'You have an active subscription: confirming cancels it, and you won\'t be charged again.' : 'Tenés una suscripción activa: al confirmar, se cancela y no se te vuelve a cobrar.'}</p>` : ''}
+      <div class="field" style="margin-bottom:10px"><label>${en ? `To confirm, type ${word}` : `Para confirmar, escribí ${word}`}</label><input id="delAccWord" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="${word}"></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn btn-danger" id="btnDelAccGo" type="button" disabled style="opacity:.45">${en ? 'Delete my account for good' : 'Eliminar mi cuenta para siempre'}</button>
+        <button class="btn btn-ghost btn-sm" id="btnDelAccCancel" type="button">${en ? 'Keep my account' : 'Mejor no'}</button>
+      </div>
+      <div class="err" id="delAccErr" style="display:none;margin-top:10px"></div>
+    </div>`;
+  const inp = document.getElementById('delAccWord');
+  const go = document.getElementById('btnDelAccGo');
+  if (inp && go) inp.addEventListener('input', () => {
+    const okWord = inp.value.trim().toUpperCase() === word;
+    go.disabled = !okWord;
+    go.style.opacity = okWord ? '1' : '.45';
+  });
+  const cancel = document.getElementById('btnDelAccCancel');
+  if (cancel) cancel.onclick = () => { zone.innerHTML = ''; };
+  if (go) go.onclick = pzDelAccEjecutar;
+  if (inp) inp.focus();
+}
+async function pzDelAccEjecutar() {
+  const en = pzDelAccEn();
+  const go = document.getElementById('btnDelAccGo');
+  const err = document.getElementById('delAccErr');
+  if (go) { go.disabled = true; go.textContent = en ? 'Deleting…' : 'Eliminando…'; }
+  try {
+    await api.post('/api/account/delete', { confirm: true });
+  } catch (e) {
+    if (err) {
+      err.style.display = 'block';
+      err.textContent = (e && e.data && (e.data.code === 'protected' || e.data.code === 'guest'))
+        ? (en ? 'This account can\'t be deleted from the app.' : 'Esta cuenta no se puede eliminar desde la app.')
+        : (en ? 'We couldn\'t delete your account. Please try again in a bit.' : 'No pudimos eliminar tu cuenta. Probá de nuevo en un rato.');
+    }
+    if (go) { go.disabled = false; go.textContent = en ? 'Delete my account for good' : 'Eliminar mi cuenta para siempre'; }
+    return;
+  }
+  pzDelAccListo(en);
+}
+function pzDelAccListo(en) {
+  // Sesión cerrada en el servidor por el propio endpoint: acá se limpia el
+  // estado local igual que al salir (doLogout) y se muestra la
+  // confirmación antes de volver a la puerta de entrada.
+  try { ME = null; } catch (e) {}
+  try { pzInicioSnapClear(); } catch (e) {}
+  try { PROFILE = null; } catch (e) {}
+  try { sessionStorage.removeItem('posta_return_to'); } catch (e) {}
+  try { localStorage.removeItem('pz-native-token'); } catch (e) {}
+  const ov = document.createElement('div');
+  ov.id = 'delAccOk';
+  ov.setAttribute('style', 'position:fixed;inset:0;z-index:9999;background:#F2F9FD;display:flex;align-items:center;justify-content:center;padding:24px');
+  ov.innerHTML = `<div style="max-width:420px;text-align:center">
+      <div style="font-size:22px;font-weight:800;color:#0A1E33;margin-bottom:10px">${en ? 'Your account was deleted' : 'Tu cuenta fue eliminada'}</div>
+      <p style="font-size:14px;color:#47617A;line-height:1.6;margin-bottom:20px">${en ? 'Everything about your business in Posty was erased, and your session is closed. Thanks for being here.' : 'Se borró todo lo de tu negocio en Posty y tu sesión quedó cerrada. Gracias por haber estado.'}</p>
+      <button class="btn btn-primary" id="delAccOkBtn" type="button">${en ? 'Got it' : 'Entendido'}</button>
+    </div>`;
+  document.body.appendChild(ov);
+  const b = document.getElementById('delAccOkBtn');
+  if (b) b.onclick = () => { try { ov.remove(); } catch (e) {} location.hash = '#/login'; if (typeof render === 'function') render(); };
+}
+
 function bindSettings() {
   // (ARMA TODO ítem 1) plan=error ya se mostró en ajustesView: limpiamos el
   // parámetro para que un refresh no resucite el aviso. Diferido a propósito:
@@ -735,6 +820,9 @@ function bindSettings() {
   else if (ajDeep) setTimeout(() => { try { ajFoldAbrir(ajDeep); } catch (e) {} }, 120);
   const ajBack = document.getElementById('ajBackBtn');
   if (ajBack) ajBack.onclick = () => { location.hash = '#/app/ajustes'; };
+  // (LOTE BORRADO-DE-CUENTA-EN-LA-APP) Botón «Eliminar mi cuenta» (Mi plan).
+  const btnDelAcc = document.getElementById('btnDelAcc');
+  if (btnDelAcc) btnDelAcc.onclick = pzDelAccAbrir;
   document.querySelectorAll('[data-ajnav]').forEach((b) => { b.onclick = () => { location.hash = '#/app/ajustes?' + b.dataset.ajnav + '=1'; }; });
   // (REDISEÑO SIMPLE RS-1 · mock v7) Vista plana: idioma + saldo.
   // Idioma: POST /api/settings/language y recarga (toda la UI localiza desde ME.lang).

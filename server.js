@@ -32043,6 +32043,111 @@ app.get('/api/data-deletion/status', (req, res) => {
   res.json({ confirmation_code: r.code, status: r.status, deleted_at: r.created_at });
 });
 
+// ---------- Borrado de cuenta iniciado por el usuario (Guideline 5.1.1(v)) ----------
+// (LOTE BORRADO-DE-CUENTA-EN-LA-APP) POST /api/account/delete — el dueño de
+// la cuenta la borra desde Ajustes → Mi plan → «Eliminar mi cuenta». Reusa
+// el criterio de datos de la maquinaria de baja de la casa (la cascada de
+// stressDeleteUser y la puerta de baja): se borra la fila de users y TODAS
+// las filas con user_id censadas en el esquema vivo, más los archivos de
+// media del usuario. Se conserva, anonimizado (user_id NULL, sin email ni
+// nombre), SOLO el evento 'payment_ok' — el registro mínimo de facturación
+// (plan + procesador + fecha, sin datos personales) — y sobreviven las
+// marcas anti-abuso que no cuelgan de user_id (ig_registry, trial_used,
+// trial_locks), como declara la política de privacidad (§1 y §6).
+// Guarda dura: las cuentas protegidas (12 casa ES · 138 casa EN · 150 demo
+// de revisión de tiendas) NO se borran desde la app, nunca.
+// Suscripciones activas: se cancelan en el procesador ANTES de borrar (la
+// de Posty y las de poderes contratados, por MP o por Stripe); si alguna
+// cancelación falla, el borrado se frena — nadie se queda sin cuenta y
+// cobrándose igual (mismo criterio fail-closed que /api/billing/cancel).
+const ACCOUNT_DELETE_PROTECTED = [12, 138, 150];
+function deleteAccountCascade(uid) {
+  const summary = {};
+  // Archivos de media del usuario (posteos + biblioteca): fuera del disco.
+  const mediaFiles = new Set();
+  const addFile = (f) => { if (f && typeof f === 'string' && f.startsWith('/media/')) mediaFiles.add(path.basename(f)); };
+  try {
+    const postCols = db.prepare('PRAGMA table_info(posts)').all().map(c => c.name);
+    const pathCols = ['image_path', 'carousel_paths', 'ig_cover_path', 'video_path'].filter(c => postCols.includes(c));
+    if (pathCols.length) {
+      const rows = db.prepare(`SELECT ${pathCols.join(', ')} FROM posts WHERE user_id = ?`).all(uid);
+      for (const r of rows) for (const c of pathCols) {
+        const v = r[c]; if (!v) continue;
+        if (c === 'carousel_paths') { try { (JSON.parse(v) || []).forEach(addFile); } catch (e) {} }
+        else addFile(v);
+      }
+    }
+  } catch (e) {}
+  try {
+    const rows = db.prepare('SELECT file_path FROM assets WHERE user_id = ?').all(uid);
+    for (const r of rows) addFile(r.file_path);
+  } catch (e) {}
+  // Versiones de posteos: cuelgan de post_id, no de user_id.
+  try { const n = db.prepare('DELETE FROM post_versions WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)').run(uid).changes; if (n) summary.post_versions = n; } catch (e) {}
+  // Facturación: el evento de pago se anonimiza y se conserva; el resto de
+  // los eventos del usuario se borra con la cuenta (censo de abajo).
+  try { db.prepare("UPDATE events SET user_id = NULL, session_id = '' WHERE user_id = ? AND name = 'payment_ok'").run(uid); } catch (e) {}
+  // Espacios vinculados: la cuenta deja de existir como espacio y como login.
+  try { const n = db.prepare('DELETE FROM login_spaces WHERE login_user_id = ? OR space_user_id = ?').run(uid, uid).changes; if (n) summary.login_spaces = n; } catch (e) {}
+  // Cascada por censo del esquema vivo: toda tabla con columna user_id.
+  let tables = [];
+  try { tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map(r => r.name); } catch (e) {}
+  for (const t of tables) {
+    if (t === 'users' || t === 'sessions') continue;
+    let cols = [];
+    try { cols = db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name); } catch (e) {}
+    if (!cols.includes('user_id')) continue;
+    try { const n = db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(uid).changes; if (n) summary[t] = n; } catch (e) {}
+  }
+  // Sesiones: ninguna sesión de esta cuenta sobrevive, en ningún
+  // dispositivo. El JSON de sesión trae "userId":<uid> seguido de ',' o
+  // '}' — el patrón exacto evita tocar la sesión de otro uid parecido.
+  try { db.prepare("DELETE FROM sessions WHERE sess LIKE '%\"userId\":' || ? || ',%' OR sess LIKE '%\"userId\":' || ? || '}'").run(uid, uid); } catch (e) {}
+  // La fila de la cuenta, al final.
+  try { summary.users = db.prepare('DELETE FROM users WHERE id = ?').run(uid).changes; } catch (e) {}
+  for (const f of mediaFiles) { try { fs.unlinkSync(path.join(MEDIA_DIR, f)); } catch (e) {} }
+  return summary;
+}
+app.post('/api/account/delete', requireAuth, express.json(), async (req, res) => {
+  const uid = Number(req.session.userId);
+  if (ACCOUNT_DELETE_PROTECTED.includes(uid)) {
+    return res.status(403).json({ ok: false, code: 'protected', error: 'Esta cuenta no se puede eliminar desde la app.' });
+  }
+  if (!req.body || req.body.confirm !== true) {
+    return res.status(400).json({ ok: false, error: 'Falta la confirmación del borrado.' });
+  }
+  const user = db.prepare('SELECT id, plan_status, mp_preapproval_id, stripe_subscription_id, referred_by, is_guest FROM users WHERE id = ?').get(uid);
+  if (!user) return res.status(404).json({ ok: false, error: 'La cuenta ya no existe.' });
+  if (user.is_guest) {
+    return res.status(403).json({ ok: false, code: 'guest', error: 'Esta cuenta no se puede eliminar desde la app.' });
+  }
+  // Suscripciones activas: primero se cancelan en el procesador; si alguna
+  // falla, el borrado se frena y la cuenta queda intacta.
+  try {
+    if (user.mp_preapproval_id && mp.mpConfigured()) await mp.cancelSubscription(user.mp_preapproval_id);
+    if (user.stripe_subscription_id && stripeBilling.stripeConfigured()) await stripeBilling.stripeClient().subscriptions.cancel(user.stripe_subscription_id);
+    let poderes = [];
+    try { poderes = db.prepare("SELECT ref, rail FROM poderes_contratados WHERE user_id = ? AND estado = 'active'").all(uid); } catch (e) {}
+    for (const p of poderes) {
+      if (!p.ref) continue;
+      if (p.rail === 'mp' && mp.mpConfigured()) await mp.cancelSubscription(p.ref);
+      else if (p.rail === 'stripe' && stripeBilling.stripeConfigured()) await stripeBilling.stripeClient().subscriptions.cancel(p.ref);
+    }
+  } catch (e) {
+    console.error('[account-delete] cancelación de suscripción falló:', e.message);
+    return res.status(502).json({ ok: false, error: 'No pudimos cancelar tu suscripción. Probá de nuevo en unos minutos — tu cuenta no se borró.' });
+  }
+  let summary;
+  try { summary = deleteAccountCascade(uid); }
+  catch (e) { console.error('[account-delete] cascada falló:', e.message); return res.status(500).json({ ok: false, error: 'No pudimos eliminar tu cuenta. Probá de nuevo en un rato.' }); }
+  // Registro anónimo del borrado (la misma tabla de los pedidos de Meta).
+  try { db.prepare('INSERT INTO deletion_requests (code, meta_user_id, status) VALUES (?, ?, ?)').run(crypto.randomBytes(8).toString('hex'), '', 'done'); } catch (e) {}
+  // Referidos: si esta cuenta vino por un referido, su descuento se revalida.
+  try { if (user.referred_by) revalidateReferralDiscount(user.referred_by).catch(() => {}); } catch (e) {}
+  console.log(`[account-delete] uid=${uid} borrado: ${JSON.stringify(summary)}`);
+  req.session.destroy(() => res.json({ ok: true }));
+});
+
 // ---------- Desautorización de la app (Deauthorize callback de Meta) ----------
 // URL para el panel de Meta (Settings → Basic → Deauthorize callback URL):
 //   https://postycommunitymanager.com/api/meta/deauthorize
@@ -51554,7 +51659,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1488';
+const BUILD_ID = '20261105-v1489';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
