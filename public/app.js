@@ -300,9 +300,17 @@ function mv(src, w) {
   return src.replace(/\.(jpe?g|png)$/i, '@' + w + '.webp');
 }
 window.__imgFb = function (el) {
-  if (!el || el.dataset.fbk) return;
-  el.dataset.fbk = '1';
-  if (el.dataset.full) el.src = el.dataset.full;
+  if (!el) return;
+  if (!el.dataset.fbk) {
+    el.dataset.fbk = '1';
+    if (el.dataset.full && el.dataset.full !== el.getAttribute('src')) { el.src = el.dataset.full; return; }
+  }
+  // (LOTE CAMBIO-CUENTA · 2/12) Segundo escalón, como el del ancla: si
+  // la maestra también falla (o era la misma URL), la imagen sale del
+  // DOM — jamás queda el icono roto («?») del navegador en la grilla
+  // ni en ninguna superficie. La tile conserva su fondo y su glyph.
+  try { el.style.display = 'none'; el.classList.add('hf-img-rota'); } catch (e) {}
+  try { const c = el.closest ? (el.closest('.hf-tile') || el.closest('.hf-cell')) : null; if (c) c.classList.add('hf-cell-sinimg'); } catch (e) {}
 };
 // (EDITAR-POSTEO · 4/11) Segundo escalón para la miniatura del ancla:
 // si la variante @240 no existe (imágenes viejas: 404) cae a la
@@ -444,11 +452,15 @@ function pzCacheGet(url) {
   if (e.user !== PZ_CACHE_USER) { delete PZ_GET_CACHE[k]; return null; }
   return e.data;
 }
-function pzCachePut(url, data) {
+function pzCachePut(url, data, user) {
   // (v928) Cada entrada lleva su dueño (la identidad vigente al pedirla):
   // sin dueño, una lectura tras un cambio de cuenta serviría los datos
   // de la cuenta anterior.
-  try { PZ_GET_CACHE[pzCacheKey(url)] = { at: Date.now(), data, user: PZ_CACHE_USER }; } catch (e) {}
+  // (LOTE CAMBIO-CUENTA · 2/12) El dueño es el de AL PEDIRLA, no el de
+  // al llegar la respuesta: una respuesta en vuelo de la cuenta
+  // anterior que aterriza tras el cambio se estampaba con la identidad
+  // nueva y la caché servía el perfil ajeno como propio.
+  try { PZ_GET_CACHE[pzCacheKey(url)] = { at: Date.now(), data, user: (user !== undefined ? user : PZ_CACHE_USER) }; } catch (e) {}
 }
 function pzCacheClone(data) {
   // La vista recibe una copia: si muta el payload, la caché queda limpia.
@@ -554,7 +566,13 @@ const api = {
     if (pzCacheable(u)) {
       const hit = pzCacheGet(u);
       if (hit !== null && hit !== undefined) return Promise.resolve(pzCacheClone(hit));
-      return api.req('GET', u).then((d) => { pzCachePut(u, d); return d; });
+      // (LOTE CAMBIO-CUENTA · 2/12) La identidad se captura AL PEDIR:
+      // si la cuenta cambió mientras la respuesta viajaba, esa
+      // respuesta NO entra a la caché (su llamador la consume bajo
+      // sus propias guardias, pero no queda guardada como de la
+      // cuenta nueva).
+      const userAlPedir = PZ_CACHE_USER;
+      return api.req('GET', u).then((d) => { if (PZ_CACHE_USER === userAlPedir) pzCachePut(u, d, userAlPedir); return d; });
     }
     return api.req('GET', u);
   },
@@ -3627,7 +3645,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1484';
+const PZ_BUILD = '20261105-v1485';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -13934,10 +13952,19 @@ async function paintSidePosty(profOverride) {
     // paintDrawerIdent con /api/assets. Sin pic no hay nada que repintar.
     if (!prof && !picSrc && !isHouse && typeof ME !== 'undefined' && ME && !window.__pzSidePostyProfPendiente) {
       window.__pzSidePostyProfPendiente = true;
+      // (LOTE CAMBIO-CUENTA · 2/12) La cuenta dueña de ESTE pedido: si
+      // la sesión cambia mientras el perfil viaja, la respuesta no se
+      // guarda ni se repinta (este fill estampaba el perfil de la
+      // cuenta anterior como de la nueva en la ventana del cambio —
+      // ME ya era la nueva pero PROFILE todavía la anterior, y el
+      // Inicio fresco de la cuenta destino se componía con ese
+      // perfil ajeno: el @ y los conteos de la otra en su encabezado).
+      let uidSide = null;
+      try { uidSide = pzProfUid(); } catch (e) {}
       try {
         const hp = await api.get('/api/home/profile').catch(() => null);
         window.__pzSidePostyProfPendiente = false;
-        if (hp && hp.pic) {
+        if (hp && hp.pic && String((typeof pzProfUid === 'function' ? pzProfUid() : null) || '') === String(uidSide || '')) {
           try { if (typeof pzCurProfSet === 'function') pzCurProfSet(hp); } catch (e) {}
           try { if (typeof pzHomeProfSet === 'function') pzHomeProfSet(hp); } catch (e) {}
           try { paintSidePosty(hp); } catch (e) {}
@@ -31755,9 +31782,24 @@ let HF_CUR_PROF_UID = null; // (v928) dueño de HF_CUR_PROF
 // sin dueño, sin perfil (la vista cae al kit / a la lectura fresca).
 function pzProfUid() { try { return (typeof ME !== 'undefined' && ME && (ME.id || ME.email || ME.username)) || null; } catch (e) { return null; } }
 function pzProfUsable(storedUid) { try { const me = pzProfUid(); return !!me && storedUid !== null && storedUid !== undefined && String(storedUid) === String(me); } catch (e) { return false; } }
-function pzHomeProfSet(payload) { try { HOME_PROF = payload || null; HOME_PROF_UID = pzProfUid(); } catch (e) { HOME_PROF = payload || null; } }
+// (LOTE CAMBIO-CUENTA · 2/12) Un payload de perfil es AJENO si su
+// @ no es el de la cuenta vigente (PROFILE.ig_username): los setters
+// lo rechazan en el punto único — cualquier corrida tardía de la
+// cuenta anterior (el ciclo vivo, el fill de la barra lateral, un
+// inicioView en vuelo) dejaba su perfil guardado como de la nueva,
+// y el encabezado de la cuenta destino amanecía con el @ y los
+// conteos de la otra (visto en la suite: A con el perfil de B).
+function pzProfPayloadAjeno(payload) {
+  try {
+    const u = String((payload && payload.username) || '').replace(/^@/, '').toLowerCase();
+    if (!u) return false;
+    const mine = String((typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_username) || '').replace(/^@/, '').toLowerCase();
+    return !!mine && u !== mine;
+  } catch (e) { return false; }
+}
+function pzHomeProfSet(payload) { try { if (pzProfPayloadAjeno(payload)) return; HOME_PROF = payload || null; HOME_PROF_UID = pzProfUid(); } catch (e) { HOME_PROF = payload || null; } }
 function pzHomeProfGet() { try { return pzProfUsable(HOME_PROF_UID) ? HOME_PROF : null; } catch (e) { return null; } }
-function pzCurProfSet(payload) { try { HF_CUR_PROF = payload || null; HF_CUR_PROF_UID = pzProfUid(); } catch (e) { HF_CUR_PROF = payload || null; } }
+function pzCurProfSet(payload) { try { if (pzProfPayloadAjeno(payload)) return; HF_CUR_PROF = payload || null; HF_CUR_PROF_UID = pzProfUid(); } catch (e) { HF_CUR_PROF = payload || null; } }
 function pzCurProfGet() { try { return pzProfUsable(HF_CUR_PROF_UID) ? HF_CUR_PROF : null; } catch (e) { return null; } }
 // (Tanda feed 5) Estado de la home: pestaña activa del perfil
 // (Publicaciones · Reels · Etiquetados), espejo «Ver como visitante»,
@@ -31826,11 +31868,16 @@ function hfLiveDropTile(t, liveSet, cutoffMs) {
 // segundo plano y puede completar). fetch crudo a propósito (no
 // api.get): un 401 acá NO debe rebotar al login como hace api.req;
 // solo significa «sin revalidación».
-let HF_VERDICT = null; // { at, promise, v }
+let HF_VERDICT = null; // { at, promise, v, uid }
 function hfLiveGridVerdict() {
   const now = Date.now();
-  if (HF_VERDICT && (now - HF_VERDICT.at) < 45000) return HF_VERDICT.promise;
-  const entry = { at: now, v: null, promise: null };
+  // (LOTE CAMBIO-CUENTA · 2/12) El veredicto es DE UNA CUENTA: la
+  // entrada guarda su uid y una entrada de otra cuenta no se reusa
+  // jamás (antes el veredicto de la cuenta anterior podía filtrar la
+  // grilla de la nueva tras un cambio de cuenta).
+  const uid = (typeof ME !== 'undefined' && ME && ME.id) || null;
+  if (HF_VERDICT && HF_VERDICT.uid === uid && (now - HF_VERDICT.at) < 45000) return HF_VERDICT.promise;
+  const entry = { at: now, v: null, promise: null, uid };
   entry.promise = (async () => {
     const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     const to = setTimeout(() => { try { if (ctl) ctl.abort(); } catch (e) {} }, 12000);
@@ -31889,9 +31936,16 @@ async function hfLiveGridLatePaint() {
   if (HF_GRID_LATE.busy) return;
   try { if (!document.getElementById('hfGridSlot')) return; } catch (e) { return; }
   HF_GRID_LATE.busy = true;
+  // (LOTE CAMBIO-CUENTA · 2/12) La corrida es de la cuenta que la
+  // abrió: si la sesión cambió en el medio, esta pintura tardía no
+  // re-rinde nada (era la tercera pintura que re-pintaba el
+  // encabezado entero sobre el Inicio recién pintado de la otra
+  // cuenta y lo dejaba duplicado unos segundos).
+  const uid0 = (typeof ME !== 'undefined' && ME && ME.id) || null;
   try {
     const verdict = await hfLiveGridVerdict();
     try { if (!document.getElementById('hfGridSlot')) return; } catch (e) { return; }
+    if (((typeof ME !== 'undefined' && ME && ME.id) || null) !== uid0) return;
     if (!verdict.complete) {
       HF_GRID_LATE.tries++;
       if (HF_GRID_LATE.tries <= 10) setTimeout(() => { try { hfLiveGridLatePaint(); } catch (e) {} }, 8000);
@@ -34599,6 +34653,13 @@ function pzReferidosIntencion() {
 }
 async function inicioView() {
   try { await pzRevalidateIdentity(); } catch (e) {}
+  // (LOTE CAMBIO-CUENTA · 2/12) La cuenta dueña de ESTA corrida: si la
+  // sesión cambia mientras los datos viajan, las respuestas de esta
+  // corrida no se aplican al perfil vigente (una corrida tardía de la
+  // cuenta anterior dejaba su perfil estampado como de la nueva vía
+  // pzHomeProfSet, que sella con el ME del momento de aplicar).
+  let pzUidInicio = null;
+  try { pzUidInicio = pzProfUid(); } catch (e) {}
   const tz = pcTz();
   // LOTE VELOCIDAD: posts y ensure son independientes: un solo viaje en
   // paralelo en vez de dos en serie (los flags se calculan abajo igual).
@@ -34705,7 +34766,7 @@ async function inicioView() {
   // Instagram (o el kit de nacimiento si la cuenta es nueva/vacía). El
   // servidor nunca inventa: lo que no leyó, el encabezado lo omite.
   let prof = pzHomeProfGet();
-  try { if (hpRes && hpRes.ok) { prof = hpRes; pzHomeProfSet(hpRes); } } catch (e) {}
+  try { if (hpRes && hpRes.ok && String(pzProfUid() || '') === String(pzUidInicio || '')) { prof = hpRes; pzHomeProfSet(hpRes); } } catch (e) {}
   // (v457 · TIRA DE NIVEL) El tallo vivo de Posty: mismo endpoint y mismo
   // modulo que el tallo del website (niveles.js via /api/oficina/nivel).
   // Si falla o es visitante, no hay tira: la pantalla sigue igual, y la
@@ -37807,7 +37868,10 @@ function pzNombreAjustar() {
 /* ---------- LOTE CAMBIO-CUENTA · cambiar de espacio desde el encabezado ----------
    El nombre del perfil espejo es la puerta: si el login tiene más de un
    espacio, el encabezado gana un chevron y al tocarlo se abre la hoja de
-   cuentas; elegir otra cambia la sesión entera y recarga en su Inicio. */
+   cuentas; elegir otra cambia la sesión entera EN EL LUGAR y pinta el
+   Inicio de la cuenta destino desde su foto guardada, sin recargar
+   (LOTE CAMBIO-CUENTA-EN-EL-LUGAR · 2/12: antes recargaba el documento
+   entero y el cambio era un reinicio con pantalla de arranque). */
 let PZ_SPACES = null;
 let PZ_SPACES_PROMISE = null;
 function pzSpacesCargar() {
@@ -37835,6 +37899,11 @@ if (typeof window !== 'undefined' && !window.__pzSpacesDelegado) {
   });
 }
 async function pzSpacesAplicar() {
+  // (LOTE CAMBIO-CUENTA · 2/12) La lista se pre-carga al pintar el
+  // encabezado: cuando el dueño toca, la hoja abre al instante en vez
+  // de esperar este viaje (el delay de apertura que se veía en la
+  // grabación del 2/12).
+  try { pzSpacesCargar(); } catch (e) {}
   const spaces = await pzSpacesCargar();
   if (!spaces || spaces.length < 2) return;
   const u = document.querySelector('#inicioView .hf-user');
@@ -37877,16 +37946,52 @@ async function pzSpacesAbrir() {
     btn.onclick = () => pzSpacesCambiar(parseInt(btn.getAttribute('data-space'), 10));
   });
 }
+let PZ_SPACES_SWITCHING = false;
 async function pzSpacesCambiar(uid) {
-  if (!uid) return;
+  if (!uid || PZ_SPACES_SWITCHING) return;
+  PZ_SPACES_SWITCHING = true;
+  // (LOTE CAMBIO-CUENTA · 2/12) La hoja se cierra EN EL TOQUE: nada de
+  // esperar el viaje con la hoja congelada a la vista.
+  pzSpacesCerrar();
   try {
     const r = await fetch('/api/spaces/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: uid }) });
     const d = await r.json().catch(() => null);
-    if (!r.ok || !d || !d.ok) { pzSpacesCerrar(); return; }
-    PZ_SPACES = null; PZ_SPACES_PROMISE = null;
-    try { location.hash = '#/app/inicio'; } catch (e) {}
-    location.reload();
-  } catch (e) { pzSpacesCerrar(); }
+    if (!r.ok || !d || !d.ok) return;
+    // CAMBIO EN EL LUGAR (antes: recarga completa del documento —
+    // el reinicio con la pantalla azul de arranque ~2 s que el dueño
+    // grabó el 2/12). La sesión del servidor ya cambió; acá se
+    // intercambia el contexto del cliente y se re-pinta Inicio UNA
+    // sola vez: render() encuentra la foto guardada de la cuenta
+    // destino (pzInicioSnapGet, clave por ME.id) y la pinta al
+    // instante, mientras inicioView() refresca por detrás como en
+    // cualquier entrada tibia. Sin recarga: el documento, su JS y
+    // window sobreviven al cambio.
+    if (d && Array.isArray(d.spaces)) { PZ_SPACES = d.spaces; PZ_SPACES_PROMISE = null; }
+    else if (Array.isArray(PZ_SPACES)) { PZ_SPACES = PZ_SPACES.map((s) => Object.assign({}, s, { current: Number(s.user_id) === Number(uid) })); }
+    // Lo de la cuenta anterior no sirve — pero las fotos locales de
+    // Inicio (pz_inicio_snap_v1:*, una por cuenta) NO se tocan: son
+    // justamente lo que pinta al instante la cuenta destino.
+    try { pzCacheClear(); } catch (e) {}
+    try { HOME_PROF = null; HOME_PROF_UID = null; HF_CUR_PROF = null; HF_CUR_PROF_UID = null; } catch (e) {}
+    try { HF_VERDICT = null; HF_GRID_LATE.busy = false; HF_GRID_LATE.tries = 0; HF_TILES = []; HF_LIVE.snap = null; HF_LIVE.pending = null; HF_LIVE.lastFetch = 0; } catch (e) {}
+    try { sessionStorage.removeItem('pzVentyCasa'); } catch (e) {} // la puerta de la casa se re-evalúa para ESTA cuenta
+    // Sesión fresca de la cuenta destino (ME/PROFILE/SETTINGS/ASSETS
+    // + el reseteo de identidad que refreshSession ya hace). Se
+    // VERIFICA que la identidad quedó en la cuenta destino: si una
+    // lectura en vuelo todavía devuelve la anterior, se reintenta —
+    // el cambio no se da por hecho hasta que ME es la cuenta tocada.
+    for (let i = 0; i < 3; i++) {
+      try { if (typeof refreshSession === 'function') await refreshSession(true); } catch (e) {}
+      if (typeof ME !== 'undefined' && ME && Number(ME.id) === Number(uid)) break;
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    try { if (typeof pzVentyPuertaKick === 'function') pzVentyPuertaKick(); } catch (e) {}
+    let destinoInicio = false;
+    try { destinoInicio = ((location.hash || '').split('?')[0] === '#/app/inicio'); } catch (e) {}
+    if (destinoInicio) { try { if (typeof render === 'function') await render(); } catch (e) {} }
+    else { try { location.hash = '#/app/inicio'; } catch (e) {} } // el hashchange rinde una sola vez
+  } catch (e) {}
+  finally { PZ_SPACES_SWITCHING = false; }
 }
 
 function bindSubir() {
@@ -40236,6 +40341,11 @@ async function hfLiveTick(force) {
   if (!force && now - HF_LIVE.lastFetch < 40000) return;
   if (force && now - HF_LIVE.lastFetch < 10000) return;
   HF_LIVE.busy = true;
+  // (LOTE CAMBIO-CUENTA · 2/12) La corrida es de la cuenta que la
+  // abrió: si la sesión cambió mientras leía, no compone ni aplica
+  // nada (su job parcheaba el encabezado y la grilla de la otra).
+  let hfUidTick = null;
+  try { hfUidTick = pzProfUid(); } catch (e) {}
   try {
     let [allPosts, hp, pubPosts] = await Promise.all([
       api.get('/api/posts').catch(() => null),
@@ -40243,6 +40353,7 @@ async function hfLiveTick(force) {
       api.get('/api/posts?status=published').catch(() => null),
     ]);
     HF_LIVE.lastFetch = Date.now();
+    if (String((typeof pzProfUid === 'function' ? pzProfUid() : null) || '') !== String(hfUidTick || '')) return;
     if (!Array.isArray(allPosts)) return;
     allPosts = hfMergePostsAll(allPosts, pubPosts);
     const prof = (hp && hp.ok) ? hp : HF_CUR_PROF;

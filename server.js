@@ -1022,6 +1022,32 @@ app.use(
     cookie: { sameSite: 'lax', maxAge: 365 * 24 * 3600 * 1000, httpOnly: true, secure: ['1', 'true'].includes(String(process.env.COOKIE_SECURE || '').toLowerCase())  },
   })
 );
+// (LOTE CAMBIO-CUENTA · 2/12) Registro de cambios de cuenta por
+// sesión. Con rolling:true, TODO pedido re-guarda su copia de la
+// sesión al responder: un pedido largo de la cuenta anterior (la
+// lectura del perfil tarda segundos) que termina DESPUÉS del cambio
+// re-guardaba su copia vieja y REVERTÍA el userId — la app «volvía»
+// a la cuenta anterior sola (la grabación del dueño, 2/12). El
+// handler de switch anota el cambio acá con su marca de tiempo
+// (pzFlipAt, que viaja en la propia sesión) y este middleware impone
+// la cuenta del último cambio sobre cualquier copia sin la marca o
+// con la marca vieja. Las copias viejas en vuelo quedan corregidas
+// al primer pedido que tocan y su propio re-guardado ya converge.
+const PZ_SESSION_FLIPS = new Map(); // sessionID -> { userId, loginUserId, at }
+app.use((req, res, next) => {
+  try {
+    const f = req.sessionID ? PZ_SESSION_FLIPS.get(req.sessionID) : null;
+    if (f && req.session) {
+      if (Number(req.session.pzFlipAt || 0) < f.at) {
+        req.session.userId = f.userId;
+        req.session.loginUserId = f.loginUserId;
+        req.session.pzFlipAt = f.at;
+      }
+      if (Date.now() - f.at > 10 * 60 * 1000) PZ_SESSION_FLIPS.delete(req.sessionID);
+    }
+  } catch (e) {}
+  next();
+});
 app.use('/media', express.static(MEDIA_DIR, {
   // Los nombres de archivo son únicos por generación (el contenido bajo
   // un nombre nunca cambia): caché larga e inmutable → el Schedule y las
@@ -30546,8 +30572,21 @@ app.post('/api/spaces/switch', requireAuth, (req, res) => {
   if (!u || u.is_guest) return res.status(404).json({ ok: false, error: 'espacio_invalido' });
   req.session.userId = target;
   req.session.loginUserId = loginId;
-  if (typeof req.session.save === 'function') req.session.save(() => {});
-  res.json({ ok: true, current_user_id: target, spaces: pzEspaciosDe(loginId, target) });
+  // (LOTE CAMBIO-CUENTA · 2/12) El cambio queda anotado en el
+  // registro por sesión (ver PZ_SESSION_FLIPS tras el middleware de
+  // sesión): ninguna copia vieja re-guardada por un pedido en vuelo
+  // puede revertirlo.
+  try {
+    const flipAt = Date.now();
+    req.session.pzFlipAt = flipAt;
+    if (req.sessionID) PZ_SESSION_FLIPS.set(req.sessionID, { userId: target, loginUserId: loginId, at: flipAt });
+  } catch (e) {}
+  // (LOTE CAMBIO-CUENTA · 2/12) La respuesta sale DESPUÉS de guardar
+  // la sesión: responder antes dejaba una ventana en la que el
+  // refresco inmediato del cliente leía la sesión anterior y el
+  // cambio «no pasaba» (la app quedaba en la cuenta vieja).
+  if (typeof req.session.save === 'function') req.session.save(() => { res.json({ ok: true, current_user_id: target, spaces: pzEspaciosDe(loginId, target) }); });
+  else res.json({ ok: true, current_user_id: target, spaces: pzEspaciosDe(loginId, target) });
 });
 app.get('/api/admin/spaces', requireAdminToken, (req, res) => {
   const loginId = parseInt(req.query.login_user_id, 10) || 0;
@@ -51449,7 +51488,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1484';
+const BUILD_ID = '20261105-v1485';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
