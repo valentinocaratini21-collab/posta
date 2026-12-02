@@ -773,6 +773,7 @@ const BANNED_PHRASES = [
   'del pais',
   'las mejores herramientas',
   'las mejores soluciones',
+  'solucion perfecta', // SOLUCIÓN PERFECTA (Juli, 2026-12-02 — id 848 real, cuenta demo 150: «En Café Aroma tenemos la solución perfecta: nuestro combo para llevar» pasaba captionPasses limpio, ok=true verificado contra HEAD v1491). Es lenguaje corporativo de folleto — el cerebro prohíbe «soluciones» — y no dice NADA del negocio: la forma humana es el hecho («medialunas recién horneadas y café de especialidad, listo para llevar»). Entrada SIN acentos, como toda la lista (match NFD): matchea «la/una solución perfecta» en cualquier posición.
   'sin competencia',
 ];
 

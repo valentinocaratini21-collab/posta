@@ -499,5 +499,28 @@ ok('control: «el objetivo del día» no es el rótulo del brief', () => {
   assert.strictEqual(chk.ok, true, chk.reason);
 });
 
+console.log('== (u) Solución perfecta: corporativo de folleto (id 848 real, 2026-12-02) ==');
+ok('id 848 real: «tenemos la solución perfecta» se rechaza', () => {
+  const cap = '¿Cuántas veces te quedaste sin tiempo para el desayuno? ⏰\nEn Café Aroma tenemos la solución perfecta: nuestro combo para llevar a las oficinas. Medialunas recién horneadas y un café de especialidad que te despierta el día. \nPedí el tuyo por DM y hacé que tu mañana sea más rica.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/quemada|frase/i.test(chk.reason), chk.reason);
+});
+ok('variante: «una solución perfecta para vos» también se rechaza', () => {
+  const cap = '¿Sin tiempo para el desayuno? ⏰\nTenemos una solución perfecta para vos: el combo para llevar, listo en minutos.\nPedí el tuyo por DM y arrancá el día con medialunas recién horneadas.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, false);
+});
+ok('control: la reescritura del 848 con el hecho concreto pasa', () => {
+  const cap = '¿Cuántas veces te quedaste sin tiempo para el desayuno? ⏰\nEn Café Aroma el combo para llevar sale listo en minutos: medialunas recién horneadas y un café de especialidad.\nPedí el tuyo por DM y pasá a buscarlo de camino a la oficina.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: «la solución» suelta, sin «perfecta», no es el cliché', () => {
+  const cap = '¿Se te rompió el cierre del local? La solución fue simple: lo cambiamos en el día y seguimos horneando.\nPasá por el local hoy y probá las medialunas recién horneadas.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
