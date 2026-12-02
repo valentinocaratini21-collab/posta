@@ -427,6 +427,7 @@ const studyCompetitorsMod = require('./study-competitors'); // ESTUDIO-PROFUNDO 
 const igFollows = require('./ig-follows');
 const igMedia = require('./ig-media');
 const igProfile = require('./ig-profile'); // REDISEÑO RS-3 · FEED REAL: perfil por API (foto/bio/números)
+const igCoverSync = require('./ig-cover-sync'); // LOTE PORTADA-ESPEJO: la portada vigente de IG de los videos publicados, sincronizada en el refresco de la home
 const feedReconcile = require('./feed-reconcile');
 const ideasMod = require('./ideas');
 const gridPattern = require('./grid-pattern');
@@ -30195,6 +30196,13 @@ async function homeProfileReadAndStore(uid, handle) {
       verifiedSource = r.source;
     }
   } catch (e) { /* se queda el embed */ }
+  // (LOTE PORTADA-ESPEJO) Los ítems oficiales de esta lectura se
+  // conservan para la sincronización de portadas de más abajo: su
+  // thumbnail_url de video es la portada que el dueño eligió en
+  // Instagram para su grilla, y la celda del publicado tiene que
+  // reflejarla (la fila local sola no la conoce: pinta su portada
+  // local o el primer frame).
+  let officialCovers = null;
   // (LOTE FEED-ORDEN-COMPLETO · 4/11) El embed es UNA página sin
   // paginación: con carruseles se llena de hijos y los posteos viejos
   // quedan afuera (caso real @posty.communitymanager: 12 posteos, el
@@ -30214,6 +30222,7 @@ async function homeProfileReadAndStore(uid, handle) {
     const s = getSettings(uid);
     if (data && data.ok && Array.isArray(data.posts) && s && s.ig_user_id && s.ig_access_token) {
       const official = await igMedia.fetchOfficialMedia({ igUserId: s.ig_user_id, accessToken: s.ig_access_token, expectedHandle: handle });
+      if (Array.isArray(official) && official.length) officialCovers = official;
       if (Array.isArray(official) && official.length) {
         const merged = igMedia.mergeOfficialPosts(data.posts, official);
         if (merged.added) {
@@ -30318,6 +30327,24 @@ async function homeProfileReadAndStore(uid, handle) {
         console.log(`[feed-reconcile] user ${uid} @${handle}: archivados_ext=${rec.archived || 0} restaurados=${rec.restored || 0} (grilla leída ${rec.seen}/${rec.total}${rec.skipped ? ' · ' + rec.skipped : ''})`);
       }
     } catch (e) { /* la reconciliación nunca frena la home */ }
+    // (LOTE PORTADA-ESPEJO) Portada espejo de los videos publicados:
+    // la misma lectura oficial que completó la grilla trae el
+    // thumbnail_url vigente de cada media — para un reel/video es la
+    // portada que el dueño eligió en Instagram. Se sincroniza a la
+    // fila local (posts.ig_cover_path, localizada en /media) en ESTA
+    // cadencia — la del refresco de la home: abrir Inicio, pull-to-
+    // refresh o vencimiento del snapshot — sin llamadas nuevas a la
+    // API y re-descargando solo las portadas cuya URL cambió. Así,
+    // si el dueño cambia la portada en IG, al abrir Posty la grilla
+    // ya la refleja; él no hace nada en la app. Fail-safe: sin media
+    // oficial o con cualquier fallo, las filas quedan como estaban
+    // y la grilla pinta el material local de siempre.
+    try {
+      if (officialCovers && officialCovers.length) {
+        const cs = await igCoverSync.syncPublishedCovers(db, uid, officialCovers, { mediaDir: MEDIA_DIR, handle: payload.username || handle });
+        if (cs && cs.updated) console.log(`[portada-espejo] user ${uid} @${handle}: portadas IG aplicadas=${cs.updated} (leídas=${cs.seen} parejas=${cs.matched} ya_vigentes=${cs.fresh} fallidas=${cs.failed})`);
+      }
+    } catch (e) { /* la portada espejo nunca frena la home */ }
   }
   return payload;
 }
@@ -51488,7 +51515,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1485';
+const BUILD_ID = '20261105-v1486';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

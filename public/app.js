@@ -3645,7 +3645,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1485';
+const PZ_BUILD = '20261105-v1486';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -30320,6 +30320,18 @@ function hfFollowerHTML(p, opts) {
 // 'frame@<seg>') de la del director — solo la del dueño se puede quitar
 // desde el detalle y el director no la pisa.
 function hfCoverState(p) {
+  // (LOTE PORTADA-ESPEJO) Posteo de video YA PUBLICADO con portada de
+  // Instagram sincronizada (ig_cover_path): manda la de IG — es la que
+  // el dueño eligió en Instagram para su grilla y la grilla de Posty
+  // es su espejo (dueño 2026-12-01: cambió la portada del reel en IG y
+  // acá seguía el principio del video). El encuadre guardado
+  // (cover_pos) es de la portada local: la de IG va centrada. Todo lo
+  // NO publicado sigue con su portada local de siempre, incluida la
+  // elegida en la app con el selector de cuadros (frame@).
+  const igPath = String((p && p.ig_cover_path) || '');
+  if (igPath && p && p.status === 'published') {
+    return { has: true, path: igPath, origin: 'ig', pos: 50, user: false, ig: true };
+  }
   const path = String((p && p.cover_path) || '');
   const origin = String((p && p.cover_origin) || '');
   let pos = (p && p.cover_pos !== null && p.cover_pos !== undefined && p.cover_pos !== '') ? Number(p.cover_pos) : NaN;
