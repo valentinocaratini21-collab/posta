@@ -1266,7 +1266,14 @@ function pzShellHeadHTML(tab) {
   // estás trabajando (diseño VENTY-VENDE-POSTY §0: un solo cascarón,
   // equilibrio total). Para cualquier otra pestaña, agHead es null y
   // la barra sale byte a byte como siempre.
-  const agHead = (tab === 'venty' || tab === 'gesty') ? pzAgenteMeta(tab) : null;
+  // (LOTE POSTY-SOLO · orden del dueño 2/12) La identidad de agente en
+  // la barra solo existe con la puerta de la casa CONFIRMADA en esta
+  // sesión: sin esa confirmación (toda sesión de cliente, y el primer
+  // instante de cualquier sesión) la barra dice Posty, así ningún
+  // cliente ve el nombre de otro agente ni en la pintura transitoria
+  // de una ruta de agente que rebota a Inicio. La casa recupera su
+  // identidad cuando la puerta resuelve (pzVentyPuertaKick repinta).
+  const agHead = ((tab === 'venty' || tab === 'gesty') && pzVentyCasaCache() === true) ? pzAgenteMeta(tab) : null;
   let estadoIni = (typeof window !== 'undefined' && window.__pzBarraEstadoTxt) || (en ? 'your community managers' : 'tus community managers');
   if (agHead) estadoIni = (typeof window !== 'undefined' && window.__pzAgenteEstado && window.__pzAgenteEstado.tab === tab && window.__pzAgenteEstado.txt) || pzBarraTextoCarga(tab);
   // (LOTE CAMPANA-BADGE) La insignia nace pintada desde la caché si
@@ -1446,8 +1453,13 @@ function pzBarraTextoCarga(tab) {
     ajustes: ['cargando tus ajustes…', 'loading your settings…'],
     post: ['cargando tu posteo…', 'loading your post…'],
     notificaciones: ['cargando tus novedades…', 'loading your updates…'],
-    venty: ['cargando a venty…', 'loading venty…'],
-    gesty: ['cargando a Gesty…', 'loading Gesty…'],
+    // (LOTE POSTY-SOLO · orden del dueño 2/12) La carga transitoria de
+    // los modos de agente NO nombra al agente: una sesión de cliente
+    // que rebota de estas rutas (deep link, atrás, red lenta) jamás ve
+    // el nombre de otro agente, ni por un instante. La casa, ya dentro
+    // de su modo, sigue viendo su identidad como siempre.
+    venty: ['cargando…', 'loading…'],
+    gesty: ['cargando…', 'loading…'],
   };
   const par = t[tab] || ['cargando…', 'loading…'];
   return en ? par[1] : par[0];
@@ -1690,11 +1702,14 @@ function pzVentyPuertaKick() {
   } catch (e) {}
 }
 function pzAgenteBarraAplicar() {
-  // Solo la casa: la identidad de la barra se vuelve el conmutador
-  // (chevron junto al nombre + el toque abre la hoja-filtro). Sin la
-  // casa confirmada, esta función no toca nada: la barra de un
-  // cliente queda byte a byte como siempre.
+  // POSTY-SOLO · FOLLOW-UP del fallo del tablero (2026-12-02): la hoja
+  // de agentes sale de TODA vista dentro del producto, también de la
+  // casa: la barra no ofrece conmutador para nadie y tocar el nombre
+  // no abre «Who do you want to work with?». El cableado de la hoja en
+  // la barra queda cortado acá (no-op deliberado); las herramientas
+  // del operador fuera del producto (conserje, vías admin) no se tocan.
   try {
+    return;
     if (pzVentyCasaCache() !== true) return;
     const btn = document.querySelector('.pz-shell-ident');
     if (!btn || btn.dataset.conmuta === '1') return;
@@ -1837,7 +1852,10 @@ async function pzVentyView(sub) {
   if (casa === false) { try { location.hash = '#/app/inicio'; } catch (e) {} return ''; }
   if (casa === null) {
     pzVentyPuertaKick();
-    return `<div class="pzv-wrap"><div class="pzv-card pzv-vacio">${en ? 'Loading Venty…' : 'Cargando a Venty…'}<br><button class="bb-btn" onclick="render()">${en ? 'Retry' : 'Reintentar'}</button></div></div>`;
+    // (LOTE POSTY-SOLO) Carga neutra, sin nombrar al agente: esta
+    // tarjeta es lo que una sesión de cliente ve por un instante
+    // antes de que la puerta lo rebote a Inicio.
+    return `<div class="pzv-wrap"><div class="pzv-card pzv-vacio">${en ? 'Loading…' : 'Cargando…'}<br><button class="bb-btn" onclick="render()">${en ? 'Retry' : 'Reintentar'}</button></div></div>`;
   }
   let d = null;
   try { d = await api.get('/api/venty/consola'); } catch (e) {}
@@ -2012,7 +2030,9 @@ async function pzGestyView() {
   if (casa === false) { try { location.hash = '#/app/inicio'; } catch (e) {} return ''; }
   if (casa === null) {
     pzVentyPuertaKick();
-    return `<div class="pzv-wrap"><div class="pzv-card pzv-vacio">${en ? 'Loading Gesty…' : 'Cargando a Gesty…'}<br><button class="bb-btn" onclick="render()">${en ? 'Retry' : 'Reintentar'}</button></div></div>`;
+    // (LOTE POSTY-SOLO) Carga neutra, sin nombrar al agente (la misma
+    // razón que en pzVentyView: rebote de cliente sin ver el nombre).
+    return `<div class="pzv-wrap"><div class="pzv-card pzv-vacio">${en ? 'Loading…' : 'Cargando…'}<br><button class="bb-btn" onclick="render()">${en ? 'Retry' : 'Reintentar'}</button></div></div>`;
   }
   try { window.__pzAgenteEstado = { tab: 'gesty', txt: en ? 'arrives June 2, 2027' : 'llega el 2 de junio de 2027' }; } catch (e) {}
   return `<div class="pzv-wrap"><div class="pzv-card pzv-pronto">
@@ -3607,7 +3627,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1478';
+const PZ_BUILD = '20261105-v1484';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
