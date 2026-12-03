@@ -983,6 +983,47 @@ function orphanPriceToken(caption) {
   return null;
 }
 
+// DOBLE-NOMBRE (Juli, 2026-12-03 — ids reales 852/853, cuentas 12/138,
+// programados 2026-12-04): la apertura arranca DOS oraciones seguidas
+// con el mismo nombre: «Posty recomienda impulsar este posteo. 🚀 /
+// Posty mira tu semana, elige el posteo que más rindió…» (y su espejo
+// EN «Posty recommends boosting this post. / Posty looks at your
+// week…»). El lint de empalmes no lo veía: captionOpenIsGarbled mira
+// solo la PRIMERA línea y la repetición vive entre la oración 1 y la
+// 2, que en estos posteos van en líneas distintas. Es el arranque más
+// robótico que hay: un humano funde las dos oraciones en una («Posty
+// mira tu semana y te recomienda el posteo que más rindió»). Firma
+// angosta: las dos primeras oraciones del caption (tras pelar emoji y
+// signos de apertura) arrancan con el MISMO token, el token va con
+// mayúscula inicial en las dos y no es palabra-función (artículos y
+// conectores repetidos —«El combo… El combo…»— son ritmo sano y no se
+// tocan). Si el llamador pasa el negocio, su nombre alcanza aunque el
+// token sea corto. Barrido del corpus con texto completo del
+// 2026-12-02 (88 posteos, cuentas 150/12/138/98): 0 aperturas así —
+// la firma nace sin colateral conocido.
+const DOBLE_NOMBRE_STOP = new Set(['el', 'la', 'los', 'las', 'lo', 'un', 'una', 'unos', 'unas', 'the', 'a', 'an', 'en', 'con', 'por', 'para', 'de', 'del', 'al', 'y', 'o', 'e', 'u', 'vos', 'you', 'we', 'it', 'this', 'that', 'tu', 'su', 'mi', 'hoy', 'si', 'if', 'when', 'and', 'but', 'or']);
+function doubleNameOpening(caption, business) {
+  const flat = String(caption || '').replace(/\s+/g, ' ').trim();
+  if (!flat) return null;
+  const sents = flat.split(/(?<=[.!?…])\s+/).map((s) => s.trim()).filter(Boolean);
+  if (sents.length < 2) return null;
+  const firstToken = (s) => {
+    const m = String(s || '').match(/[A-Za-zÁÉÍÓÚÑÜáéíóúñü][A-Za-zÁÉÍÓÚÑÜáéíóúñü'’-]*/);
+    return m ? m[0] : '';
+  };
+  const t1 = firstToken(sents[0]);
+  const t2 = firstToken(sents[1]);
+  if (!t1 || !t2) return null;
+  if (t1.toLowerCase() !== t2.toLowerCase()) return null;
+  if (t1.length < 3) return null;
+  if (DOBLE_NOMBRE_STOP.has(t1.toLowerCase())) return null;
+  const cap = (t) => /^[A-ZÁÉÍÓÚÑÜ]/.test(t);
+  const bizHead = String(business || '').trim().replace(/[. ]+$/, '').split(/\s+/)[0] || '';
+  const isBiz = bizHead && t1.toLowerCase() === bizHead.toLowerCase();
+  if (!isBiz && !(cap(t1) && cap(t2))) return null;
+  return t1;
+}
+
 // Puerta de calidad automática: el cliente nunca ve un caption mediocre.
 // Devuelve { ok, reason }.
 // `input` (opcional) aporta { dna, business } para el chequeo de grounding:
@@ -1029,6 +1070,14 @@ function captionPasses(caption, input) {
   {
     const meta = low.match(/(^|\n)\s*(en tus palabras|tal como pediste)\s*:/);
     if (meta) return { ok: false, reason: `meta-línea: "${meta[2]}:" es una nota interna del motor, no texto del caption — la voz del cliente va en el cuerpo, nunca como rótulo al final` };
+  }
+  // DOBLE-NOMBRE (Juli, 2026-12-03 — ids reales 852/853): las dos
+  // primeras oraciones arrancan con el mismo nombre (ver
+  // doubleNameOpening). Va temprano, antes de largo/bloques, para que
+  // el reintento funda las dos oraciones en una en vez de acortar.
+  {
+    const dn = doubleNameOpening(c, (input && input.business) || '');
+    if (dn) return { ok: false, reason: `doble nombre al abrir: las dos primeras oraciones arrancan con «${dn}» — suena a robot que se presenta dos veces; fundí las dos en una sola oración (DOBLE-NOMBRE, ids 852/853 reales)` };
   }
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) Espejo del chequeo EN, solo
   // cuando el llamador declara el idioma de la marca (input.lang ===
@@ -1996,6 +2045,15 @@ function captionPassesEn(caption, input) {
   {
     const meta = low.match(/(^|\n)\s*(in your words|as you asked)\s*:/);
     if (meta) return { ok: false, reason: `meta-line: "${meta[2]}:" is an internal engine note, not caption copy — the customer's voice goes in the body, never as a label at the end` };
+  }
+  // DOUBLE-NAME OPENING (Juli, 2026-12-03 — real id 853, house EN
+  // account, scheduled 2026-12-04): the first two sentences both open
+  // with the same name ("Posty recommends boosting this post. / Posty
+  // looks at your week…") — see doubleNameOpening. Early, before
+  // length/blocks, so the retry merges the two sentences into one.
+  {
+    const dn = doubleNameOpening(c, (input && input.business) || '');
+    if (dn) return { ok: false, reason: `double-name opening: the first two sentences both open with "${dn}" — it reads like a robot introducing itself twice; merge the two sentences into one (DOUBLE-NAME, real ids 852/853)` };
   }
   // ORPHAN-PRICE (Juli, 2026-11-19 — real id 712, Big Top Candy Shop):
   // a decimal with no currency sign and no integer part is a mutilated
@@ -6666,4 +6724,4 @@ async function generatePhotoMission(input, apiKey) {
   return templateMission();
 }
 
-module.exports = { generateContent, generateIdeas, generateCaptions, chatIdea, parseChatActionBlocks, parseCreateBlock, parseRedoBlock, chatReceiptLines, generatePhotoMission, suggestReply, suggestReplyDetailed, replyIntent, replyClass, replyVoiceFallback, replyVoiceGuard, REPLY_FORMULA_RE, foundationFacts, foundationBlock, foundationGaps, esPreguntaDeOferta, ofertaGap, generatePillars, performanceBrief, bestHoursLine, voiceExamples, HASHTAGS, BANNED_PHRASES, captionPasses, captionPassesEn, hashtagsPass, orphanPriceToken, detectTextLang, langCheck, captionBodyKey, captionWeekClash, repairCaptionLength, mergeHookBlock, BANNED_PHRASES_EN, truncatedClosedQuestion, TIPO_LINES, tipoLine, TIPOS, CONCEPT_FAMILIES, applyPostyHook, titleBleed, makeHeadline, templateIdeas };
+module.exports = { generateContent, generateIdeas, generateCaptions, chatIdea, parseChatActionBlocks, parseCreateBlock, parseRedoBlock, chatReceiptLines, generatePhotoMission, suggestReply, suggestReplyDetailed, replyIntent, replyClass, replyVoiceFallback, replyVoiceGuard, REPLY_FORMULA_RE, foundationFacts, foundationBlock, foundationGaps, esPreguntaDeOferta, ofertaGap, generatePillars, performanceBrief, bestHoursLine, voiceExamples, HASHTAGS, BANNED_PHRASES, captionPasses, captionPassesEn, hashtagsPass, orphanPriceToken, doubleNameOpening, detectTextLang, langCheck, captionBodyKey, captionWeekClash, repairCaptionLength, mergeHookBlock, BANNED_PHRASES_EN, truncatedClosedQuestion, TIPO_LINES, tipoLine, TIPOS, CONCEPT_FAMILIES, applyPostyHook, titleBleed, makeHeadline, templateIdeas };

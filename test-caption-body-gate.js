@@ -522,5 +522,46 @@ ok('control: «la solución» suelta, sin «perfecta», no es el cliché', () =>
   assert.strictEqual(chk.ok, true, chk.reason);
 });
 
+
+console.log('== (v) Doble nombre al abrir: presentarse dos veces (ids 852/853 reales, 2026-12-03) ==');
+ok('id 852 real: «Posty recomienda… Posty mira…» se rechaza por doble nombre', () => {
+  const cap = 'Posty recomienda impulsar este posteo. 🚀\nPosty mira tu semana, elige el posteo que más rindió y te lo recomienda. Vos elegís el objetivo — que visiten tu perfil o tu website — y el anuncio sale a buscar negocios como el tuyo, no a cualquiera.\nVos atendé tu negocio. Posty se encarga de todo. 💙\n🚀 Arrancamos el 1° de febrero. Sumate a la lista desde el link.';
+  const chk = gen.captionPasses(cap, { business: 'Posty', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/doble nombre/i.test(chk.reason), chk.reason);
+});
+ok('id 853 real EN: «Posty recommends… Posty looks…» se rechaza por double-name', () => {
+  const cap = 'Posty recommends boosting this post. 🚀\nPosty looks at your week, picks your top-performing post and recommends it. You choose the goal — visit your profile or your website — and the ad goes out to businesses like yours, not just anyone.\nYou run your business. Posty takes care of everything. 💙\n🚀 We launch on February 1. Join the waitlist from the link.';
+  const chk = gen.captionPassesEn(cap, { business: 'Posty', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/double-name/i.test(chk.reason), chk.reason);
+});
+ok('variante corta ES: el mismo arranque en un caption corto también se rechaza', () => {
+  const cap = 'Café Aroma abre a las 7. Café Aroma tuesta su propio café de especialidad.\n\nPasá por el local hoy y probá el flat white recién hecho.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/doble nombre/i.test(chk.reason), chk.reason);
+});
+ok('control: la reescritura del 852 (una sola presentación) pasa', () => {
+  const cap = 'Posty mira tu semana y te recomienda el posteo que más rindió para impulsar. Vos elegís el objetivo: que visiten tu perfil o tu website.\n\n🚀 Arrancamos el 1° de febrero. Sumate a la lista desde el link.';
+  const chk = gen.captionPasses(cap, { business: 'Posty', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: la reescritura del 853 EN (una sola presentación) pasa', () => {
+  const cap = 'Posty looks at your week and recommends your top-performing post to boost. You choose the goal: visit your profile or your website.\n\n🚀 We launch on February 1. Join the waitlist from the link.';
+  const chk = gen.captionPassesEn(cap, { business: 'Posty', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: repetir un artículo («El combo… El combo…») es ritmo, no doble nombre', () => {
+  const cap = 'El combo sale listo en minutos. El combo trae medialunas recién horneadas y café de especialidad.\n\nPedilo por DM y pasá a buscarlo de camino a la oficina.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: el negocio nombrado solo en la segunda oración pasa', () => {
+  const cap = '¿Sin tiempo para el desayuno? En Café Aroma el combo para llevar sale listo en minutos, con medialunas recién horneadas.\n\nPedilo por DM y pasá a buscarlo.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
