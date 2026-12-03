@@ -609,6 +609,49 @@ valentino
   return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
+// (LOTE PRIMER-INGRESO-PERFECTO · v1514) La carta liviana del fundador
+// para el aviso «tu semana está lista» del PRIMER INGRESO: sale en el
+// acto cuando la primera pieza de la primera semana se hace visible
+// (la manda primer-ingreso.js por el canal email cuando la cuenta no
+// tiene suscripción push). Misma forma que la carta del primer posteo
+// listo: texto primero, minúscula de amigo, un solo link a su semana.
+function semanaListaEmail(user, baseUrl, link) {
+  const en = !!(user && user.lang === 'en');
+  const base = (baseUrl || EMAIL_FACE_BASE()).replace(/\/$/, '');
+  const cta = link || `${base}/#/app/inicio`;
+  const subject = en ? 'your week is ready' : 'tu semana está lista';
+  const lineas = en ? [
+    "hi! i'm valentino caratini, founder of posty.",
+    'your week is ready: your first post is already on your home, and the next ones are on their way. take a look at the whole week:',
+    "i'm here for your business to do well, truly. if you want to tell me anything, just reply to this email: it comes straight to me and i'll answer you.",
+  ] : [
+    'hola! soy valentino caratini, founder de posty.',
+    'tu semana ya está lista: tu primer posteo ya se ve en tu inicio, y los que vienen ya están en camino. mirá la semana completa acá:',
+    'yo estoy para que a tu negocio le vaya bien, de verdad. si querés decirme algo, respondé este mail: me llega a mí y te contesto.',
+  ];
+  const ctaTxt = en ? 'see my week →' : 'ver mi semana →';
+  const sign = en ? 'hugs,' : 'abrazo,';
+  const foot = en
+    ? 'i\'m writing to you because you built your week on posty and your first post is now visible · postycommunitymanager.com'
+    : 'te escribo porque armaste tu semana en posty y tu primer posteo ya está visible · postycommunitymanager.com';
+  const text = `${lineas[0]}\n\n${lineas[1]}\n${cta}\n\n${lineas[2]}\n\n${sign}\nvalentino\n\n— ${foot}`;
+  const P = (t, first) => `<p style="margin:${first ? '2px' : '16px'} 0 0;font-size:16.5px;line-height:1.62;color:#22384C">${t}</p>`;
+  const html = `<!DOCTYPE html><html lang="${en ? 'en' : 'es'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#FAFBFC;font-family:-apple-system,'Segoe UI',Roboto,'Liberation Sans',Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAFBFC"><tr><td align="center" style="padding:34px 12px 44px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:600px;max-width:600px;background:#FFFFFF;border:1px solid #E7EEF3;border-radius:14px"><tr><td style="padding:26px 34px 22px">
+  ${P(draftsNudgeEsc(lineas[0]), true)}
+  ${P(draftsNudgeEsc(lineas[1]))}
+  <p style="margin:22px 0 2px;font-size:16.5px"><a href="${cta}" style="color:#2793C8;text-decoration:underline">${ctaTxt}</a></p>
+  ${P(draftsNudgeEsc(lineas[2]))}
+  <div style="margin-top:20px;font-size:16.5px;line-height:1.5;color:#22384C">${sign}<br><b style="color:#0A1E33">valentino</b></div>
+  <div style="margin-top:14px;font-size:12px;line-height:1.5;color:#8CA1B1">${draftsNudgeEsc(foot)}</div>
+</td></tr></table>
+</td></tr></table>
+</body></html>`;
+  return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
+}
+
 function trialRecuerdaEmail(data) {
   const en = data.lang === 'en';
   const base = (data.baseUrl || EMAIL_FACE_BASE()).replace(/\/$/, '');
@@ -1228,4 +1271,4 @@ function trialClosedEmail(user, baseUrl) {
   return sendEmail({ to: user.email, subject, html: emailFounderShell(inner), text, from: FOUNDER_FROM });
 }
 
-module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, primerPosteoListoEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail };
+module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, primerPosteoListoEmail, semanaListaEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail };

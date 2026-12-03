@@ -24,6 +24,7 @@ const videoEdicion = require('./video-edicion'); // (LOTE VIDEO-EDICION-AVISOS) 
 // abajo porque usa makeIdeaDraft del ámbito del servidor.
 const ritualManana = require('./ritual-manana');
 const morningPostPush = require('./morning-post-push');
+const primerIngreso = require('./primer-ingreso'); // (LOTE PRIMER-INGRESO-PERFECTO · v1514) despierta de revisión inmediata de la primera semana + estado veraz + aviso del momento mágico (push/email/DM)
 // 🛟 CONSOLA DE SOPORTE (lote consola-soporte, base v697): un solo panel de
 // control de principio a fin — recorrido del cliente, espejo, alertas que
 // abren casos, casos con cierre solo con confirmación del cliente, y
@@ -11638,6 +11639,24 @@ app.get('/api/admin/push/health', requireAdminToken, (req, res) => {
     res.json({ ok: true, ...push.pushHealth() });
   } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
 });
+// (LOTE PRIMER-INGRESO-PERFECTO · v1514) Estado del primer ingreso para
+// el operador: despiertas de revisión abiertas, avisos del momento
+// mágico por canal y la cola de DM de la casa (enviados / no
+// entregables con su motivo) — el DM no sale en silencio.
+app.get('/api/admin/primer-ingreso', requireAdminToken, (req, res) => {
+  try {
+    res.json({ ok: true, ...primerIngreso.resumenAdmin(db) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+});
+// (v1514) Conteo público de despiertas de revisión abiertas — SOLO el
+// número, sin datos de cuentas: es la señal que el revisor externo
+// polea para venir a aprobar la primera semana sin esperar el tick de
+// 15 min de la cola (el camino de aprobación es el de siempre).
+app.get('/api/review-wake/status', (req, res) => {
+  try {
+    res.json({ ok: true, pending: primerIngreso.despiertasPendientes(db) });
+  } catch (e) { res.status(500).json({ ok: false, error: String(e.message || e).slice(0, 200) }); }
+});
 // Mensaje en claro para quien dispara la prueba: nunca fallar en
 // silencio. El caso sin token (no_subs) es el que se ve en Ajustes
 // como «El iPhone no entregó el token»: no es un fallo del servidor,
@@ -13374,6 +13393,9 @@ app.post('/api/admin/review/:id/approve', requireAdminToken, (req, res) => {
   saveGoldenExample(post.user_id, post.id, post.caption, [post.strategy_why, post.tipo].filter(Boolean).join(' · '));
   const approved = autopilot.maybeGraduate(db, post.user_id);
   console.log(`[review] aprobado borrador ${post.id} (usuario ${post.user_id}), golden #${approved}`);
+  // (v1514) La primera pieza visible de una cuenta nueva dispara el
+  // aviso del momento mágico en el acto (push/email/DM según canal).
+  try { primerIngreso.detectarYAvisar(db, {}).catch(() => {}); } catch (e) {}
   res.json({ ok: true, id: post.id, approved_count: approved, graduated: approved >= GOLDEN_TARGET });
 });
 
@@ -13390,6 +13412,8 @@ app.post('/api/admin/review/:id/edit', requireAdminToken, (req, res) => {
   saveGoldenExample(post.user_id, post.id, finalCaption, brief);
   const approved = autopilot.maybeGraduate(db, post.user_id);
   console.log(`[review] editado+aprobado borrador ${post.id} (usuario ${post.user_id}), golden #${approved}`);
+  // (v1514) Ídem approve: la primera pieza visible dispara el aviso.
+  try { primerIngreso.detectarYAvisar(db, {}).catch(() => {}); } catch (e) {}
   res.json({ ok: true, id: post.id, approved_count: approved, graduated: approved >= GOLDEN_TARGET });
 });
 
@@ -25040,6 +25064,18 @@ app.post('/api/week/ensure', requireAuth, requireTrialValid, async (req, res) =>
     try { trialArming = semanaPruebaPendientesDeUsuario(uid).pendientes > 0; } catch (e) {}
     if (trialArming) { try { rearmarSemanaPruebaDeUsuario(uid).catch(() => {}); } catch (e) {} }
     const conArmado = (obj) => (trialArming ? { ...obj, trial_arming: true } : obj);
+    // (LOTE PRIMER-INGRESO-PERFECTO · v1514) ESTADO VERAZ de la semana en
+    // TODAS las respuestas: week_state ('generating' | 'review' |
+    // 'ready') + review_pending — el cliente distingue «se está
+    // armando» de «armada, en revisión final» y su tarjeta lo dice.
+    const conEstado = (obj) => {
+      let extra = { review_pending: 0 };
+      try {
+        const st = primerIngreso.estadoSemana(db, uid, { generating: !!((obj && obj.generating) || trialArming) });
+        extra = st.state ? { week_state: st.state, review_pending: st.pending } : { review_pending: st.pending };
+      } catch (e) {}
+      return conArmado({ ...obj, ...extra });
+    };
     // (LOTE RITUAL-1-OPCION · 6/11 · «un posteo por día») La tanda
     // semanal QUEDA FUERA: este endpoint ya no genera la semana ni
     // completa déficits (generateWeekDrafts NO se llama acá). Garantiza
@@ -25050,8 +25086,8 @@ app.post('/api/week/ensure', requireAuth, requireTrialValid, async (req, res) =>
       const schedHoy = db.prepare(`SELECT * FROM posts WHERE user_id = ? AND status = 'scheduled' AND scheduled_at IS NOT NULL`).all(uid);
       recHoy = morningPostPush.pickTodayPost(schedHoy, tz, new Date());
     } catch (e) { /* sin programado legible: se intenta asegurar */ }
-    if (recHoy) return res.json(conArmado({ ok: true, generating: false, count: 1, complete: true, week_key: wk }));
-    if (!planOrTrialOk(uid)) return res.json(conArmado({ ok: false, generating: false, reason: 'no_plan', week_key: wk }));
+    if (recHoy) return res.json(conEstado({ ok: true, generating: false, count: 1, complete: true, week_key: wk }));
+    if (!planOrTrialOk(uid)) return res.json(conEstado({ ok: false, generating: false, reason: 'no_plan', week_key: wk }));
     // Gate de ADN "no generar a ciegas" (MISMA lógica que generateWeekDrafts):
     // si la cuenta no tiene descripción del negocio ni producto_estrella, no
     // disparar nada y avisar al frontend con reason:'no_dna' para que muestre
@@ -25064,7 +25100,7 @@ app.post('/api/week/ensure', requireAuth, requireTrialValid, async (req, res) =>
       const dnaOk = (dna.producto_estrella || '').trim().length >= 3;
       if (!descOk && !dnaOk) {
         console.log(`[week-ensure] usuario ${uid}: sin ADN mínimo, no se genera a ciegas`);
-        return res.json(conArmado({ ok: true, generating: false, reason: 'no_dna', week_key: wk }));
+        return res.json(conEstado({ ok: true, generating: false, reason: 'no_dna', week_key: wk }));
       }
     } catch (e) { /* si falla el chequeo, dejar que el pipeline decida */ }
     // (COSTURA PAUSA-DURABLE × SIN-CHAT-REUBICACIÓN) El toque en
@@ -25086,7 +25122,7 @@ app.post('/api/week/ensure', requireAuth, requireTrialValid, async (req, res) =>
     try {
       const last = LAST_WEEK_RESULT.get(uid);
       if (!toqueArmar && last && last.weekKey === wk && !last.ok && last.reason !== 'running' && Date.now() - (last.at || 0) < 10 * 60 * 1000) {
-        return res.json(conArmado({ ok: true, generating: false, reason: last.reason || 'retry_cooldown', count: 0, week_key: wk }));
+        return res.json(conEstado({ ok: true, generating: false, reason: last.reason || 'retry_cooldown', count: 0, week_key: wk }));
       }
     } catch (e) {}
     // Disparar en segundo plano: la respuesta vuelve al toque.
@@ -25101,7 +25137,7 @@ app.post('/api/week/ensure', requireAuth, requireTrialValid, async (req, res) =>
         console.error('[week-ensure] ensure-hoy:', e.message);
         try { LAST_WEEK_RESULT.set(uid, { ok: false, reason: 'exception', error: String(e.message || e).slice(0, 300), at: Date.now(), weekKey: wk }); } catch (e2) {}
       });
-    return res.json(conArmado({ ok: true, generating: true, count: 0, missing: 1, week_key: wk }));
+    return res.json(conEstado({ ok: true, generating: true, count: 0, missing: 1, week_key: wk }));
   } catch (e) {
     console.error('[week-ensure]:', e.message);
     return res.status(500).json({ ok: false, error: 'No se pudo verificar la semana.' });
@@ -27656,7 +27692,7 @@ async function generateWeekDrafts(uid, { weekKey, tag, quiet }) {
       // programados para esta semana aunque se hayan creado en otra.
       existing = weekOccupancyRows(uid, weekKey).length;
     } catch (e) { /* sin datos: existing=0, generación completa */ }
-    if (existing >= ppw) { if (weekKey) nivelEmitir(db, uid, 'semana_generada', 'Semana armada desde el fundamento', 'semana:' + weekKey); return { ok: true, reason: 'already_complete', created: 0, existing }; }
+    if (existing >= ppw) { if (weekKey) nivelEmitir(db, uid, 'semana_generada', 'Semana armada desde el fundamento', 'semana:' + weekKey); try { await primerIngreso.trasGeneracion(db, uid, weekKey, {}); } catch (e) {} return { ok: true, reason: 'already_complete', created: 0, existing }; }
     deficit = ppw - existing;
     if (existing === 0) {
       // Limpiar posteos fallidos de esta semana para empezar de cero. (Solo
@@ -28597,9 +28633,11 @@ async function generateWeekDrafts(uid, { weekKey, tag, quiet }) {
       try { recordSweepFailure(uid, weekKey, 'partial_week'); } catch (e) {}
       console.error(`[pipeline:${tag}] usuario ${uid}: semana parcial ${created}/${deficit} — slotFails: ${JSON.stringify(slotFails)} errs: ${JSON.stringify(slotErrs)}`);
       if (created > 0 && weekKey) nivelEmitir(db, uid, 'semana_generada', 'Semana armada desde el fundamento', 'semana:' + weekKey);
+      try { await primerIngreso.trasGeneracion(db, uid, weekKey, {}); } catch (e) {} // (v1514) primera semana en revisión → despierta inmediata
       return { ok: true, created, existing, deficit, incomplete: true, slotFails, slotErrs, cleanStats };
     }
     if (created > 0 && weekKey) nivelEmitir(db, uid, 'semana_generada', 'Semana armada desde el fundamento', 'semana:' + weekKey);
+    try { await primerIngreso.trasGeneracion(db, uid, weekKey, {}); } catch (e) {} // (v1514) primera semana en revisión → despierta inmediata
     return { ok: true, created, existing, deficit, slotFails, cleanStats };
   } finally {
     NEXTWEEK_RUNNING.delete(uid);
@@ -52375,7 +52413,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1513';
+const BUILD_ID = '20261105-v1514';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

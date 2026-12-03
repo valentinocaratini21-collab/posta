@@ -865,6 +865,22 @@ function startScheduler(db) {
     });
     console.log('[posta] Email primer posteo listo (cuentas): barrido cada 15 min');
   } catch (e) { console.error('[primer-posteo] no se pudo programar:', e.message); }
+  // (LOTE PRIMER-INGRESO-PERFECTO · v1514) Tick de UN minuto del primer
+  // ingreso: reintenta las despiertas de revisión de la primera semana
+  // (backoff, ventana 2 h), detecta la primera pieza visible y manda el
+  // aviso del momento mágico en el acto (push → email → DM de la casa
+  // para quien solo dejó su @) y procesa los DM que hayan quedado
+  // pendientes. Es el respaldo de ≤1 min de los disparos inmediatos
+  // (fin de generación y approve/edit). Require perezoso, como arriba.
+  try {
+    cron.schedule('* * * * *', () => {
+      try {
+        const pi = require('./primer-ingreso');
+        if (pi && typeof pi.tick === 'function') pi.tick(db).catch((e) => console.error('[primer-ingreso]', e.message));
+      } catch (e) { console.error('[primer-ingreso]', e.message); }
+    });
+    console.log('[posta] Primer ingreso (despierta + aviso): tick cada 1 min');
+  } catch (e) { console.error('[primer-ingreso] no se pudo programar:', e.message); }
   // (LOTE PRUEBA-RECUERDA) Serie de recordatorios por email de la
   // prueba PENDIENTE de conexión: por cada posteo del plan, el día de
   // su revelación (9:00 en la zona de la cuenta), un email con la pieza

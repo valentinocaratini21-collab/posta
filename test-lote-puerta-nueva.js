@@ -184,12 +184,12 @@ function seccionD() {
   sin(APPJS, 'Estoy terminando de armar tu semana', 'D4 «terminando» en completando = 0');
   sin(APPJS, '¡Tu primer posteo está listo!', 'D5 festejo demo viejo = 0');
   sin(APPJS, 'armo el primero al toque', 'D6 «al toque» = 0');
-  con(APPJS, 'Tu primer posteo sale mañana a las 19:00 — las piezas aparecen acá a medida que están listas', 'D7 tarjeta del invitado honesta', 2);
-  con(APPJS, 'Your first post goes out tomorrow at 7:00 PM — the pieces appear here as they are ready', 'D8 espejo EN de la tarjeta', 1);
-  con(APPJS, 'piezas aparecen acá a medida que están listas', 'D9 fórmula honesta reutilizada', 5);
+  con(APPJS, 'Tu primer posteo sale mañana a las 19:00 — apenas esté lista, tu semana aparece acá completa', 'D7 tarjeta del invitado honesta (v1514: sin goteo — la semana aparece completa)', 2);
+  con(APPJS, "Your first post goes out tomorrow at 7:00 PM — as soon as it\\'s ready, your whole week appears here at once", 'D8 espejo EN de la tarjeta (v1514)', 1);
+  con(APPJS, 'piezas aparecen acá a medida que están listas', 'D9 fórmula de goteo solo en cuentas graduadas (v1514)', 2);
   con(APPJS, '¡Tu primer posteo ya está en tu semana!', 'D10 festejo demo nuevo', 1);
   con(APPJS, 'estamos armando tu semana: tu primer posteo sale mañana a las 19:00', 'D11 tarjeta sin borradores honesta', 1);
-  con(APPJS, "your first post goes out tomorrow at 7:00 PM and the pieces appear here as they're ready", 'D12 completando EN honesto', 1);
+  con(APPJS, "your first post goes out tomorrow at 7:00 PM and as soon as it's ready your week appears here complete", 'D12 completando EN honesto (v1514: sin goteo)', 1);
   con(INDEX, 'app.js?v=797', 'D13 sello del aterrizaje app.js?v=797 (solo ES)', 1);
   con(SERVER, "body.sin_web === 1", 'D14 guest/start lee sin_web', 1);
   con(SERVER, 'sinWeb: !!sinWebK', 'D15 guest/start pasa la marca al alta', 1);
