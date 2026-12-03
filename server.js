@@ -3756,6 +3756,19 @@ function recordTrialImport(userId, trialIg, nImp, hadPostsBefore) {
   } catch (e) { console.error('[posta] recordTrialImport:', e.message); }
 }
 
+// (LOTE PRIMER-INGRESO-CABLEADO · v1517) La semana importada de la
+// prueba TAMBIÉN es primer ingreso: los caminos que la importan
+// (guest/start, guest/set-ig, registro, login, canjes magic) no pasan
+// por generateWeekDrafts, así que la despierta y el aviso de v1514
+// nunca se enteraban de esa primera semana (corrida en vivo
+// 2026-12-03: invitado de /prueba visible en <1 min y cero avisos).
+// Al cerrar una importación con posteos, esta llamada le avisa al
+// módulo EN EL ACTO para esa cuenta. Fire-and-forget, fail-soft:
+// jamás frena la puerta ni la respuesta.
+function primerIngresoTrasImportacion(uid) {
+  try { primerIngreso.trasImportacionPrueba(db, uid, {}).catch(() => {}); } catch (e) {}
+}
+
 app.post('/api/auth/register', (req, res) => {
   const { email, password, ref, trial_ig, utm, lang, terms_accepted } = req.body || {};
   // (v399 · paridad) El alta desde la superficie EN nace lang='en' y sus
@@ -3818,6 +3831,7 @@ app.post('/api/auth/register', (req, res) => {
       recordTrialImport(newUserId, trial_ig, nImp, false); // fix #2: usuario nuevo, sin posteos previos
       if (nImp) { try { trialLockRecordDeliveredFor(trial_ig, '', newUserId); } catch (e) {} } // (v921) ENTREGA
       streakFromTrialImport(newUserId, nImp);
+      if (nImp) primerIngresoTrasImportacion(newUserId); // (v1517) primer ingreso: despierta/aviso en el acto
       // 🚀 Abrir y listo: la semana se arma SOLA (historias + programación + aviso).
       // Fire-and-forget: la respuesta ya casi sale, esto no la bloquea.
       if (nImp && autoWeekEnabled(newUserId)) {
@@ -3948,6 +3962,7 @@ app.post('/api/auth/login', (req, res) => {
       recordTrialImport(uidL, trial_ig, nImp, hadPosts); // fix #2: no pisar con un 0 si el import no se intentó
       if (nImp) { try { trialLockRecordDeliveredFor(trial_ig, '', uidL); } catch (e) {} } // (v921) ENTREGA
       streakFromTrialImport(uidL, nImp);
+      if (nImp) primerIngresoTrasImportacion(uidL); // (v1517) primer ingreso: despierta/aviso en el acto
       // 🚀 Abrir y listo (login con semana importada): también se arma sola.
       if (nImp && !hadPosts && autoWeekEnabled(uidL)) {
         setTimeout(() => { autoArmWeek(uidL, 'login').catch(() => {}); }, 5000);
@@ -5036,6 +5051,7 @@ app.post('/api/auth/magic-request', async (req, res) => {
           recordTrialImport(userId, trial_ig, nImp, false);
           if (nImp) { try { trialLockRecordDeliveredFor(trial_ig, '', userId); } catch (e) {} } // (v921) ENTREGA
           streakFromTrialImport(userId, nImp);
+          if (nImp) primerIngresoTrasImportacion(userId); // (v1517) primer ingreso: despierta/aviso en el acto
         } catch (e) { console.error('[posta] importTrialWeek (inmediata):', e.message); }
         applyTrialProfile(userId, trial_profile);
         seedFromTrialDigest(userId, trial_ig); // (v229) FUNDAMENTO: transferencia total también por magic-link
@@ -5144,6 +5160,7 @@ app.get('/api/auth/magic', (req, res) => {
         recordTrialImport(userId, payload.trial_ig, nImp, false); // fix #2: usuario nuevo, sin posteos previos
         if (nImp) { try { trialLockRecordDeliveredFor(payload.trial_ig, '', userId); } catch (e) {} } // (v921) ENTREGA
         streakFromTrialImport(userId, nImp);
+        if (nImp) primerIngresoTrasImportacion(userId); // (v1517) primer ingreso: despierta/aviso en el acto
       } catch (e) { console.error('[posta] importTrialWeek:', e.message); }
       applyTrialLang(userId, payload.trial_ig); // tokens viejos sin payload.lang: la prueba EN también siembra
       applyTrialProfile(userId, payload.trial_profile);
@@ -5161,6 +5178,7 @@ app.get('/api/auth/magic', (req, res) => {
         recordTrialImport(user.id, payload.trial_ig, nImp, hadPosts); // fix #2: no pisar con un 0 si el import no se intentó
         if (nImp) { try { trialLockRecordDeliveredFor(payload.trial_ig, '', user.id); } catch (e) {} } // (v921) ENTREGA
         streakFromTrialImport(user.id, nImp);
+        if (nImp) primerIngresoTrasImportacion(user.id); // (v1517) primer ingreso: despierta/aviso en el acto
       } catch (e) { console.error('[posta] importTrialWeek:', e.message); }
     }
     return req.session.regenerate(() => { req.session.userId = sessUserId; res.redirect('/#/'); });
@@ -45346,6 +45364,7 @@ app.post('/api/guest/start', async (req, res) => {
     // como usada a partir de acá (y no antes).
     try { trialLockRecordDeliveredFor(igK, domK, g.userId); } catch (e) {}
     try { streakFromTrialImport(g.userId); } catch (e) {}
+    primerIngresoTrasImportacion(g.userId); // (v1517) primer ingreso: despierta/aviso en el acto (esta rama ya garantizó nImp > 0)
     // Perfil: su @, su nombre y su rubro (la home muestra SU feed).
     try {
       const biz = String(payload.business || '').trim();
@@ -45726,6 +45745,7 @@ app.post('/api/guest/set-ig', requireAuth, async (req, res) => {
       trialLockRecordDeliveredFor(v.ig, (domRow && domRow.guest_domain) || '', userId);
     } catch (e) {}
     try { streakFromTrialImport(userId, nImp); } catch (e) {}
+    primerIngresoTrasImportacion(userId); // (v1517) primer ingreso: despierta/aviso en el acto (esta rama ya garantizó nImp > 0)
     try {
       const biz = String((payload && payload.business) || '').trim();
       const cat = String((payload && payload.category) || '').trim();
@@ -52413,7 +52433,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1516';
+const BUILD_ID = '20261105-v1517';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

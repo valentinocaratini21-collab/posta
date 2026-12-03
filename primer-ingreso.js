@@ -42,6 +42,19 @@
 // Todo fail-soft: ningún fallo de este módulo rompe generación,
 // aprobación ni publicación. Las dependencias (push, email, DM, wake)
 // son inyectables para las suites.
+//
+// (LOTE PRIMER-INGRESO-CABLEADO · v1517) La verificación en vivo de
+// v1514 (corrida cronometrada 2026-12-03) expuso que el camino REAL
+// de la puerta no travesa este módulo: la semana del invitado se
+// IMPORTA desde trial_cache (importTrialWeek) sin pasar por
+// generateWeekDrafts — sus piezas nacen visibles (el invitado nace
+// con autopilot: sin gate de revisión, sin despierta posible) y el
+// aviso dependía solo del barrido, cuyo escaneo (id ASC, LIMIT 50,
+// avisadas o no) dejaba afuera justo a las cuentas nuevas. Este lote
+// suma el gancho determinístico trasImportacionPrueba (server.js lo
+// llama al cerrar cada importación con posteos), extrae la detección
+// por-usuario para reusarla sin duplicar, y corrige el escaneo del
+// barrido (solo sin-aviso, de la más nueva a la más vieja).
 
 const DEFAULT_TZ = 'America/Argentina/Buenos_Aires';
 const LEAD_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -387,33 +400,81 @@ async function enviarAviso(db, u, post, deps) {
   return { sent: false, reason: 'sin_canal' };
 }
 
+// Detección del momento mágico para UNA cuenta: si está en su primera
+// semana, todavía sin aviso y con al menos una pieza visible, el aviso
+// sale por su canal. La usan el barrido (abajo) y el gancho
+// determinístico tras importar la semana de la prueba
+// (trasImportacionPrueba) — un solo cuerpo, dos disparos.
+async function detectarYAvisarUsuario(db, u, deps) {
+  const d = deps || {};
+  if (!u || !u.id) return { candidato: false, reason: 'sin_usuario' };
+  try {
+    if (!esPrimeraSemana(db, u.id, d.goldenTarget)) return { candidato: false, reason: 'no_primera_semana' };
+    let ya = null;
+    try { ya = db.prepare('SELECT 1 AS x FROM primera_semana_aviso WHERE user_id = ?').get(u.id); } catch (e) {}
+    if (ya) return { candidato: false, reason: 'ya_avisado' };
+    const post = db.prepare(`SELECT id FROM posts WHERE user_id = ? AND status IN ('draft','scheduled')
+      AND COALESCE(needs_review,0) = 0 AND COALESCE(image_path,'') != '' ORDER BY id ASC LIMIT 1`).get(u.id);
+    if (!post) return { candidato: false, reason: 'sin_visible' };
+    const r = await enviarAviso(db, u, post, d);
+    return { candidato: true, sent: !!r.sent, channel: r.channel || '', reason: r.reason || '' };
+  } catch (e) { console.error('[primer-ingreso] aviso', u.id, e.message); return { candidato: false, reason: 'error' }; }
+}
+
 // Detector del momento mágico: cuentas recientes, en su primera semana,
 // con al menos una pieza visible y todavía sin aviso.
+// (LOTE PRIMER-INGRESO-CABLEADO) El escaneo viejo (ORDER BY id ASC
+// LIMIT 50 sobre TODA la ventana, avisadas o no) procesaba primero las
+// cuentas MÁS VIEJAS: con la ventana cargada de cuentas de prueba, las
+// cuentas nuevas — las del momento mágico — quedaban fuera del corte y
+// el barrido no las veía jamás (corrida en vivo 2026-12-03: el invitado
+// de /prueba quedó visible y el barrido no registró ni un aviso). El
+// escaneo ahora mira SOLO cuentas sin aviso (LEFT JOIN) y de la más
+// nueva a la más vieja: el corte, si llega, cae sobre las viejas.
 async function detectarYAvisar(db, deps) {
   const d = deps || {};
   ensureTables(db);
   let users = [];
   try {
-    users = db.prepare(`SELECT id, email, lang, is_guest, guest_ig, created_at FROM users
-      WHERE datetime(created_at) > datetime('now', ?) ORDER BY id ASC LIMIT 50`)
+    users = db.prepare(`SELECT u.id, u.email, u.lang, u.is_guest, u.guest_ig, u.created_at FROM users u
+      LEFT JOIN primera_semana_aviso a ON a.user_id = u.id
+      WHERE a.user_id IS NULL AND datetime(u.created_at) > datetime('now', ?) ORDER BY u.id DESC LIMIT 50`)
       .all('-' + AVISO_VENTANA_DIAS + ' days');
   } catch (e) { return { avisados: 0, candidatos: 0 }; }
   let avisados = 0, candidatos = 0;
   for (const u of users) {
-    try {
-      if (!esPrimeraSemana(db, u.id, d.goldenTarget)) continue;
-      let ya = null;
-      try { ya = db.prepare('SELECT 1 AS x FROM primera_semana_aviso WHERE user_id = ?').get(u.id); } catch (e) {}
-      if (ya) continue;
-      const post = db.prepare(`SELECT id FROM posts WHERE user_id = ? AND status IN ('draft','scheduled')
-        AND COALESCE(needs_review,0) = 0 AND COALESCE(image_path,'') != '' ORDER BY id ASC LIMIT 1`).get(u.id);
-      if (!post) continue;
-      candidatos++;
-      const r = await enviarAviso(db, u, post, d);
-      if (r.sent) avisados++;
-    } catch (e) { console.error('[primer-ingreso] aviso', u.id, e.message); }
+    const r = await detectarYAvisarUsuario(db, u, d);
+    if (r.candidato) { candidatos++; if (r.sent) avisados++; }
   }
   return { avisados, candidatos };
+}
+
+// (LOTE PRIMER-INGRESO-CABLEADO) Gancho determinístico del camino de
+// la PUERTA: la semana de la prueba se IMPORTA a la cuenta (guest/start,
+// guest/set-ig, registro, login y canjes magic — importTrialWeek) sin
+// pasar por generateWeekDrafts, así que los ganchos de v1514
+// (trasGeneracion) nunca se enteraban y el aviso de esa primera semana
+// dependía solo del barrido de 1 min. Al cerrar una importación con
+// posteos, server.js llama esta pasada PARA ESA cuenta en el acto: si
+// alguna pieza quedó en revisión nace la despierta (el mismo
+// trasGeneracion de siempre, sin duplicar lógica) y si la primera
+// pieza ya es visible sale el aviso del momento mágico por su canal.
+// Fail-soft, como todo el módulo: jamás frena la puerta.
+async function trasImportacionPrueba(db, uid, deps) {
+  const d = deps || {};
+  try {
+    ensureTables(db);
+    let u = null;
+    try { u = db.prepare('SELECT id, email, lang, is_guest, guest_ig, created_at FROM users WHERE id = ?').get(uid); } catch (e) {}
+    if (!u) return { ok: false, reason: 'sin_usuario' };
+    const out = { ok: true, despierta: null, aviso: null };
+    if (pendientesRevision(db, uid) > 0) {
+      try { out.despierta = await trasGeneracion(db, uid, 'prueba', d); }
+      catch (e) { out.despierta = { ok: false, reason: 'error' }; }
+    }
+    out.aviso = await detectarYAvisarUsuario(db, u, d);
+    return out;
+  } catch (e) { console.error('[primer-ingreso] trasImportacionPrueba:', e.message); return { ok: false, reason: 'error' }; }
 }
 
 // DM que quedó 'pendiente' (el proceso murió entre encolar y enviar):
@@ -475,6 +536,7 @@ module.exports = {
   ensureTables, pendientesRevision, visibles, esPrimeraSemana, estadoSemana,
   registrarDespierta, dispararDespierta, trasGeneracion, barridoDespiertas,
   despiertasPendientes, emailRealDe, linkDe, textosDe, enviarAviso,
-  detectarYAvisar, barridoDms, tick, resumenAdmin,
+  detectarYAvisar, detectarYAvisarUsuario, trasImportacionPrueba,
+  barridoDms, tick, resumenAdmin,
   WAKE_VENTANA_MS, AVISO_VENTANA_DIAS,
 };

@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1516';
+const PZ_BUILD = '20261105-v1517';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -33979,9 +33979,19 @@ function pzWowConnectBind(root) {
    vidrio del slot en plan es mágico (luz que lo atraviesa, hilo de
    luz, chispas flotantes, brillo que lo recorre; CSS puro, con
    prefers-reduced-motion quieto) también en el estado vacío. */
-function mnSlotWhen(s, en) {
+function mnSlotWhen(s, en, conectado) {
   const hora = String((s && s.hora) || '');
   const dia = String((s && s.dia_semana) || '');
+  // (LOTE PRIMER-INGRESO-CABLEADO · v1517) Sin Instagram conectado la
+  // prueba todavía no arrancó: ninguna pieza «sale hoy» ni sale su
+  // día — la etiqueta del slot dice lo mismo que el detalle del
+  // posteo («sale cuando conectes tu Instagram») y que el banner de
+  // conexión de esta misma tarjeta, hasta que la cuenta conecte. Con
+  // la cuenta conectada, las etiquetas de siempre quedan intactas.
+  if (!conectado) {
+    if (s && s.estado === 'listo') return en ? 'Ready · goes out when you connect your Instagram' : 'Listo · sale cuando conectes tu Instagram';
+    return en ? 'goes out when you connect your Instagram' : 'sale cuando conectes tu Instagram';
+  }
   if (s && s.estado === 'listo') {
     if (s.sale_hoy) return en ? ('Ready · goes out today' + (hora ? ' ' + hora : '')) : ('Listo · sale hoy' + (hora ? ' ' + hora : ''));
     return (en ? 'Ready · goes out ' : 'Listo · sale ') + dia + (hora ? ' · ' + hora : '');
@@ -34003,7 +34013,7 @@ function mnPlanHTML(res, en) {
         + (s.media ? `<div class="mn-slot-dia">${en ? 'Day' : 'Día'} ${Number(s.dia) || ''}</div>` : '')
         + (titulo ? `<div class="mn-slot-name">${esc(titulo)}</div>` : '')
         + ((formato && nombre) ? `<div class="mn-slot-fmt">${esc(formato)}</div>` : '')
-        + `<div class="mn-slot-when">${esc(mnSlotWhen(s, en))}</div>`
+        + `<div class="mn-slot-when">${esc(mnSlotWhen(s, en, !!(res && res.conectado)))}</div>`
         + `</div></div>`;
     }).join('');
     const hayListo = plan.slots.some((s) => s && s.estado === 'listo');
