@@ -384,6 +384,12 @@ const FRESCURA_BORRADOR_MS = 60 * 60 * 1000;
 const NOTA_SIN_BORRADOR_VIEJO = 'Llegó antes de que Posty pudiera leerlo: si ya lo viste y decidiste no responder, queda así, sin respuesta preparada.';
 const NOTA_OFERTA_DM = 'Oferta comercial: te quieren vender un servicio, no es un cliente. Sin respuesta preparada — sugerido descartar.';
 const NOTA_OFERTA_COMENTARIO = 'Oferta comercial: oculto, no se responde.';
+// (LOTE BANDEJA-AUTOR) Marcador honesto de autor no resoluble: el
+// borde de comentarios no siempre entrega la identidad (ver el
+// comentario de fetchComments) y un comentario real JAMÁS se pierde
+// por eso — el ítem nace con este autor visible en vez de morir en
+// silencio en el poll.
+const AUTOR_DESCONOCIDO = 'sin-usuario';
 
 function esTardioParaBorrador(tsMs, nowMs) {
   const t = Number(tsMs) || 0;
@@ -447,21 +453,30 @@ const defaultFetchers = {
     // Las respuestas de cada comentario se leen por su propio borde
     // (/{comment}/replies — el mismo que el envío usa al responder) y
     // su falla es best-effort: el comentario entra igual, sin hilo.
+    // (LOTE BANDEJA-AUTOR) El set suma from{id,username}: el
+    // diagnóstico v1513 probó en producción que el borde puede
+    // devolver el comentario con SOLO id, text y timestamp — sin el
+    // campo username suelto — y la identidad del autor vive en el
+    // objeto from cuando se lo pide. El mapeo resuelve username =
+    // username suelto o, en su defecto, from.username; si ninguno
+    // viene, queda '' y el poll lo trata con su marcador honesto
+    // (AUTOR_DESCONOCIDO): el comentario entra igual.
+    const autorDe = (n) => String((n && n.username) || (n && n.from && n.from.username) || '');
     const d = await igReq(`/${mediaId}/comments`, creds.accessToken, {
-      params: { fields: 'id,text,username,timestamp', limit: String(MAX_COMMENTS) },
+      params: { fields: 'id,text,username,from{id,username},timestamp', limit: String(MAX_COMMENTS) },
     });
     const rows = (d.data || []).map(c => ({
-      id: String(c.id), text: String(c.text || ''), username: String(c.username || ''), timestamp: String(c.timestamp || ''),
+      id: String(c.id), text: String(c.text || ''), username: autorDe(c), timestamp: String(c.timestamp || ''),
       replies: [],
     }));
     for (const c of rows) {
       if (!c.id) continue;
       try {
         const rd = await igReq(`/${c.id}/replies`, creds.accessToken, {
-          params: { fields: 'id,text,username,timestamp', limit: String(MAX_COMMENTS) },
+          params: { fields: 'id,text,username,from{id,username},timestamp', limit: String(MAX_COMMENTS) },
         });
         c.replies = (rd.data || []).map(r => ({
-          id: String(r.id), text: String(r.text || ''), username: String(r.username || ''), timestamp: String(r.timestamp || ''),
+          id: String(r.id), text: String(r.text || ''), username: autorDe(r), timestamp: String(r.timestamp || ''),
         }));
       } catch (e) { /* best-effort: sin hilo, el comentario igual entra */ }
     }
@@ -778,7 +793,22 @@ async function pollBandeja(db, deps, opts) {
         }
         const tanda = getOrCreateTanda(db, uid, { groupKey: m.id, kind: 'post', postIgId: m.id, postCaption: m.caption, postThumb: m.thumb });
         for (const c of comments) {
-          if (!c.text || !c.username) continue;
+          if (!c.text) continue;
+          // (LOTE BANDEJA-AUTOR) Hasta v1513 esta línea era
+          // `if (!c.text || !c.username) continue;` y era LA muerte
+          // del ítem: el diagnóstico v1513 probó en producción que
+          // el borde devuelve comentarios SIN campo username (solo
+          // id, text, timestamp), el fetcher los mapeaba con
+          // username:'' y este guard los descartaba EN SILENCIO —
+          // sin ítem, sin contador, sin error — aunque el fetch, la
+          // tanda y los datos estaban sanos. Un comentario real de
+          // un cliente jamás se pierde por un campo faltante: sin
+          // username resoluble, el ítem nace con el marcador honesto
+          // AUTOR_DESCONOCIDO. El anti-spam no se toca: clasificar()
+          // mira SOLO el texto, nunca el username, así que «sin
+          // username» no abre ninguna puerta — el spam sin autor
+          // sigue cayendo en spam por su texto, como siempre.
+          const autorVisible = String(c.username || '').trim() || AUTOR_DESCONOCIDO;
           if (c.timestamp && new Date(c.timestamp).getTime() < since) continue;
           if (bizHandle && c.username.toLowerCase() === bizHandle) continue; // comentario del propio negocio
           const hilo = [c, ...(c.replies || [])];
@@ -796,7 +826,7 @@ async function pollBandeja(db, deps, opts) {
             } else if (!existing) {
               db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, decided_at, last_in_at)
                 VALUES (?,?, 'comment', ?, ?, ?, ?, ?, '', 'normal', 'ya_respondido', datetime('now'), ?)`)
-                .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(ultimo.text).slice(0, 500), String(ultimo.timestamp || c.timestamp || ''));
+                .run(tanda.id, uid, c.id, c.id, ultimo.id, autorVisible, String(ultimo.text).slice(0, 500), String(ultimo.timestamp || c.timestamp || ''));
               out.yaRespondidos++; tandasTocadas.add(tanda.id);
             }
             continue;
@@ -811,7 +841,7 @@ async function pollBandeja(db, deps, opts) {
             }
             // FRENO (3): escribió de nuevo en el hilo → re-preparar.
             if (['pendiente', 'sin_permiso', 'error'].includes(existing.estado) && ultimo.id !== existing.last_msg_id) {
-              const contexto = entrantes.map(r => `@${r.username}: ${r.text}`).join('\n').slice(0, 600);
+              const contexto = entrantes.map(r => `@${String(r.username || '').trim() || AUTOR_DESCONOCIDO}: ${r.text}`).join('\n').slice(0, 600);
               if (existing.edited) {
                 db.prepare(`UPDATE bandeja_items SET last_msg_id = ?, text = ?, last_in_at = ?, actualizado = 1, note = 'La persona escribió de nuevo en el hilo: revisá tu respuesta.', updated_at = datetime('now') WHERE id = ?`)
                   .run(ultimo.id, String(ultimo.text).slice(0, 500), String(ultimo.timestamp || c.timestamp || ''), existing.id);
@@ -834,7 +864,7 @@ async function pollBandeja(db, deps, opts) {
             try { await F.hideComment(creds, c.id); } catch (e) { /* sin permiso de ocultar: queda registrado igual */ }
             db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, note, decided_at)
               VALUES (?,?, 'comment', ?, ?, ?, ?, ?, '', ?, 'oculto', ?, datetime('now'))`)
-              .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(c.text).slice(0, 500), clase, clase === 'oferta' ? NOTA_OFERTA_COMENTARIO : 'Spam: oculto, no se responde.');
+              .run(tanda.id, uid, c.id, c.id, ultimo.id, autorVisible, String(c.text).slice(0, 500), clase, clase === 'oferta' ? NOTA_OFERTA_COMENTARIO : 'Spam: oculto, no se responde.');
             if (clase === 'oferta') out.oferta++; else out.spam++;
             tandasTocadas.add(tanda.id);
             continue;
@@ -844,14 +874,14 @@ async function pollBandeja(db, deps, opts) {
           if (esTardioParaBorrador(parseFechaMs(ultimo.timestamp || c.timestamp), ahoraMs)) {
             db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, sin_borrador, note, last_in_at)
               VALUES (?,?, 'comment', ?, ?, ?, ?, ?, '', ?, 'pendiente', 'viejo', ?, ?)`)
-              .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(c.text).slice(0, 500), clase, NOTA_SIN_BORRADOR_VIEJO, String(ultimo.timestamp || c.timestamp || ''));
+              .run(tanda.id, uid, c.id, c.id, ultimo.id, autorVisible, String(c.text).slice(0, 500), clase, NOTA_SIN_BORRADOR_VIEJO, String(ultimo.timestamp || c.timestamp || ''));
             out.sinBorrador++; tandasTocadas.add(tanda.id);
             continue;
           }
           const prep = await prepararBorrador(d, uid, { ...argsBase, username: c.username, text: c.text, postCaption: m.caption || '' });
           db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, falta_dato, last_in_at)
             VALUES (?,?, 'comment', ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?)`)
-            .run(tanda.id, uid, c.id, c.id, ultimo.id, c.username, String(c.text).slice(0, 500), prep.draft, clase, prep.faltaDato, String(ultimo.timestamp || c.timestamp || ''));
+            .run(tanda.id, uid, c.id, c.id, ultimo.id, autorVisible, String(c.text).slice(0, 500), prep.draft, clase, prep.faltaDato, String(ultimo.timestamp || c.timestamp || ''));
           if (prep.faltaDato) {
             const ni = db.prepare(`SELECT id FROM bandeja_items WHERE user_id = ? AND source = 'comment' AND thread_key = ?`).get(uid, c.id);
             if (ni) registrarFaltaDato(db, { id: ni.id, user_id: uid, tanda_id: tanda.id, falta_dato: prep.faltaDato });
@@ -1514,5 +1544,5 @@ module.exports = {
   registrarFaltaDato, medidaTanda, medidaUsuario, datoTopFalta,
   asegurarPreguntaTanda, preguntaParaDato,
   mediosLocales, unirMedios,
-  diagnosticoIngesta,
+  diagnosticoIngesta, AUTOR_DESCONOCIDO,
 };
