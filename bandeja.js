@@ -435,15 +435,37 @@ const defaultFetchers = {
     }));
   },
   async fetchComments(creds, mediaId) {
+    // (LOTE BANDEJA-COMENTARIOS) La lectura va con el set de campos
+    // PLANO que usan los otros dos lectores de comentarios de
+    // producción (ig-comments.js e insights.js): la expansión
+    // replies{...} sobre el borde /{media}/comments era la única
+    // diferencia contra esas lecturas, y su error se tragaba en
+    // silencio en pollBandeja (catch sin registro): la ingesta quedó
+    // en cero durante meses sin una sola señal, con los datos locales
+    // sanos (ig_media_id reales) y el resto de los bordes del mismo
+    // token funcionando (conversaciones, insights del mismo media).
+    // Las respuestas de cada comentario se leen por su propio borde
+    // (/{comment}/replies — el mismo que el envío usa al responder) y
+    // su falla es best-effort: el comentario entra igual, sin hilo.
     const d = await igReq(`/${mediaId}/comments`, creds.accessToken, {
-      params: { fields: 'id,text,username,timestamp,replies{id,text,username,timestamp}', limit: String(MAX_COMMENTS) },
+      params: { fields: 'id,text,username,timestamp', limit: String(MAX_COMMENTS) },
     });
-    return (d.data || []).map(c => ({
+    const rows = (d.data || []).map(c => ({
       id: String(c.id), text: String(c.text || ''), username: String(c.username || ''), timestamp: String(c.timestamp || ''),
-      replies: ((c.replies && c.replies.data) || []).map(r => ({
-        id: String(r.id), text: String(r.text || ''), username: String(r.username || ''), timestamp: String(r.timestamp || ''),
-      })),
+      replies: [],
     }));
+    for (const c of rows) {
+      if (!c.id) continue;
+      try {
+        const rd = await igReq(`/${c.id}/replies`, creds.accessToken, {
+          params: { fields: 'id,text,username,timestamp', limit: String(MAX_COMMENTS) },
+        });
+        c.replies = (rd.data || []).map(r => ({
+          id: String(r.id), text: String(r.text || ''), username: String(r.username || ''), timestamp: String(r.timestamp || ''),
+        }));
+      } catch (e) { /* best-effort: sin hilo, el comentario igual entra */ }
+    }
+    return rows;
   },
   async fetchConversations(creds) {
     const d = await igReq(`/${creds.igUserId}/conversations`, creds.accessToken, {
@@ -745,7 +767,15 @@ async function pollBandeja(db, deps, opts) {
       media = unirMedios(media, mediosLocales(db, uid, MAX_POSTS_SCAN));
       for (const m of media) {
         let comments = [];
-        try { comments = await F.fetchComments(creds, m.id); } catch (e) { continue; }
+        try { comments = await F.fetchComments(creds, m.id); } catch (e) {
+          // (LOTE BANDEJA-COMENTARIOS) El error de lectura de
+          // comentarios NUNCA más se traga en silencio: queda en el
+          // resultado del poll con el mensaje de Meta (tope por
+          // corrida para no inundar), así la causa se LEE en el
+          // repoll en vez de inferirse tras meses de cero invisible.
+          if (out.errors.length < 10) out.errors.push(`uid ${uid} comments ${m.id}: ${e.message}`);
+          continue;
+        }
         const tanda = getOrCreateTanda(db, uid, { groupKey: m.id, kind: 'post', postIgId: m.id, postCaption: m.caption, postThumb: m.thumb });
         for (const c of comments) {
           if (!c.text || !c.username) continue;
