@@ -501,9 +501,13 @@ async function adsZoneLoad() {
   const abrir = () => {
     if (!url) { const m = $('#adsMsg'); if (m) m.innerHTML = `<div class="err">${en ? 'The connection is not available right now. Try again in a moment.' : 'La conexión no está disponible ahora. Probá de nuevo en un momento.'}</div>`; return; }
     const dest = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'next=' + encodeURIComponent('/#/app/ajustes');
+    // (LOTE CONEXION-DESDE-LA-FILA) Estampa del intento: si la
+    // vuelta del diálogo cae en el navegador y no en la app, el
+    // cliente vuelve a mano y la zona le ofrece retomar (abajo).
+    const ir = () => { try { localStorage.setItem('pz_ads_attempt_at', String(Date.now())); } catch (e) {} location.href = dest; };
     if (typeof pzConectarConAviso === 'function') {
-      pzConectarConAviso(() => { location.href = dest; }, () => {});
-    } else { location.href = dest; }
+      pzConectarConAviso(ir, () => {});
+    } else { ir(); }
   };
   if (cx && (cx.page_id || cx.ig_id || cx.ad_account_id)) {
     const partes = [];
@@ -521,6 +525,21 @@ async function adsZoneLoad() {
       <div class="d">${en ? 'You have not connected the account your boosts run from in Meta yet.' : 'Todavía no conectaste la cuenta con la que salen tus impulsos en Meta.'}</div>
       <div class="hint" style="margin-top:6px">${pzIc('lock', 15)} ${en ? 'You sign in with the official Meta login. We never see or store your password.' : 'Entrás con el login oficial de Meta. Nunca vemos ni guardamos tu contraseña.'}</div></div>
       <button class="btn btn-primary btn-sm" id="btnAdsConn" style="flex:none">${en ? 'Connect my ad account' : 'Conectar mi cuenta publicitaria'}</button></div>`;
+  }
+  // (LOTE CONEXION-DESDE-LA-FILA) Rescate en la app: intento
+  // reciente + vuelta sin resultado + cuenta todavía sin conectar
+  // ⇒ la zona ofrece «Seguir conectando» en un toque, en vez de
+  // dejar al cliente adivinando si conectó. Con la conexión hecha
+  // la estampa se limpia; sin intento reciente, la zona queda
+  // exactamente como siempre.
+  let intentoAds = 0;
+  try { intentoAds = Number(localStorage.getItem('pz_ads_attempt_at') || 0) || 0; } catch (e) {}
+  if (cx && (cx.page_id || cx.ig_id || cx.ad_account_id)) {
+    try { localStorage.removeItem('pz_ads_attempt_at'); } catch (e) {}
+  } else if (intentoAds && (Date.now() - intentoAds) < 2 * 60 * 60 * 1000) {
+    zone.insertAdjacentHTML('beforeend', `<div class="hint" style="margin-top:10px">${en ? 'Came back from Meta and it still shows unconnected?' : '¿Volviste de Meta y todavía figura sin conectar?'} <button type="button" class="btn btn-soft btn-sm" id="btnAdsRetomar">${en ? 'Keep connecting' : 'Seguir conectando'}</button></div>`);
+    const br = $('#btnAdsRetomar');
+    if (br) br.onclick = abrir;
   }
   // (LOTE ADS-PREGUNTAS) El botón de info de la guía «sin cuenta»,
   // en los dos estados de la conexión (conectada o no): la MISMA

@@ -29,7 +29,18 @@
 //     de Safari (state viejo adentro) → [FIX] igads=ok y la fila
 //     queda guardada; el replay → vencido.
 //  C (identidad): la vuelta con el state de E cae con la sesión de
-//     OTRO usuario → vencido, sin fila para el otro.
+//     OTRO usuario → sin fila para el otro (la identidad no se
+//     negocia: la sesión ajena no adopta ni gana nada).
+//     RE-ANCLADO por CONEXION-DESDE-LA-FILA (v1505, 3/12): el C1
+//     original afirmaba «vencido» para esta vuelta CON code válido
+//     — que resultó ser exactamente el caso real del dueño (16/11,
+//     23:53 y 00:17: lanzado desde el login 12, la vuelta con la
+//     sesión del 138, Meta confirmando y Posty sin guardar). El
+//     diagnóstico del 3/12 00:23 lo declaró la causa raíz y el
+//     contrato nuevo es completar DESDE LA FILA: la conexión se
+//     guarda bajo E y la vuelta aterriza en la página de
+//     confirmación, sin tocar la sesión de F. C1 afirma el
+//     contrato nuevo; C2 conserva la invariante de identidad.
 //  D (Instagram, mismo mecanismo): dos sesiones, state viejo en la
 //     receptora, vuelta del diálogo bueno → conecta y guarda.
 // Uso: NODE_PATH=/home/hatch/workspace/posta/node_modules node test-lote-conexion-sin-sesion-2.js
@@ -209,7 +220,20 @@ async function main() {
     const stateE2 = dlgE2.searchParams.get('state') || '';
     fs.writeFileSync(expectFile, dlgE2.searchParams.get('redirect_uri') || '');
     const cbAjena = await rawReq(PORT, `/api/ig/unified/callback?code=CODE-DE-PRUEBA&state=${encodeURIComponent(stateE2)}`, 'hosta.test', jarF);
-    t(cbAjena.status === 400 && cbAjena.text.includes('La conexión venció'), 'C1 [INVARIANTE] state de E con sesión de F → vencido (no se adopta ajeno)', String(cbAjena.status));
+    // (RE-ANCLADO v1505 · CONEXION-DESDE-LA-FILA) El contrato nuevo:
+    // con code válido y fila viva, la vuelta con sesión ajena
+    // COMPLETA desde la fila — 200 con la página de confirmación y
+    // la conexión guardada bajo E (verificado en B6 para el caso
+    // Safari/PWA y acá contra la fila de E); la sesión de F no se
+    // adopta ni gana nada (C2, intacta).
+    t(cbAjena.status === 200 && cbAjena.text.includes('¡Ya quedó conectado!'), 'C1 [CONTRATO v1505] state de E con sesión de F + code válido → completa desde la fila (confirmación, sin adoptar ajeno)', String(cbAjena.status) + ' ' + cbAjena.text.slice(0, 100));
+    {
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(dbPath, { readOnly: true });
+      const rowE2 = db.prepare('SELECT * FROM ig_ads_connections WHERE user_id = ?').get(uidE);
+      t(!!rowE2 && rowE2.status === 'ok', 'C1b [CONTRATO v1505] la conexión quedó guardada bajo E, el dueño de la fila', rowE2 ? rowE2.status : 'sin fila');
+      db.close();
+    }
     {
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(dbPath, { readOnly: true });

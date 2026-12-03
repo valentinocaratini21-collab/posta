@@ -114,7 +114,7 @@ const iFetch = MA.indexOf('async function fetchClientAssets');
 const fetchBody = iFetch >= 0 ? MA.slice(iFetch, MA.indexOf('\n}\n', iFetch)) : '';
 t(fetchBody.includes('enumerateAdAccounts') && fetchBody.includes('adAccountsError'), 'A5 [FIX] fetchClientAssets usa la enumeración y devuelve adAccountsError');
 const iCb = SRV.indexOf("app.get('/api/ig/unified/callback'");
-const cbBody = iCb >= 0 ? SRV.slice(iCb, iCb + 15000) : ''; // (re-anclaje CONEXION-SIN-VENCIMIENTO v1504: el callback creció — tolerancia de vencimiento + validación de IG — y la ventana de 9000 dejaba el corte por error fuera del corte; la aserción no cambia)
+const cbBody = iCb >= 0 ? SRV.slice(iCb, iCb + 22000) : ''; // (re-anclaje CONEXION-SIN-VENCIMIENTO v1504: el callback creció — tolerancia de vencimiento + validación de IG — y la ventana de 9000 dejaba el corte por error fuera del corte; la aserción no cambia) (re-anclaje CONEXION-DESDE-LA-FILA v1505: el callback creció de nuevo — completar desde la fila + observabilidad — y la ventana de 15000 dejaba el INSERT fuera del corte; la aserción no cambia)
 t(cbBody.includes('assets.adAccountsError'), 'A6 [FIX] el callback honra adAccountsError');
 t(cbBody.indexOf('assets.adAccountsError') >= 0 && cbBody.indexOf('assets.adAccountsError') < cbBody.indexOf('INSERT INTO ig_ads_connections'), 'A7 [FIX] el corte por error va ANTES del INSERT (no se escribe la fila engañosa)');
 const iChk = MA.indexOf('async function checkClientAdsAccess');
@@ -122,7 +122,7 @@ const chkBody = iChk >= 0 ? MA.slice(iChk, MA.indexOf('\n}\n', iChk)) : '';
 t(chkBody.includes('enumerateAdAccounts'), 'A8 [FIX] el re-chequeo al impulsar (checkClientAdsAccess) usa la misma enumeración');
 const iEx = MA.indexOf('async function exchangeUnifiedCode');
 const exBody = iEx >= 0 ? MA.slice(iEx, MA.indexOf('\n}\n', iEx)) : '';
-t(exBody.includes('redirect_uri: String(redirectUri)') && SRV.includes('redirectUri: req.session.igAdsRedirect'), 'A9 [INVARIANTE] el canje sigue mandando el redirect_uri persistido en la sesión (ADS-CONEXION-PERSISTE intacto)');
+t(exBody.includes('redirect_uri: String(redirectUri)') && SRV.includes('redirectUri: _desdeLaFila ? (_filaRow.redirect_uri || req.session.igAdsRedirect) : req.session.igAdsRedirect'), 'A9 [INVARIANTE] el canje sigue mandando el redirect_uri persistido al componer el diálogo (ADS-CONEXION-PERSISTE intacto; re-anclado por CONEXION-DESDE-LA-FILA v1505: con sesión ajena manda el persistido en la FILA — el mismo valor que buildUnifiedAuth guardó en la sesión y en la fila al componer ESE diálogo)');
 t(SRV.includes('INSERT INTO ig_ads_connections') && SRV.includes('function getAdsConnection(userId)'), 'A10 [INVARIANTE] la fuente de verdad es una: el callback escribe y adsReadiness lee ig_ads_connections');
 
 // ---------- Meta simulado (preload del boot) ----------

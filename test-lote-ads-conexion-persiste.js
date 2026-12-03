@@ -74,7 +74,7 @@ t(iEx >= 0, 'A0 exchangeUnifiedCode existe');
 const exBody = iEx >= 0 ? MA.slice(iEx, MA.indexOf('\n}\n', iEx)) : '';
 t(/exchangeUnifiedCode\(\{ appId, appSecret, code, redirectUri \}\)/.test(exBody), 'A1 [FIX] el canje recibe redirectUri', exBody.slice(0, 160));
 t(exBody.includes('redirect_uri: String(redirectUri)'), 'A2 [FIX] el canje manda redirect_uri a Meta', exBody.slice(0, 300));
-t(SRV.includes('exchangeUnifiedCode({ appId: c.appId, appSecret: c.appSecret, code, redirectUri: req.session.igAdsRedirect })'), 'A3 [FIX] el callback pasa el redirect_uri persistido en la sesión');
+t(SRV.includes('exchangeUnifiedCode({ appId: c.appId, appSecret: c.appSecret, code, redirectUri: _desdeLaFila ? (_filaRow.redirect_uri || req.session.igAdsRedirect) : req.session.igAdsRedirect })'), 'A3 [FIX] el callback pasa el redirect_uri persistido al componer el diálogo (re-anclado por CONEXION-DESDE-LA-FILA v1505: el de la sesión, o el de la FILA cuando la vuelta cae con sesión ajena — buildUnifiedAuth persistió el mismo valor en ambos)');
 t(SRV.includes('req.session.igAdsRedirect = redirectUri;'), 'A4 [INVARIANTE] buildUnifiedAuth sigue persistiendo el redirect_uri del diálogo en la sesión');
 t(SRV.includes('req.session.igRedirect,'), 'A5 [INVARIANTE] el callback de Instagram sigue pasando su igRedirect a su canje');
 t(SRV.includes('INSERT INTO ig_ads_connections') && SRV.includes('function getAdsConnection(userId)'), 'A6 [INVARIANTE] la fuente de verdad es una: el callback escribe y adsReadiness lee ig_ads_connections');

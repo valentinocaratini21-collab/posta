@@ -82,7 +82,7 @@ function parteA() {
   if (!CONTROL) {
     ok('A1 · BUILD_ID v1496 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1496';"));
     ok('A2 · PZ_BUILD v1496 en app.js (paridad; CHUNK_V = PZ_BUILD re-versiona los chunks)', appJs.includes("const PZ_BUILD = '20261105-v1496';"));
-    ok('A3 · app.js?v=1074 en el index ES', idxEs.includes('app.js?v=1074'));
+    ok('A3 · app.js?v=1075 en el index ES', idxEs.includes('app.js?v=1075'));
     ok('A4 · existe POST /api/ads/disconnect y borra la fila del TITULAR (pzAdsTitularId)',
       srvJs.includes("app.post('/api/ads/disconnect', requireAuth") &&
       srvJs.includes("DELETE FROM ig_ads_connections WHERE user_id = ?').run(pzAdsTitularId(req.session.userId))"));

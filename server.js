@@ -17988,7 +17988,16 @@ app.get('/api/admin/ads/conexiones', (req, res) => {
     ultimas_conexiones = db.prepare(`SELECT user_id, meta AS status, MAX(created_at) AS ultimo_at
       FROM funnel_events WHERE event = 'ig_ads_connected' GROUP BY user_id, meta ORDER BY ultimo_at DESC LIMIT 200`).all();
   } catch (e) {}
-  res.json({ ok: true, conexiones, ultimas_conexiones });
+  // (LOTE CONEXION-DESDE-LA-FILA) Las llegadas al callback
+  // unificado, con su cláusula: la puerta dejó de ser invisible —
+  // una vuelta rechazada o completada desde la fila se lee acá
+  // (meta: fila/sesión/dueño/cláusula/code) sin triangular.
+  let ultimos_callbacks = [];
+  try {
+    ultimos_callbacks = db.prepare(`SELECT user_id, meta, created_at
+      FROM funnel_events WHERE event = 'ig_ads_callback' ORDER BY created_at DESC LIMIT 100`).all();
+  } catch (e) {}
+  res.json({ ok: true, conexiones, ultimas_conexiones, ultimos_callbacks });
 });
 
 // ---------- (LOTE ADS-PERFECTO) Pausa / degradación de UN impulso ----------
@@ -31495,6 +31504,49 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     _oauthAdsTolerado = true;
     try { db.prepare('UPDATE oauth_states SET used_at = ? WHERE state = ? AND used_at IS NULL').run(Date.now(), state); } catch (e) {}
   }
+  // (LOTE CONEXION-DESDE-LA-FILA) COMPLETAR DESDE LA FILA: la fila
+  // llegó viva (o vencida dentro de la tolerancia de arriba) con el
+  // code de Meta, pero la sesión del contexto de vuelta es de OTRO
+  // usuario. El diálogo vuelve por el navegador incrustado/Safari,
+  // cuyo tarro de cookies no es el del WebView donde se lanzó:
+  // lanzado desde el login 12, la vuelta traía la sesión del 138
+  // (16/11, 2/12 23:53 y 3/12 00:17 — Meta confirmaba «connected»
+  // y la vuelta moría en «vencida» sin guardar nada ni dejar
+  // rastro). Sin adopción, la comparación de state de la puerta
+  // caía en la rama de vencimiento ANTES del canje. La fila ES la
+  // autorización: la compuso el dueño autenticado y Meta volvió de
+  // ESE diálogo. Si hay code y la fila existe, el dueño de la
+  // conexión es fila.user_id AUNQUE la sesión presente sea ajena —
+  // sin mutarla: no se adopta su identidad ni se redirige a su SPA.
+  // Se completa el canje (que valida el code contra Meta), la
+  // enumeración y el guardado bajo el titular del dueño de la
+  // fila, y se aterriza en una página de confirmación en SU
+  // idioma. La fila ya quedó consumida por takeOAuthState (viva)
+  // o se consume acá (vencida tolerada): un solo uso, replay
+  // muerto, como siempre. Fila usada = replay = no completa.
+  const _filaRow = _oauthAds ? (_oauthAdsDead ? _oauthAds.row : _oauthAds) : null;
+  const _filaCompletable = !!(_filaRow && code
+    && (!_oauthAdsDead || (_oauthAds.expired
+      && _filaRow.created_at && (Date.now() - _filaRow.created_at) < 24 * 60 * 60 * 1000)));
+  const _desdeLaFila = !!(_filaCompletable && req.session.userId && req.session.userId !== _filaRow.user_id);
+  if (_desdeLaFila && _oauthAdsDead) {
+    try { db.prepare('UPDATE oauth_states SET used_at = ? WHERE state = ? AND used_at IS NULL').run(Date.now(), state); } catch (e) {}
+  }
+  // (LOTE CONEXION-DESDE-LA-FILA) OBSERVABILIDAD DE LA PUERTA: cada
+  // llegada a este callback deja su evento ig_ads_callback con el
+  // estado de la fila, la sesión presente vs el dueño de la fila,
+  // la cláusula que disparó y si llegó code. Hasta este lote la
+  // rama de rechazo no registraba NADA (ni evento ni log): las
+  // vueltas fallidas eran invisibles en el servidor y cada
+  // diagnóstico tuvo que triangularlas desde afuera.
+  const _cbRegistrar = (clausula) => {
+    try {
+      const filaEst = !state ? 'sin_state' : (!_oauthAds ? 'inexistente' : (_oauthAdsDead ? (_oauthAds.used ? 'usada' : 'vencida') : 'viva'));
+      const duenoCb = _filaRow ? _filaRow.user_id : null;
+      track(duenoCb || req.session.userId || null, 'ig_ads_callback',
+        `fila:${filaEst}|ses:${req.session.userId || 0}|dueno:${duenoCb || 0}|clausula:${clausula}|code:${code ? 'si' : 'no'}`);
+    } catch (e) {}
+  };
   // El idioma de las salidas de este callback es el del DUEÑO
   // efectivo: la sesión si la hay; si la vuelta cayó sin sesión, el
   // dueño de la fila del state. Antes, sin sesión langOfUser caía al
@@ -31510,9 +31562,19 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     const msg = /access_denied|user_denied/i.test(error)
       ? (_adsEn ? 'You denied access. Try again and tap "Allow".' : 'Denegaste el acceso. Probá de nuevo y tocá "Permitir".')
       : (error_description || error);
+    _cbRegistrar('error_meta');
     return res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(msg)));
   }
-  if ((_oauthAdsDead && !_oauthAdsTolerado) || !req.session.userId || state !== req.session.igAdsState) {
+  if (!_desdeLaFila && ((_oauthAdsDead && !_oauthAdsTolerado) || !req.session.userId || state !== req.session.igAdsState)) {
+    // (LOTE CONEXION-DESDE-LA-FILA) La rama de rechazo deja rastro:
+    // evento ig_ads_callback (vía _cbRegistrar) + console.error.
+    // Hasta este lote, una vuelta rechazada no existía para el
+    // servidor. Con _desdeLaFila la puerta NO rechaza: la fila
+    // manda y el flujo sigue al canje con el dueño de la fila.
+    console.error('[ig/unified/callback] vuelta rechazada (vencida): fila',
+      !_oauthAds ? 'inexistente' : (_oauthAdsDead ? (_oauthAds.used ? 'usada' : 'vencida') : 'viva'),
+      '| sesión', req.session.userId || 0, '| dueño fila', _filaRow ? _filaRow.user_id : 0, '| code', code ? 'sí' : 'no');
+    _cbRegistrar('rechazo_vencida');
     // La página de vencimiento ya no es un callejón sin salida:
     // «Seguir conectando» retoma el flujo en un toque con un state
     // fresco cuando el code ya no sirve; recién ahí el camino es
@@ -31523,8 +31585,18 @@ app.get('/api/ig/unified/callback', async (req, res) => {
       _adsEn ? 'en' : 'es',
       { href: '/api/ig/unified/go', label: _adsEn ? 'Keep connecting' : 'Seguir conectando' }));
   }
+  // (LOTE CONEXION-DESDE-LA-FILA) El dueño efectivo del completado:
+  // el de la fila cuando se completa desde la fila (la sesión
+  // presente es ajena y NO se toca); si no, el de la sesión, como
+  // siempre. Las salidas «desde la fila» son páginas HTML en el
+  // idioma del dueño (ese navegador no es su app: no hay SPA al
+  // que redirigir), nunca redirects al SPA de la sesión presente.
+  const _uidFila = _desdeLaFila ? _filaRow.user_id : req.session.userId;
+  const _filaEn = () => langOfUser(_uidFila) === 'en';
+  const _salirFila = (titulo, mensaje) => res.status(200).send(htmlLinkPage(titulo, mensaje, _filaEn() ? 'en' : 'es',
+    { href: '/', label: _filaEn() ? 'Open Posty' : 'Abrir Posty' }));
   try {
-    const uid = req.session.userId;
+    const uid = _uidFila;
     const c = unifiedCfgFor(uid);
     // (LOTE ADS-CONEXION-PERSISTE) El canje reusa el redirect_uri que
     // buildUnifiedAuth persistió en la sesión al componer el diálogo
@@ -31533,7 +31605,7 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     // del diálogo, byte a byte, venga la vuelta por el host que
     // venga). Sin él Meta rechazaba el canje y la conexión no se
     // guardaba nunca.
-    const suat = await metaAds.exchangeUnifiedCode({ appId: c.appId, appSecret: c.appSecret, code, redirectUri: req.session.igAdsRedirect });
+    const suat = await metaAds.exchangeUnifiedCode({ appId: c.appId, appSecret: c.appSecret, code, redirectUri: _desdeLaFila ? (_filaRow.redirect_uri || req.session.igAdsRedirect) : req.session.igAdsRedirect });
     const assets = await metaAds.fetchClientAssets(suat);
     const s = getSettings(uid);
     // La Página capturada: la del IG conectado; si compartió una sola, esa.
@@ -31569,6 +31641,8 @@ app.get('/api/ig/unified/callback', async (req, res) => {
         ? `The Page you picked is linked to a different Instagram (${linkedAt}). Pick your account's Page, or unlink the other Instagram in Meta Business Settings, then connect again.`
         : `La Página que elegiste está vinculada a otro Instagram (${linkedAt}). Elegí la Página de tu cuenta, o desvinculá el otro Instagram desde Meta, y conectá de nuevo.`;
       console.error('[ig/unified/callback] pareja cruzada frenada: página', page.id, 'ig vinculado', linkedAt, '≠ perfil', pubUserCb, 'usuario', uid);
+      _cbRegistrar('pareja_cruzada');
+      if (_desdeLaFila) return _salirFila(enV ? 'Not connected' : 'No se conectó', msgV);
       return res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(msgV)));
     }
     // La cuenta publicitaria principal: la primera activa compartida.
@@ -31585,6 +31659,8 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     // queda como estaba: «no se pudieron leer» no es «no eligió».
     if (!primary && assets.adAccountsError) {
       console.error('[ig/unified/callback] enumeración de cuentas sin resultado y con error:', assets.adAccountsError);
+      _cbRegistrar('sin_cuentas_error');
+      if (_desdeLaFila) return _salirFila(_filaEn() ? 'Not connected' : 'No se conectó', assets.adAccountsError);
       return res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(assets.adAccountsError)));
     }
     // (LOTE ADS-IG-RESOLUCION-VIVA) ig_account_ids guarda SOLO ids
@@ -31639,9 +31715,24 @@ app.get('/api/ig/unified/callback', async (req, res) => {
       }
     } catch (e) {}
     try { track(uid, 'ig_ads_connected', status); } catch (e) {}
+    _cbRegistrar(_desdeLaFila ? 'desde_la_fila' : (_oauthAdsTolerado ? 'tolerada' : 'ok'));
+    if (_desdeLaFila) {
+      // (LOTE CONEXION-DESDE-LA-FILA) La confirmación en el
+      // navegador de la vuelta: la conexión ya quedó guardada
+      // bajo su dueño; el cliente vuelve a la app y la ve
+      // conectada (la zona de Ads re-pide el estado al abrir).
+      const enF = _filaEn();
+      return _salirFila(
+        enF ? 'Connected ✓' : '¡Ya quedó conectado! ✓',
+        primary
+          ? (enF ? 'Your ad account is now connected in Posty. Go back to the app and keep going.' : 'Tu cuenta publicitaria ya quedó conectada en Posty. Volvé a la app y seguí.')
+          : (enF ? 'Your connection was saved in Posty. Go back to the app to pick your ad account and finish.' : 'Tu conexión quedó guardada en Posty. Volvé a la app para elegir tu cuenta publicitaria y terminar.'));
+    }
     res.redirect(adsWithQs(dest(), primary ? 'igads=ok' : 'igads=sin_cuenta'));
   } catch (e) {
     console.error('[ig/unified/callback]:', e.message);
+    _cbRegistrar('excepcion');
+    if (_desdeLaFila) return _salirFila(_filaEn() ? 'Something went wrong' : 'Algo salió mal', e.message);
     res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(e.message)));
   }
 });
@@ -52023,7 +52114,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1504';
+const BUILD_ID = '20261105-v1505';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
