@@ -11,7 +11,7 @@
 //    inválida → 400; firma válida → 200 {confirmation_code, url}.
 //  · GET /api/data-deletion/status intacto: código real → 200 done;
 //    código inexistente → 404.
-//  · /api/version → BUILD 20261105-v1505.
+//  · /api/version → BUILD 20261105-v1506.
 // Control: GETDD_CONTROL=1 contra la base v1475 → el GET da 404 (el defecto)
 // y el resto del flujo se comporta igual.
 // Uso: node test-lote-get-data-deletion.js   (puerto: GETDD_PORT, def. 35991)
@@ -60,7 +60,7 @@ async function boot() {
   const { child, base, dataDir } = await boot();
   try {
     const ver = await (await fetch(base + '/api/version')).json();
-    if (!CONTROL) ok('version: BUILD 20261105-v1505', ver.build === '20261105-v1505', ver.build);
+    if (!CONTROL) ok('version: BUILD 20261105-v1506', ver.build === '20261105-v1506', ver.build);
 
     // --- GET /api/data-deletion: la página pública ---
     const g = await fetch(base + '/api/data-deletion');

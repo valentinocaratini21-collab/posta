@@ -17459,6 +17459,46 @@ function unifiedReady(userId) {
   const c = unifiedCfgFor(userId);
   return !!(c.configId && c.appId && c.appSecret);
 }
+// (LOTE CAPTURA-ACTIVOS-PORTFOLIO) Auto-cura de filas capturadas sin
+// activos: las conexiones guardadas cuando la enumeración leía solo
+// /me/accounts (que con el token del diálogo FLB vuelve vacío o sin
+// IG si las Páginas no están asignadas al system user) quedaron con
+// ig_account_ids [] e ig_accounts [] aunque el diálogo otorgó
+// Página+IG. Cuando la puerta del impulso no puede verificar la
+// pertenencia desde la fila, la resuelve EN VIVO con el SUAT
+// guardado (fetchClientAssets ya enumera por los bordes del
+// portfolio) y completa SOLO los campos vacíos de la fila — jamás
+// pisa una captura con datos. La Página de respaldo se elige con
+// las mismas reglas del callback (username del titular → única con
+// IG → única). Sin red o sin activos, no escribe nada: la fila
+// queda como estaba y la puerta decide con lo que haya.
+function adsBackfillActivos(tid, connT, fresh) {
+  try {
+    if (!fresh) return false;
+    const igIds = Array.isArray(fresh.igAccountIds) ? fresh.igAccountIds : [];
+    const igAccs = Array.isArray(fresh.igAccounts) ? fresh.igAccounts : [];
+    if (!igIds.length && !igAccs.length) return false;
+    const sets = [];
+    const vals = [];
+    if (!(Array.isArray(connT.ig_account_ids) && connT.ig_account_ids.length)) { sets.push('ig_account_ids = ?'); vals.push(JSON.stringify(igIds)); }
+    if (!(Array.isArray(connT.ig_accounts) && connT.ig_accounts.length)) { sets.push('ig_accounts = ?'); vals.push(JSON.stringify(igAccs)); }
+    if (!connT.fb_page_id && Array.isArray(fresh.pages) && fresh.pages.length) {
+      const normU = (x) => String(x || '').replace(/^@+/, '').trim().toLowerCase();
+      const pubT = (() => { try { const p = getProfile(tid); return normU(p && p.ig_username); } catch (e) { return ''; } })();
+      const pg = (pubT ? fresh.pages.find(p => p.ig_username && normU(p.ig_username) === pubT) : null)
+        || (() => { const conIg = fresh.pages.filter(p => p.ig_user_id); return conIg.length === 1 ? conIg[0] : null; })()
+        || (fresh.pages.length === 1 ? fresh.pages[0] : null);
+      if (pg) {
+        sets.push('fb_page_id = ?', 'fb_page_name = ?'); vals.push(String(pg.id || ''), String(pg.name || ''));
+        try { db.prepare(`UPDATE settings SET ig_page_id = ?, updated_at = datetime('now') WHERE user_id = ?`).run(String(pg.id || ''), tid); } catch (e) {}
+      }
+    }
+    if (!sets.length) return false;
+    sets.push("updated_at = datetime('now')");
+    db.prepare(`UPDATE ig_ads_connections SET ${sets.join(', ')} WHERE user_id = ?`).run(...vals, tid);
+    return true;
+  } catch (e) { return false; }
+}
 async function adsReadiness(userId) {
   // El IG conectado vive en settings (lo escribe el callback de
   // conexión). La versión anterior leía users.ig_user_id — una columna
@@ -17479,8 +17519,42 @@ async function adsReadiness(userId) {
     if (infoAds && infoAds.login && Number(infoAds.login) !== Number(userId)) {
       const connT = getAdsConnection(infoAds.login);
       if (connT && connT.suat && connT.primary_ad_account_id) {
-        const idsT = new Set([...(connT.ig_account_ids || []), ...((connT.ig_accounts || []).map((a) => a && a.id))].map((x) => String(x || '')));
-        if (!idsT.has(String(igUserId))) return { ready: false, code: 'ig_fuera_de_cuenta_publicitaria' };
+        // (LOTE CAPTURA-ACTIVOS-PORTFOLIO) La pertenencia se verifica
+        // por ID **o por USERNAME**: el id de settings es del grafo
+        // de Instagram Login y el guardado es del grafo de Meta —
+        // espacios de nombres distintos que la comparación por id
+        // sola nunca empareja (la misma lección de
+        // ADS-IG-RESOLUCION-VIVA, que empareja Páginas por
+        // username). El username que publica el espacio
+        // (profiles.ig_username) es la identidad que cruza ambos
+        // grafos, y es la que el diálogo otorgó.
+        const normAdsU = (x) => String(x || '').replace(/^@+/, '').trim().toLowerCase();
+        const pubEspacio = (() => { try { const p = getProfile(userId); return normAdsU(p && p.ig_username); } catch (e) { return ''; } })();
+        const perteneceA = (ids, accs) => {
+          const sIds = new Set([...(ids || []), ...((accs || []).map((a) => a && a.id))].map((x) => String(x || '')));
+          if (sIds.has(String(igUserId))) return true;
+          if (!pubEspacio) return false;
+          return (accs || []).some((a) => a && normAdsU(a.username) && normAdsU(a.username) === pubEspacio);
+        };
+        let pertenece = perteneceA(connT.ig_account_ids, connT.ig_accounts);
+        // (LOTE CAPTURA-ACTIVOS-PORTFOLIO) Fila SIN activos
+        // guardados (captura de la era /me/accounts): la fila no
+        // puede ni confirmar ni negar la pertenencia — se resuelve
+        // en vivo con el SUAT del titular y la fila se auto-cura
+        // (adsBackfillActivos) para que la próxima lectura sea
+        // local. Con activos guardados y sin coincidencia NO hay
+        // segunda vuelta en vivo: la guarda es la guarda — ese IG
+        // no fue otorgado y el espacio no impulsa.
+        if (!pertenece
+          && !(Array.isArray(connT.ig_account_ids) && connT.ig_account_ids.length)
+          && !(Array.isArray(connT.ig_accounts) && connT.ig_accounts.length)) {
+          const fresh = await metaAds.fetchClientAssets(connT.suat).catch(() => null);
+          if (fresh) {
+            adsBackfillActivos(Number(infoAds.login), connT, fresh);
+            pertenece = perteneceA(fresh.igAccountIds, fresh.igAccounts);
+          }
+        }
+        if (!pertenece) return { ready: false, code: 'ig_fuera_de_cuenta_publicitaria' };
       }
     }
   } catch (e) {}
@@ -31607,6 +31681,11 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     // guardaba nunca.
     const suat = await metaAds.exchangeUnifiedCode({ appId: c.appId, appSecret: c.appSecret, code, redirectUri: _desdeLaFila ? (_filaRow.redirect_uri || req.session.igAdsRedirect) : req.session.igAdsRedirect });
     const assets = await metaAds.fetchClientAssets(suat);
+    // (LOTE CAPTURA-ACTIVOS-PORTFOLIO) Si ninguna ruta pudo LEER las
+    // Páginas, queda asentado en el log: una captura sin Página por
+    // error de lectura no es lo mismo que un diálogo sin Página, y
+    // hasta este lote el error se tragaba en silencio en /me/accounts.
+    if (assets.pagesError) console.error('[ig/unified/callback] enumeración de páginas sin resultado y con error:', assets.pagesError);
     const s = getSettings(uid);
     // La Página capturada: la del IG conectado; si compartió una sola, esa.
     // (LOTE ADS-IG-RESOLUCION-VIVA) La Página del IG conectado se
@@ -52114,7 +52193,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1505';
+const BUILD_ID = '20261105-v1506';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

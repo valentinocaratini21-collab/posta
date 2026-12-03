@@ -18,7 +18,7 @@
 //  · Cliente: chunk-ajustes trae el botón y el flujo (btnDelAcc,
 //    /api/account/delete, textos ES+EN). Privacidad ES+EN: OpenAI y Google
 //    Gemini nombrados como procesadores + la vía in-app en la sección 4.
-//  · /api/version → BUILD 20261105-v1505.
+//  · /api/version → BUILD 20261105-v1506.
 // Control: BORRADO_CONTROL=1 contra la base v1487 → el endpoint da 404, el
 // chunk no trae el botón y la política no nombra a OpenAI/Gemini (el hueco
 // que cierra este lote).
@@ -124,7 +124,7 @@ async function del(base, cookie, body) {
       ok('privacidad EN: OpenAI y Google Gemini procesadores', privEn.includes('OpenAI') && privEn.includes('Google Gemini'));
       ok('privacidad ES+EN: la sección de borrado nombra la vía in-app', privEs.includes('Eliminar mi cuenta') && privEn.includes('Delete my account'));
       const ver = await (await fetch(base + '/api/version')).json();
-      ok('version: BUILD 20261105-v1505', ver.build === '20261105-v1505', ver.build);
+      ok('version: BUILD 20261105-v1506', ver.build === '20261105-v1506', ver.build);
     } else {
       ok('CONTROL base: el chunk NO trae el botón', !chunk.includes('btnDelAcc'));
       ok('CONTROL base: la política NO nombra a OpenAI', !privEs.includes('OpenAI'));

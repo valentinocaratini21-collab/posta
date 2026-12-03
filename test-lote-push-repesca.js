@@ -40,8 +40,8 @@ const mppJs = fs.readFileSync(path.join(ROOT, 'morning-post-push.js'), 'utf8');
 const appJs = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
 const idxEs = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
-ok(srvJs.includes("const BUILD_ID = '20261105-v1505';"), 'A1 · BUILD_ID v1497 en server.js (re-anclado por PUSH-VISIBILIDAD v1497)');
-ok(appJs.includes("const PZ_BUILD = '20261105-v1505';"), 'A2 · PZ_BUILD v1497 en app.js (paridad, re-anclado)');
+ok(srvJs.includes("const BUILD_ID = '20261105-v1506';"), 'A1 · BUILD_ID v1497 en server.js (re-anclado por PUSH-VISIBILIDAD v1497)');
+ok(appJs.includes("const PZ_BUILD = '20261105-v1506';"), 'A2 · PZ_BUILD v1497 en app.js (paridad, re-anclado)');
 ok(idxEs.includes('app.js?v=1064'), 'A3 · app.js?v=1064 en el index ES (re-anclado)');
 ok(idxEs.includes('styles.css?v=20261490'), 'A4 · styles.css no lo toca este lote (queda el ?v= del HEAD, 20261490 de FEED-COMO-INSTAGRAM v1490)');
 ok(srvJs.includes("app.get('/api/admin/push/morning', requireAdminToken"), 'A5 · ruta GET /api/admin/push/morning tras requireAdminToken');
@@ -171,7 +171,7 @@ async function main() {
       try { const rr = await fetch(`http://127.0.0.1:${PORT}/api/version`); if (rr.ok) version = await rr.json(); } catch (e) {}
       if (!version) await sleep(500);
     }
-    ok(!!version && version.build === '20261105-v1505', 'C1 · el servidor del árbol bootea con BUILD 20261105-v1505 (re-anclado)', version ? String(version.build) : 'sin boot');
+    ok(!!version && version.build === '20261105-v1506', 'C1 · el servidor del árbol bootea con BUILD 20261105-v1506 (re-anclado)', version ? String(version.build) : 'sin boot');
     if (version) {
       const noTok = await fetch(`http://127.0.0.1:${PORT}/api/admin/push/morning`);
       ok(noTok.status === 403, 'C2 · el endpoint sin token admin → 403');

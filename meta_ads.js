@@ -931,21 +931,69 @@ async function enumerateAdAccounts(suat) {
 // con lo que haya. Las cuentas, no: sin cuentas Y con errores de
 // enumeración, el resultado trae adAccountsError y el callback NO
 // afirma «sin_cuenta» — «no se pudieron leer» no es «no eligió».
+// (LOTE CAPTURA-ACTIVOS-PORTFOLIO) Páginas e Instagrams se enumeran
+// TAMBIÉN por los bordes del portfolio (/{biz}/owned_pages,
+// /{biz}/client_pages, /{biz}/instagram_accounts), con la misma
+// disciplina que las cuentas desde ADS-CAPTURA-CUENTA. La causa,
+// probada en producción (18-19/11 y 2-3/12): /me/accounts con el
+// token del diálogo FLB — un system user — solo devuelve las
+// Páginas ASIGNADAS a ese system user; los activos que el cliente
+// otorga en el diálogo viven en su portfolio y ese borde volvía
+// vacío o sin instagram_business_account, así que la fila se
+// guardaba con fb_page_id '' e ig_account_ids [] aunque el diálogo
+// hubiera confirmado Página+IG (la cuenta publicitaria sí se
+// capturaba: sus bordes son los del negocio, no los del usuario).
+// Los bordes del portfolio son los que el resolver del creativo
+// (ADS-IG-RESOLUCION-VIVA-2) ya lee en vivo con este mismo token
+// en cada impulso: business_management los cubre. Unión de rutas,
+// sin duplicados (gana la entrada con IG vinculado), y los errores
+// ya NO se tragan: se loguean y, si ninguna ruta trajo Páginas, el
+// resultado trae pagesError para que la captura lo deje asentado —
+// «no se pudieron leer» tampoco es «no eligió Página».
 async function fetchClientAssets(suat) {
   if (!suat) throw new Error('Falta el token de la conexión publicitaria');
+  const pageErrors = [];
+  const noteP = (where, e) => {
+    pageErrors.push(e.message);
+    console.error(`[meta_ads] enumeración de páginas/IG — ${where}:`, e.message);
+  };
   const [enumRes, pages, me] = await Promise.all([
     enumerateAdAccounts(suat),
-    gToken('/me/accounts', suat, { fields: 'id,name,instagram_business_account{id,username}', limit: '100' }).catch(() => ({ data: [] })),
+    gToken('/me/accounts', suat, { fields: 'id,name,instagram_business_account{id,username}', limit: '100' }).catch((e) => { noteP('/me/accounts', e); return { data: [] }; }),
     gToken('/me', suat, { fields: 'id,name' }).catch(() => ({})),
   ]);
   const adAccounts = enumRes.accounts;
-  const pageList = (pages.data || []).map(p => ({
-    id: String(p.id || ''),
-    name: String(p.name || ''),
-    ig_user_id: (p.instagram_business_account && p.instagram_business_account.id) ? String(p.instagram_business_account.id) : '',
-    ig_username: (p.instagram_business_account && p.instagram_business_account.username) ? String(p.instagram_business_account.username) : '',
-  })).filter(p => p.id);
-  const igSet = new Set(pageList.map(p => p.ig_user_id).filter(Boolean));
+  const bizIds = [...new Set([...(enumRes.businessIds || []), ...adAccounts.map(a => a.business_id).filter(Boolean)].map(String))];
+  const pageById = new Map();
+  const addPage = (p) => {
+    const m = {
+      id: String((p && p.id) || ''),
+      name: String((p && p.name) || ''),
+      ig_user_id: (p && p.instagram_business_account && p.instagram_business_account.id) ? String(p.instagram_business_account.id) : '',
+      ig_username: (p && p.instagram_business_account && p.instagram_business_account.username) ? String(p.instagram_business_account.username) : '',
+    };
+    if (!m.id) return;
+    const prev = pageById.get(m.id);
+    if (!prev || (!prev.ig_user_id && m.ig_user_id)) pageById.set(m.id, m);
+  };
+  for (const p of (pages.data || [])) addPage(p);
+  const bizIgs = new Map();
+  for (const bid of bizIds) {
+    for (const edge of ['owned_pages', 'client_pages']) {
+      try {
+        const d = await gToken(`/${bid}/${edge}`, suat, { fields: 'id,name,instagram_business_account{id,username}', limit: '100' });
+        for (const p of (d.data || [])) addPage(p);
+      } catch (e) { noteP(`/${bid}/${edge}`, e); }
+    }
+    try {
+      const d = await gToken(`/${bid}/instagram_accounts`, suat, { fields: 'id,username', limit: '100' });
+      for (const x of (d.data || [])) {
+        const id = String((x && x.id) || '');
+        if (id && !bizIgs.has(id)) bizIgs.set(id, String((x && x.username) || ''));
+      }
+    } catch (e) { noteP(`/${bid}/instagram_accounts`, e); }
+  }
+  const pageList = [...pageById.values()];
   const biz = adAccounts.find(a => a.business_id);
   // (LOTE ADS-CREACIÓN-5) Las cuentas de IG con su identidad
   // completa: id + username + la Página a la que cada una está
@@ -974,6 +1022,19 @@ async function fetchClientAssets(suat) {
     page_name: p.name || '',
     usable_en_cuenta: usables ? usables.has(p.ig_user_id) : null,
   }));
+  // (LOTE CAPTURA-ACTIVOS-PORTFOLIO) Los IG del portfolio que no
+  // cuelgan de ninguna Página enumerada también son activos
+  // otorgados: entran con page_id '' (el vínculo con la Página lo
+  // arbitra el resolver del creativo, que lee en vivo primero) —
+  // sin esto, un IG otorgado en el diálogo pero vinculado a una
+  // Página no compartida quedaba fuera de la fila y la puerta del
+  // impulso lo trataba como «no está en tu cuenta».
+  const cubiertos = new Set(igAccounts.map(a => a.id));
+  for (const [id, username] of bizIgs) {
+    if (cubiertos.has(id)) continue;
+    igAccounts.push({ id, username: username || '', page_id: '', page_name: '', usable_en_cuenta: usables ? usables.has(id) : null });
+  }
+  const igSet = new Set(igAccounts.map(a => a.id));
   return {
     businessId: biz ? biz.business_id : (enumRes.businessIds[0] || ''),
     adAccounts,
@@ -982,6 +1043,7 @@ async function fetchClientAssets(suat) {
     igAccounts,
     suatUserId: (me && me.id) ? String(me.id) : '',
     adAccountsError: (adAccounts.length === 0 && enumRes.errors.length) ? enumRes.errors[0] : null,
+    pagesError: (pageList.length === 0 && pageErrors.length) ? pageErrors[0] : null,
   };
 }
 
