@@ -3024,6 +3024,7 @@ function trialPostUsesClientPhoto(out, i) {
   try {
     const sp = (out.design && Array.isArray(out.design.posts) && out.design.posts[i]) || null;
     if (sp) {
+      if (sp.photo_source === 'feed') return true; // (LOTE PRUEBA-CON-FOTOS-REALES) la foto es un posteo real de SU Instagram: material del cliente
       const ph = sp.photo;
       if (ph && typeof ph === 'object' && ph.userPhoto) return true;
       if (typeof ph === 'string' && ph.indexOf('data:image/') === 0) return true;
@@ -47622,6 +47623,12 @@ async function trialGenerateHandler(req, res) {
       try { console.log('[brand-lang] puerta-abierta: sin señal clara, se genera en el idioma de la página', JSON.stringify({ ig, siteLangDeclared: langDecision.siteLangDeclared })); } catch (e) {}
     }
     if (trialDigest && !langDecision.needsChoice) { trialDigest.post_lang = contentLang; trialDigest.post_lang_source = langDecision.source; trialDigest.site_lang_declared = langDecision.siteLangDeclared; }
+    // (LOTE PRUEBA-CON-FOTOS-REALES) El mercado del CONTENIDO (hashtags y
+    // textos de las piezas) sale del negocio — el idioma detectado de SU
+    // material — no del país que la landing fijó en el formulario. El
+    // país del payload/caché (riel de pago al registrarse) NO se toca.
+    const effCountryBiz = demo.trialMarketCountry({ contentLang, source: langDecision.needsChoice ? 'unconfirmed' : langDecision.source, formCountry: effCountry });
+    let feedPhotoPaths = [];
     // (rubro-literal) PUERTA FAIL-CLOSED: sin producto evidenciado no hay
     // semana. 'todo' sin servicios, sin catálogo y sin detectados = el
     // caso del primo (Q1 vacía): 400 con falta_producto para que el front
@@ -47662,11 +47669,34 @@ async function trialGenerateHandler(req, res) {
     // marca nace en este mismo punto; lineaMano.nace aplica las
     // exclusiones de la frontera con el gate (test-mode, allowlist y
     // el reseteo del operador que precede a toda corrida del gate).
+    // (LOTE PRUEBA-CON-FOTOS-REALES) Las fotos reales de SU feed,
+    // localizadas con los mismos helpers de la ruta stream, desde la
+    // MISMA lectura del @ que ya corre en auditPromise — cero fetches
+    // nuevos; carreras acotadas: lo que no llega, no frena la semana.
+    if (ig && !feedPhotoPaths.length) {
+      try {
+        const dataF = await raceMs(auditPromise, 2500);
+        if (dataF && dataF.ok) {
+          const profF = feedAudit.trialProfileFromAudit(dataF, igPic);
+          if (profF) {
+            try { await raceMs(feedAudit.localizeTrialPhotos(profF, MEDIA_DIR), 3000); } catch (e) { /* quedan las que llegaron */ }
+            if (Array.isArray(profF.photos)) {
+              for (const p of profF.photos) {
+                if (feedPhotoPaths.length >= 6) break;
+                if (typeof p !== 'string' || !p.startsWith('/media/')) continue;
+                const fp = path.join(MEDIA_DIR, path.basename(p));
+                try { if (fs.statSync(fp).isFile()) feedPhotoPaths.push(fp); } catch (e) { /* podada: se sigue */ }
+              }
+            }
+          }
+        }
+      } catch (e) { /* sin feed legible: la semana sigue con su web/póster */ }
+    }
     const _lmDomS = (trialLock && fields && fields.web) ? trialLock.normalizeDomain(fields.web) : '';
     const _lmNaceS = lineaMano.nace(db, { ig: igKey, domain: _lmDomS, testMode: !!testMode, operador: !!testMode, allowlisted: !!(trialLock && trialLock.isAllowlisted(db, igKey, _lmDomS)) });
     if (_lmNaceS.marcada) {
-      const specM = demo.buildDemoSpec({ business, category: effCategory, country: effCountry, tone, photoPath, goal: richGoal, goal_key, accent, btn, count: 5, bioText: webData ? (webData.description || '') : '', profilePicPath, extraPhotos: webExtraPhotos, digest: trialDigest, lang: contentLang, trialNoStock: true, draft: ocDraft, firmaStyle: firmaCode, firmaSinVideo, estiloVisual: ocEstiloVisual });
-      const postsM = piezasEsqueletoMano(specM, { business, tone, country: effCountry, category: effCategory, lang: contentLang, digest: trialDigest });
+      const specM = demo.buildDemoSpec({ business, category: effCategory, country: effCountryBiz, tone, photoPath, goal: richGoal, goal_key, accent, btn, count: 5, bioText: webData ? (webData.description || '') : '', profilePicPath, extraPhotos: webExtraPhotos, feedPhotos: feedPhotoPaths, digest: trialDigest, lang: contentLang, trialNoStock: true, draft: ocDraft, firmaStyle: firmaCode, firmaSinVideo, estiloVisual: ocEstiloVisual });
+      const postsM = piezasEsqueletoMano(specM, { business, tone, country: effCountryBiz, category: effCategory, lang: contentLang, digest: trialDigest });
       let screenshotM = null;
       if (photoPath) { try { const extM = photoPath.split('.').pop().toLowerCase(); screenshotM = `data:${TRIAL_IMG_MIME[extM] || 'image/jpeg'};base64,` + fs.readFileSync(photoPath).toString('base64'); } catch (e) {} }
       const outM = {
@@ -47723,7 +47753,7 @@ async function trialGenerateHandler(req, res) {
       res.json(outM);
       return;
     }
-    const { posts, spec, timedOut: genTimedOut, formato_diag: genFormatoDiag } = await demo.generateDemo({ business, category: effCategory, country: effCountry, tone, photoPath, goal: richGoal, goal_key, accent, btn, count: 5, profilePicPath, bioText: webData ? (webData.description || '') : '', extraPhotos: webExtraPhotos, digest: trialDigest, lang: contentLang, trialNoStock: true, draft: ocDraft, firmaStyle: firmaCode, firmaSinVideo, estiloVisual: ocEstiloVisual, generateImage: (a) => generateNoPhotoFirstPostImage({ prompt: a.prompt, topicText: a.topicText }), logoPath: trialLogoAbsPath(trialDigest), verifySealedPiece: (a) => demoAi.qaGeneratedLogo({ b64: a.b64, business: a.business, apiKey: process.env.OPENAI_API_KEY || '' }) });
+    const { posts, spec, timedOut: genTimedOut, formato_diag: genFormatoDiag } = await demo.generateDemo({ business, category: effCategory, country: effCountryBiz, tone, photoPath, goal: richGoal, goal_key, accent, btn, count: 5, profilePicPath, bioText: webData ? (webData.description || '') : '', extraPhotos: webExtraPhotos, feedPhotos: feedPhotoPaths, digest: trialDigest, lang: contentLang, trialNoStock: true, draft: ocDraft, firmaStyle: firmaCode, firmaSinVideo, estiloVisual: ocEstiloVisual, generateImage: (a) => generateNoPhotoFirstPostImage({ prompt: a.prompt, topicText: a.topicText }), logoPath: trialLogoAbsPath(trialDigest), verifySealedPiece: (a) => demoAi.qaGeneratedLogo({ b64: a.b64, business: a.business, apiKey: process.env.OPENAI_API_KEY || '' }) });
     // (LOTE ETIQUETA-Y-TEXTO · pieza C3) QA DE ENCAJE SOBRE LA
     // IMAGEN FINAL DEL WOW (ruta sync): la pieza 0 ya compuesta
     // pasa por el juicio de encaje antes de que el payload exista.
@@ -47894,7 +47924,7 @@ async function trialGenerateHandler(req, res) {
         specPosts: (spec && (spec.specPosts || spec.posts)) || [],
         digest: trialDigest,
         spec,
-        business, category: effCategory, country: effCountry, tone,
+        business, category: effCategory, country: effCountryBiz, tone,
         lang: contentLang, subcat: (spec && spec.subcat) || '',
         accent, btn, photoPath, extraPhotos: webExtraPhotos,
         apiKey: process.env.OPENAI_API_KEY || '',
@@ -47916,7 +47946,7 @@ async function trialGenerateHandler(req, res) {
         specPosts: (spec && (spec.specPosts || spec.posts)) || [],
         digest: trialDigest,
         spec,
-        business, category: effCategory, country: effCountry, tone,
+        business, category: effCategory, country: effCountryBiz, tone,
         lang: contentLang, subcat: (spec && spec.subcat) || '',
         accent, btn, photoPath, extraPhotos: webExtraPhotos,
         feedRecents: trialFeedRecentsFromEmbed(_embedPostsVoz),
@@ -49274,6 +49304,10 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
       try { console.log('[brand-lang] puerta-abierta (stream): sin señal clara, se genera en el idioma de la página', JSON.stringify({ ig, siteLangDeclared: langDecisionS.siteLangDeclared })); } catch (e) {}
     }
     if (trialDigest && !langDecisionS.needsChoice) { trialDigest.post_lang = contentLangS; trialDigest.post_lang_source = langDecisionS.source; trialDigest.site_lang_declared = langDecisionS.siteLangDeclared; }
+    // (LOTE PRUEBA-CON-FOTOS-REALES) El mercado del CONTENIDO sale del
+    // negocio (su idioma detectado de SU material), no del país de la
+    // landing. El país del payload/caché (riel al registrarse) no se toca.
+    const effCountryBizS = demo.trialMarketCountry({ contentLang: contentLangS, source: langDecisionS.needsChoice ? 'unconfirmed' : langDecisionS.source, formCountry: effCountry });
     // (rubro-literal) PUERTA FAIL-CLOSED, igual que en /api/trial/generate:
     // sin producto evidenciado no hay semana ni stream de piezas.
     if (!trialTestMode(req) && !trialHasEvidencedProducts({ mix: ocAns.producto_mix, estrella: ocAns.producto_estrella, servicios: webData && webData.services, catalogItems: ((deep && deep.catalog && deep.catalog.items) || []).map((x) => x.nombre), detectados: ocDetectados, rubro_detectado: String(fields.rubro_detectado || '').trim() })) {
@@ -49335,7 +49369,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
     send('hito', { hito: 'ig' });
     // 2) Spec + textos: MISMO armado que generateDemo en demo.js (para que
     // el payload final sea idéntico al de /api/trial/generate)
-    const spec = demo.buildDemoSpec({ business, category: effCategory, country: effCountry, tone, photoPath, goal: richGoal, goal_key, accent, btn, count: 5, bioText, profilePicPath, feedRegister, extraPhotos: webExtraPhotos, digest: trialDigest, lang: contentLangS, trialNoStock: true, draft: ocDraft, firmaStyle: firmaCode, firmaSinVideo, estiloVisual: ocEstiloVisual });
+    const spec = demo.buildDemoSpec({ business, category: effCategory, country: effCountryBizS, tone, photoPath, goal: richGoal, goal_key, accent, btn, count: 5, bioText, profilePicPath, feedRegister, extraPhotos: webExtraPhotos, feedPhotos: feedPhotoPaths, digest: trialDigest, lang: contentLangS, trialNoStock: true, draft: ocDraft, firmaStyle: firmaCode, firmaSinVideo, estiloVisual: ocEstiloVisual });
     const { specPosts, videoIdx, count: n, goalLine, topics, voiceMarkers } = spec;
     // (ADDENDUM 8) HITO 2 — «Tu estrella»: el spec ya determinó la
     // estrella/insignia del primer posteo. Si la cadena es FOTO REAL
@@ -49379,7 +49413,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
     const prevCaps = [];
     const made = topics.map((t, i) => {
       const r = demo.resolveTrialCaption(topics, cat, {
-        business, tone, country: effCountry, idx: i, goalLine, lang: contentLangS, prevCaptions: prevCaps,
+        business, tone, country: effCountryBizS, idx: i, goalLine, lang: contentLangS, prevCaptions: prevCaps,
         // (LOTE VOZ-PROPIA-EN-LA-PRUEBA) Igual que en demo.generateDemo:
         // cada caption cierra con una frase real del cliente.
         voiceLine: demo.trialVoiceEcho(voiceMarkers, i, contentLangS),
@@ -50237,7 +50271,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
       };
       const probe = (off) => {
         try {
-          return demo.buildDemoSpec({ business, category, country: effCountry, tone, photoPath: null, goal: richGoal, goal_key, accent, btn, count: 1, topicOffset: off, excludePhotos: [...usedPhoto], bioText, lang: contentLangS, trialNoStock: true });
+          return demo.buildDemoSpec({ business, category, country: effCountryBizS, tone, photoPath: null, goal: richGoal, goal_key, accent, btn, count: 1, topicOffset: off, excludePhotos: [...usedPhoto], bioText, lang: contentLangS, trialNoStock: true, feedPhotos: feedPhotoPaths });
         } catch (e) { return null; }
       };
       for (let off = n; off < n + 3 && posts.length < 3; off++) {
@@ -50393,7 +50427,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
         specPosts,
         digest: trialDigest,
         spec,
-        business, category: effCategory, country: effCountry, tone,
+        business, category: effCategory, country: effCountryBizS, tone,
         lang: contentLangS, subcat: spec.subcat || '',
         accent, btn, photoPath, extraPhotos: webExtraPhotos,
         apiKey: demoApiKey || '',
@@ -50422,7 +50456,7 @@ app.post('/api/trial/generate-stream', express.raw({ type: 'multipart/form-data'
         specPosts,
         digest: trialDigest,
         spec,
-        business, category: effCategory, country: effCountry, tone,
+        business, category: effCategory, country: effCountryBizS, tone,
         lang: contentLangS, subcat: spec.subcat || '',
         accent, btn, photoPath, extraPhotos: webExtraPhotos,
         feedRecents: trialFeedRecentsFromEmbed(trialData && trialData.posts),
@@ -52433,7 +52467,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1517';
+const BUILD_ID = '20261105-v1518';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

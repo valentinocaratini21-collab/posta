@@ -1591,6 +1591,25 @@ function resolveBrandLangDecision({ captions, webText, siteLang, siteLangRaw, la
   return { contentLang: fb, needsChoice: false, source: 'visitor-fallback', siteLangDeclared: raw, detected: null, evidence: 'no signal and no third language declared — visitor fallback ' + fb + ' (v922, documentado)' };
 }
 
+// (LOTE PRUEBA-CON-FOTOS-REALES) EL MERCADO DEL CONTENIDO sale del
+// negocio, no de la landing: si el idioma de SU marca se detectó de SU
+// material (sus captions, su web — source 'detected') o lo declaró él
+// en el formulario (source 'user'), ese idioma manda el mercado de los
+// hashtags y los textos: inglés → US; español → su país declarado si
+// es un mercado hispano, y si no, AR (el mercado histórico por defecto
+// del catálogo en español). Sin detección (visitor-fallback o sin
+// confirmar), manda el país del formulario, como hasta hoy. El país
+// del PAYLOAD (riel de pago al registrarse) NO pasa por acá: es otra
+// superficie y sigue siendo el declarado en el formulario.
+const TRIAL_ES_MARKETS = new Set(['AR', 'UY', 'MX', 'ES', 'CL', 'CO', 'PE', 'VE', 'PY', 'BO', 'EC', 'GT', 'CR', 'PA', 'DO', 'SV', 'HN', 'NI', 'CU']);
+function trialMarketCountry({ contentLang, source, formCountry } = {}) {
+  const fc = String(formCountry || '').trim().toUpperCase();
+  const detected = source === 'detected' || source === 'user';
+  if (detected && contentLang === 'en') return 'US';
+  if (detected && contentLang === 'es') return TRIAL_ES_MARKETS.has(fc) ? fc : 'AR';
+  return fc || (contentLang === 'en' ? 'US' : 'AR');
+}
+
 // ---------- LOTE PRIMER-POSTEO-MEJOR (5 mejoras + regla <30 s) ----------
 // Presupuesto duro de generación (regla Valentino 12/11 01:24): desde
 // que se envía el formulario hasta que el primer posteo se ve, menos de
@@ -2964,7 +2983,7 @@ function trialVideoAperturaInfo({ dominante, conteos, total, realVideo } = {}) {
     excepcion: !!(feedCasiTodoVideo && realVideo),
   };
 }
-function buildDemoSpec({ business, category, country, tone, photoPath, goal, goal_key, accent, btn, count, base, topicOffset = 0, excludePhotos = null, bioText = '', profilePicPath = null, feedRegister = null, extraPhotos = null, digest = null, lang, trialNoStock = false, draft = null, firmaStyle = null, firmaSinVideo = false, estiloVisual = null }) {
+function buildDemoSpec({ business, category, country, tone, photoPath, goal, goal_key, accent, btn, count, base, topicOffset = 0, excludePhotos = null, bioText = '', profilePicPath = null, feedRegister = null, extraPhotos = null, digest = null, lang, trialNoStock = false, draft = null, firmaStyle = null, firmaSinVideo = false, estiloVisual = null, feedPhotos = null }) {
   // (v274 · MODO EN) lang 'en': catálogo de temas EN, frames del digest EN,
   // goalLine "As you asked:" y caps de titular con hang-words EN. Sin lang
   // (o 'es') el comportamiento es idéntico al histórico.
@@ -2987,6 +3006,16 @@ function buildDemoSpec({ business, category, country, tone, photoPath, goal, goa
       if (urlEsDeProducto(c.url) && !c.temas.includes('producto')) c.temas.push('producto');
       return c;
     });
+  // (LOTE PRUEBA-CON-FOTOS-REALES) LAS FOTOS DE SU INSTAGRAM: el flujo
+  // ya leyó su feed y localizó sus posteos (feedPhotos = rutas locales,
+  // en orden de feed). Son material DEL NEGOCIO — como las de su web,
+  // no stock: entran al pool de fotos reales de la semana. Sin
+  // feedPhotos (llamadas históricas), el pool queda vacío y nada cambia.
+  const feedPool = (Array.isArray(feedPhotos) ? feedPhotos : [])
+    .filter((p) => typeof p === 'string' && p)
+    .filter((p, i, a) => a.indexOf(p) === i)
+    .slice(0, 6);
+  const usedFeed = new Set((excludePhotos || []).filter((p) => feedPool.includes(p)));
   // (v230) MAPA FOTO→PRODUCTO: si el digest trae photo_map, cada foto de
   // la web queda anotada con el producto que la visión identificó en
   // ella (clave = su URL). pickWebPhoto usa esa anotación como rango 0.
@@ -3361,6 +3390,15 @@ function buildDemoSpec({ business, category, country, tone, photoPath, goal, goa
         if (webHit.producto && topics[i].digest_anchor && clientDigest.sameItemName(webHit.producto, topics[i].digest_anchor)) {
           photoProductOf.set(i, webHit.producto);
         }
+        continue;
+      }
+      // (LOTE PRUEBA-CON-FOTOS-REALES) Sin foto de su web para este
+      // tema, la foto sale de SU INSTAGRAM: un posteo real suyo, nunca
+      // repetido dentro de la semana (usedFeed). Es SU material — no
+      // pasa el gate de stock porque no es stock: es su feed.
+      const feedHit = feedPool.find((p) => !usedFeed.has(p));
+      if (feedHit) {
+        usedFeed.add(feedHit); photos[i] = feedHit; photoSourceOf.set(i, 'feed');
         continue;
       }
       // (LOTE PRUEBA-PRODUCTO-REAL · trialNoStock) Sin stock en la
@@ -4250,12 +4288,12 @@ function dataUrlDeArchivo(p) {
   } catch (e) { return null; }
 }
 
-async function generateDemo({ business, category, country, tone, photoPath, goal, goal_key, accent, btn, count, bioText, profilePicPath, feedRegister, extraPhotos, digest, lang, trialNoStock = false, draft = null, firmaStyle = null, firmaSinVideo = false, estiloVisual = null, renderTimeoutMs = null, generateImage = null, logoPath = null, verifySealedPiece = null }) {  if (!pythonAvailable()) throw new Error('Generador no disponible en este momento');
+async function generateDemo({ business, category, country, tone, photoPath, goal, goal_key, accent, btn, count, bioText, profilePicPath, feedRegister, extraPhotos, digest, lang, trialNoStock = false, draft = null, firmaStyle = null, firmaSinVideo = false, estiloVisual = null, renderTimeoutMs = null, generateImage = null, logoPath = null, verifySealedPiece = null, feedPhotos = null }) {  if (!pythonAvailable()) throw new Error('Generador no disponible en este momento');
   // (LOTE PRIMER-POSTEO-MEJOR · regla <30 s) Presupuesto duro del
   // render+video: si expira, el primer posteo sale con la foto real.
   const t0 = Date.now();
   const renderBudget = renderTimeoutMs || FIRST_POST_RENDER_BUDGET_MS;
-  const spec = buildDemoSpec({ business, category, country, tone, photoPath, goal, goal_key, accent, btn, count, bioText: bioText || '', profilePicPath: profilePicPath || null, feedRegister: feedRegister || null, extraPhotos: extraPhotos || null, digest: digest || null, lang, trialNoStock, draft, firmaStyle, firmaSinVideo, estiloVisual });
+  const spec = buildDemoSpec({ business, category, country, tone, photoPath, goal, goal_key, accent, btn, count, bioText: bioText || '', profilePicPath: profilePicPath || null, feedRegister: feedRegister || null, extraPhotos: extraPhotos || null, digest: digest || null, lang, trialNoStock, draft, firmaStyle, firmaSinVideo, estiloVisual, feedPhotos: feedPhotos || null });
   const { specPosts, videoIdx, count: n, goalLine, topics, voiceMarkers } = spec;
   const cat = CATEGORIES.includes(category) ? category : 'otro';
 
@@ -5374,6 +5412,7 @@ module.exports = {
   // (LOTE L2) Decisión honesta del idioma del contenido (nunca cae en
   // silencio al visitante cuando el sitio declara un tercer idioma).
   resolveBrandLangDecision,
+  trialMarketCountry,
   // (LOTE PRIMER-POSTEO-MEJOR · 5 mejoras + regla <30 s) Gate, candidatos,
   // reintento en segundo plano y presupuesto duro de generación.
   textLangOf, firstPostGate, pickFirstPostCandidates, scheduleFirstPostRetry,

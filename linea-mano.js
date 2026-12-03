@@ -247,6 +247,23 @@ function diaDePrueba(creadaAt, now) {
   return d >= 1 && d <= 3 ? d : 0;
 }
 
+// (LOTE PRUEBA-CON-FOTOS-REALES) EL MATERIAL REAL EN EL CASO: la
+// producción a mano arranca de SUS posteos, no de una hoja en blanco —
+// los posteos reales que la lectura ya trajo en el payload
+// (feed_recents: tipo, me gusta y el link a cada posteo) quedan a la
+// vista del operador en el cuerpo del caso. Sin lectura usable, la
+// línea lo dice honesto en vez de callar.
+function materialReal(payload) {
+  const recents = (payload && Array.isArray(payload.feed_recents)) ? payload.feed_recents.filter((r) => r && (r.shortcode || r.img)) : [];
+  if (!recents.length) return 'sin posteos legibles de su Instagram (cuenta privada, sin posteos o lectura vacía) — producir desde su web y su perfil.';
+  const lines = recents.slice(0, 6).map((r, i) => {
+    const url = r.shortcode ? 'https://www.instagram.com/p/' + r.shortcode + '/' : '';
+    const likes = typeof r.likes === 'number' ? ' · ' + r.likes + ' me gusta' : '';
+    return '  ' + (i + 1) + '. ' + (r.type || 'image') + likes + (url ? ' · ' + url : '');
+  });
+  return ['sus posteos reales (base de producción, no stock):'].concat(lines).join('\n');
+}
+
 // Los datos justos del caso, en el cuerpo: @ o dominio, la lectura de
 // su Instagram, el estado del fundamento y el contacto. Nada más.
 function detalleCaso(marca, payload) {
@@ -257,6 +274,7 @@ function detalleCaso(marca, payload) {
     'Lectura de su Instagram: ' + lecturaIg(payload),
     'Fundamento: ' + estadoFundamento(payload),
     'Contacto: ' + (c.email ? c.email : 'sin email público → va por DM'),
+    'Material de producción: ' + materialReal(payload),
   ].join('\n');
 }
 
