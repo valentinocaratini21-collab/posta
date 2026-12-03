@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1503';
+const PZ_BUILD = '20261105-v1504';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -27770,6 +27770,28 @@ function handleIgAdsResult() {
   } else if (r === 'error') {
     toast('❌ ' + esc(hq.get('msg') || gzT('No se pudo conectar tu cuenta publicitaria.', 'Your ad account could not be connected.')));
   }
+  // (LOTE CONEXION-SIN-VENCIMIENTO) VUELTA FRESCA: el resultado no se
+  // queda en el toast. La sesión se re-lee (refreshSession(true)), la
+  // vista se re-pinta y la zona de Ads se re-pide (adsZoneLoad) con
+  // un fetch nuevo — el estado que el cliente ve es el que el
+  // servidor acaba de guardar, nunca la pintura de antes de conectar
+  // (el 2/12 el dueño vio el toast de éxito sobre un Ajustes que
+  // seguía pintando «Not connected» de antes de la vuelta). El
+  // parámetro ya se limpió del hash arriba: la re-pintura no
+  // re-dispara este handler. adsZoneLoad vive en el chunk de
+  // Ajustes: si está cargado corre en el acto; si no, corre fresco
+  // al entrar a Ajustes.
+  try {
+    const trasRefresco = () => {
+      try { if (typeof render === 'function') render(); } catch (e) {}
+      try { if (typeof adsZoneLoad === 'function') adsZoneLoad(); } catch (e) {}
+    };
+    if (typeof refreshSession === 'function') {
+      const p = refreshSession(true);
+      if (p && typeof p.then === 'function') p.then(trasRefresco).catch(trasRefresco);
+      else trasRefresco();
+    } else trasRefresco();
+  } catch (e) {}
 }
 
 /* ---------- toast global ---------- */
@@ -38253,39 +38275,18 @@ async function pzSpacesCambiar(uid) {
     const r = await fetch('/api/spaces/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: uid }) });
     const d = await r.json().catch(() => null);
     if (!r.ok || !d || !d.ok) return;
-    // CAMBIO EN EL LUGAR (antes: recarga completa del documento —
-    // el reinicio con la pantalla azul de arranque ~2 s que el dueño
-    // grabó el 2/12). La sesión del servidor ya cambió; acá se
-    // intercambia el contexto del cliente y se re-pinta Inicio UNA
-    // sola vez: render() encuentra la foto guardada de la cuenta
-    // destino (pzInicioSnapGet, clave por ME.id) y la pinta al
-    // instante, mientras inicioView() refresca por detrás como en
-    // cualquier entrada tibia. Sin recarga: el documento, su JS y
-    // window sobreviven al cambio.
-    if (d && Array.isArray(d.spaces)) { PZ_SPACES = d.spaces; PZ_SPACES_PROMISE = null; }
-    else if (Array.isArray(PZ_SPACES)) { PZ_SPACES = PZ_SPACES.map((s) => Object.assign({}, s, { current: Number(s.user_id) === Number(uid) })); }
-    // Lo de la cuenta anterior no sirve — pero las fotos locales de
-    // Inicio (pz_inicio_snap_v1:*, una por cuenta) NO se tocan: son
-    // justamente lo que pinta al instante la cuenta destino.
-    try { pzCacheClear(); } catch (e) {}
-    try { HOME_PROF = null; HOME_PROF_UID = null; HF_CUR_PROF = null; HF_CUR_PROF_UID = null; } catch (e) {}
-    try { HF_VERDICT = null; HF_GRID_LATE.busy = false; HF_GRID_LATE.tries = 0; HF_TILES = []; HF_LIVE.snap = null; HF_LIVE.pending = null; HF_LIVE.lastFetch = 0; } catch (e) {}
-    try { sessionStorage.removeItem('pzVentyCasa'); } catch (e) {} // la puerta de la casa se re-evalúa para ESTA cuenta
-    // Sesión fresca de la cuenta destino (ME/PROFILE/SETTINGS/ASSETS
-    // + el reseteo de identidad que refreshSession ya hace). Se
-    // VERIFICA que la identidad quedó en la cuenta destino: si una
-    // lectura en vuelo todavía devuelve la anterior, se reintenta —
-    // el cambio no se da por hecho hasta que ME es la cuenta tocada.
-    for (let i = 0; i < 3; i++) {
-      try { if (typeof refreshSession === 'function') await refreshSession(true); } catch (e) {}
-      if (typeof ME !== 'undefined' && ME && Number(ME.id) === Number(uid)) break;
-      await new Promise((r) => setTimeout(r, 350));
-    }
-    try { if (typeof pzVentyPuertaKick === 'function') pzVentyPuertaKick(); } catch (e) {}
-    let destinoInicio = false;
-    try { destinoInicio = ((location.hash || '').split('?')[0] === '#/app/inicio'); } catch (e) {}
-    if (destinoInicio) { try { if (typeof render === 'function') await render(); } catch (e) {} }
-    else { try { location.hash = '#/app/inicio'; } catch (e) {} } // el hashchange rinde una sola vez
+    // (LOTE CONEXION-SIN-VENCIMIENTO) RECARGA COMPLETA tras el
+    // switch — revierte el intercambio en el lugar de CAMBIO-CUENTA.
+    // Aquel enfoque dejaba estado del espacio anterior vivo bajo la
+    // sesión nueva: ME, idioma y hasta pinturas de Ajustes del otro
+    // espacio (el 2/12 la sesión EN reportaba eventos con lang «es»
+    // y una vista pintada con el estado de antes de conectar). La
+    // sesión del servidor ya cambió; el documento nace de cero para
+    // ESTA cuenta y ningún resto cruza de un espacio al otro. La
+    // fricción del arranque se acepta contra la alternativa: un
+    // estado mezclado que miente.
+    try { location.reload(); } catch (e) {}
+    return;
   } catch (e) {}
   finally { PZ_SPACES_SWITCHING = false; }
 }

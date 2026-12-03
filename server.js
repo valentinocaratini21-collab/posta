@@ -4925,15 +4925,24 @@ function authHitRecord(key) {
 function authHitClear(key) { AUTH_HITS.delete(key); }
 // Página mínima de marca para callbacks/links abiertos desde un email o una
 // app externa: nada de texto plano sin salida (auditoría 2026-10-21).
-function htmlLinkPage(title, msg, lang) {
+function htmlLinkPage(title, msg, lang, cta) {
   const en = lang === 'en';
+  // (LOTE CONEXION-SIN-VENCIMIENTO) CTA opcional: un botón primario
+  // propio (p. ej. «Seguir conectando» que retoma el flujo) y el
+  // «Volver a Posty» pasa a enlace secundario. Sin cta, la página es
+  // la de siempre, byte a byte.
+  const escAttr = (x) => String(x || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const botones = (cta && cta.href && cta.label)
+    ? '<a href="' + escAttr(cta.href) + '" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-weight:800;font-size:15px;padding:13px 30px;border-radius:999px;text-decoration:none">' + escAttr(cta.label) + '</a>'
+      + '<div style="margin-top:16px"><a href="/#/login" style="color:#2793C8;font-weight:700;font-size:14px;text-decoration:none">' + (en ? 'Back to Posty' : 'Volver a Posty') + '</a></div>'
+    : '<a href="/#/login" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-weight:800;font-size:15px;padding:13px 30px;border-radius:999px;text-decoration:none">' + (en ? 'Back to Posty' : 'Volver a Posty') + '</a>';
   return '<!doctype html><html lang="' + (en ? 'en' : 'es') + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Posty</title></head>'
     + '<body style="margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#F2F9FD;color:#0A1E33;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;box-sizing:border-box">'
     + '<div style="max-width:420px;width:100%;background:#fff;border-radius:18px;padding:32px 28px;text-align:center;box-shadow:0 10px 40px rgba(10,30,51,.10)">'
     + '<img src="/ai-avatar.png" alt="Posty" width="72" height="72" style="border-radius:50%">'
     + '<h1 style="font-size:21px;margin:16px 0 8px">' + title + '</h1>'
     + '<p style="font-size:15px;line-height:1.55;color:#47617A;margin:0 0 22px">' + msg + '</p>'
-    + '<a href="/#/login" style="display:inline-block;background:#2793C8;color:#FFFFFF;font-weight:800;font-size:15px;padding:13px 30px;border-radius:999px;text-decoration:none">' + (en ? 'Back to Posty' : 'Volver a Posty') + '</a>'
+    + botones
     + '</div></body></html>';
 }
 
@@ -17954,6 +17963,34 @@ app.get('/api/admin/ads', (req, res) => {
     earned_cents: earned, wallets_total_cents: walletsTotal, active_spend_cents: spent });
 });
 
+// (LOTE CONEXION-SIN-VENCIMIENTO) Observabilidad de conexiones: las
+// filas de ig_ads_connections tal cual viven (dueño, estado, Página
+// e IG capturados, cuenta primaria, marcas de tiempo) SIN el SUAT
+// (solo su presencia) + el último evento ig_ads_connected por
+// usuario. El diagnóstico del 2/12 tuvo que triangular la fila por
+// tres lecturas indirectas porque ninguna superficie la exponía:
+// con esto, «¿dónde quedó la conexión y de quién es?» se lee de una.
+// Solo lectura, el mismo token de /api/admin/ads.
+app.get('/api/admin/ads/conexiones', (req, res) => {
+  const token = process.env.ADMIN_TOKEN || '';
+  if (!token || req.query.token !== token) return res.status(403).json({ error: 'no autorizado' });
+  const parseList = (x) => { try { const v = JSON.parse(x || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  let conexiones = [];
+  try {
+    conexiones = db.prepare(`SELECT user_id, status, fb_page_id, fb_page_name, ig_account_ids, ig_accounts,
+        primary_ad_account_id, ad_currency, client_business_id, config_id,
+        (suat IS NOT NULL AND suat != '') AS suat_presente, connected_at, updated_at
+      FROM ig_ads_connections ORDER BY updated_at DESC LIMIT 200`).all()
+      .map(r => ({ ...r, suat_presente: !!r.suat_presente, ig_account_ids: parseList(r.ig_account_ids), ig_accounts: parseList(r.ig_accounts) }));
+  } catch (e) {}
+  let ultimas_conexiones = [];
+  try {
+    ultimas_conexiones = db.prepare(`SELECT user_id, meta AS status, MAX(created_at) AS ultimo_at
+      FROM funnel_events WHERE event = 'ig_ads_connected' GROUP BY user_id, meta ORDER BY ultimo_at DESC LIMIT 200`).all();
+  } catch (e) {}
+  res.json({ ok: true, conexiones, ultimas_conexiones });
+});
+
 // ---------- (LOTE ADS-PERFECTO) Pausa / degradación de UN impulso ----------
 // POST /api/admin/ads/pausar-impulso { boost_id } — la operación de
 // «solo pausar» que el producto no tenía: las demás acciones admin
@@ -30968,7 +31005,8 @@ app.post('/api/archive/restore-post', requireAuth, express.json(), (req, res) =>
 // ---------- (LOTE CONEXIÓN-SIN-SESIÓN) States OAuth en la base ----------
 // El state de los diálogos de conexión (Instagram y login unificado
 // de Ads) vive TAMBIÉN en la base, atado al usuario que lo compuso,
-// con vencimiento (30 min) y un solo uso: takeOAuthState lo consume
+// con vencimiento (2 h desde CONEXION-SIN-VENCIMIENTO) y un solo
+// uso: takeOAuthState lo consume
 // en el PRIMER golpe del callback, salga bien o mal (replay =
 // rechazado aunque la sesión acompañe). Motivo: en iOS el diálogo
 // que se abre desde la app instalada (PWA) vuelve en una vista de
@@ -30991,12 +31029,24 @@ function ensureOAuthStates() {
     used_at INTEGER
   )`).run();
 }
+// (LOTE CONEXION-SIN-VENCIMIENTO) El diálogo de Meta con selección
+// manual de activos (portfolio → Página → Instagram → cuenta) le
+// toma a un humano bastante más que 30 minutos cuando duda, busca
+// su portfolio o atiende otra cosa — y el state vencía a mitad de
+// flujo: Meta autorizaba todo y la vuelta moría en «La conexión
+// venció» sin guardar nada (caso del dueño 2/12 23:53). El TTL pasa
+// a 2 horas y, de yapa, el callback unificado TOLERA la fila vencida
+// cuando el code de Meta es válido y la sesión es la del dueño (ver
+// el callback): el verdadero guardián anti-replay sigue siendo el
+// canje — Meta rechaza un code ya canjeado — y el un-solo-uso de la
+// fila no se afloja (usada = muerta, siempre).
+const OAUTH_STATE_TTL_MS = 2 * 60 * 60 * 1000;
 function saveOAuthState(state, flow, userId, redirectUri, dest, wow) {
   try {
     ensureOAuthStates();
     const now = Date.now();
     db.prepare(`INSERT OR REPLACE INTO oauth_states (state, flow, user_id, redirect_uri, dest, wow, created_at, expires_at, used_at)
-      VALUES (?,?,?,?,?,?,?,?,NULL)`).run(state, flow, userId, redirectUri || '', dest || '', wow ? 1 : 0, now, now + 30 * 60 * 1000);
+      VALUES (?,?,?,?,?,?,?,?,NULL)`).run(state, flow, userId, redirectUri || '', dest || '', wow ? 1 : 0, now, now + OAUTH_STATE_TTL_MS);
     db.prepare(`DELETE FROM oauth_states WHERE expires_at < ?`).run(now); // limpieza oportunista
   } catch (e) { console.error('[oauth-state] save:', e.message); }
 }
@@ -31005,11 +31055,21 @@ function takeOAuthState(state, flow) {
     ensureOAuthStates();
     const row = db.prepare(`SELECT * FROM oauth_states WHERE state = ? AND flow = ?`).get(state, flow);
     if (!row) return null;
-    if (row.used_at || row.expires_at < Date.now()) return { dead: true };
+    if (row.used_at) return { dead: true, used: true, row };
+    if (row.expires_at < Date.now()) return { dead: true, expired: true, row };
     const upd = db.prepare(`UPDATE oauth_states SET used_at = ? WHERE state = ? AND used_at IS NULL`).run(Date.now(), state);
-    if (!upd.changes) return { dead: true };
+    if (!upd.changes) return { dead: true, used: true, row };
     return row;
   } catch (e) { console.error('[oauth-state] take:', e.message); return null; }
+}
+// La fila cruda, sin consumir: el callback la usa para resolver el
+// idioma de las páginas de error (el dueño de la fila, cuando la
+// vuelta cayó sin sesión) y para la tolerancia de vencimiento.
+function peekOAuthState(state, flow) {
+  try {
+    ensureOAuthStates();
+    return db.prepare(`SELECT * FROM oauth_states WHERE state = ? AND flow = ?`).get(state, flow) || null;
+  } catch (e) { return null; }
 }
 
 // Prepara el OAuth de Instagram: valida la Embed URL, guarda state en sesión
@@ -31345,7 +31405,7 @@ const UNIFIED_DIALOG = 'https://www.facebook.com/v26.0/dialog/oauth';
 function adsWithQs(base, qs) { return base + (base.includes('?') ? '&' : '?') + qs; }
 function buildUnifiedAuth(req) {
   const c = unifiedCfgFor(req.session.userId);
-  if (!c.configId || !c.appId) return { error: 'La conexión publicitaria todavía no está habilitada en Posty.' };
+  if (!c.configId || !c.appId) return { error: langOfUser(req.session.userId) === 'en' ? 'The ad connection is not enabled in Posty yet.' : 'La conexión publicitaria todavía no está habilitada en Posty.' };
   const host = req.get('host');
   const redirectUri = `${host.startsWith('localhost') ? 'http' : 'https'}://${host}/api/ig/unified/callback`;
   const state = crypto.randomBytes(16).toString('hex');
@@ -31373,8 +31433,12 @@ function buildUnifiedAuth(req) {
 app.get('/api/ig/unified/go', requireAuth, (req, res) => {
   const r = buildUnifiedAuth(req);
   if (r.error) {
+    // (LOTE CONEXION-SIN-VENCIMIENTO) La landing de error del flujo
+    // sale en el idioma de la cuenta (hay sesión: langOfUser manda);
+    // en la cuenta EN salía en español con lang="es".
+    const en = langOfUser(req.session.userId) === 'en';
     const safe = String(r.error).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    return res.status(400).send(`<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:system-ui;padding:32px;text-align:center"><h2>No se pudo iniciar la conexión</h2><p>${safe}</p><p><a href="/#/app/ajustes">\u2190 Volver a Posta</a></p></body></html>`);
+    return res.status(400).send(`<!doctype html><html lang="${en ? 'en' : 'es'}"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:system-ui;padding:32px;text-align:center"><h2>${en ? 'The connection could not be started' : 'No se pudo iniciar la conexión'}</h2><p>${safe}</p><p><a href="/#/app/ajustes">${en ? '\u2190 Back to Posty' : '\u2190 Volver a Posta'}</a></p></body></html>`);
   }
   res.redirect(r.url);
 });
@@ -31409,18 +31473,55 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     if (_oauthAds.redirect_uri) req.session.igAdsRedirect = _oauthAds.redirect_uri;
     if (_oauthAds.dest) req.session.igAdsDest = _oauthAds.dest;
   }
+  // (LOTE CONEXION-SIN-VENCIMIENTO) TOLERANCIA DE VENCIMIENTO: la
+  // fila venció pero NO se usó, llegó el code de Meta y la sesión es
+  // la del dueño de la fila (o no hay sesión en conflicto): la
+  // conexión se completa igual — el diálogo FLB con selección manual
+  // de activos puede pasar cualquier TTL razonable si el humano se
+  // cuelga, y el vencimiento del state no puede matar una
+  // autorización que Meta sí concedió. Guardas que NO se aflojan:
+  // fila usada = replay = muerta; fila de más de 24 h = resto viejo;
+  // sesión de OTRO usuario = nunca adopta; y el canje del code sigue
+  // validando contra Meta (un code ya canjeado lo rechaza Meta). Al
+  // tolerar, la fila queda consumida: un segundo golpe no tolera.
+  let _oauthAdsTolerado = false;
+  if (_oauthAdsDead && _oauthAds.expired && _oauthAds.row && code
+    && _oauthAds.row.created_at && (Date.now() - _oauthAds.row.created_at) < 24 * 60 * 60 * 1000
+    && (!req.session.userId || req.session.userId === _oauthAds.row.user_id)) {
+    req.session.userId = _oauthAds.row.user_id;
+    req.session.igAdsState = state;
+    if (_oauthAds.row.redirect_uri) req.session.igAdsRedirect = _oauthAds.row.redirect_uri;
+    if (_oauthAds.row.dest) req.session.igAdsDest = _oauthAds.row.dest;
+    _oauthAdsTolerado = true;
+    try { db.prepare('UPDATE oauth_states SET used_at = ? WHERE state = ? AND used_at IS NULL').run(Date.now(), state); } catch (e) {}
+  }
+  // El idioma de las salidas de este callback es el del DUEÑO
+  // efectivo: la sesión si la hay; si la vuelta cayó sin sesión, el
+  // dueño de la fila del state. Antes, sin sesión langOfUser caía al
+  // default español y la cuenta EN veía «La conexión venció» en
+  // español con su interfaz en inglés (caso del dueño 2/12 23:53).
+  const _adsLangUid = req.session.userId
+    || (_oauthAds && _oauthAds.row ? _oauthAds.row.user_id : (_oauthAds && _oauthAds.user_id) || null);
+  const _adsEn = langOfUser(_adsLangUid) === 'en';
   if (error) {
     // (LOTE CONEXION-ADS-TITULAR) El mensaje propio sale en el idioma
     // de la cuenta: este msg viaja en el redirect y lo muestra el
     // toast de la app — en la cuenta EN salía en español.
     const msg = /access_denied|user_denied/i.test(error)
-      ? (langOfUser(req.session.userId) === 'en' ? 'You denied access. Try again and tap "Allow".' : 'Denegaste el acceso. Probá de nuevo y tocá "Permitir".')
+      ? (_adsEn ? 'You denied access. Try again and tap "Allow".' : 'Denegaste el acceso. Probá de nuevo y tocá "Permitir".')
       : (error_description || error);
     return res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(msg)));
   }
-  if (_oauthAdsDead || !req.session.userId || state !== req.session.igAdsState) {
-    const enExp = langOfUser(req.session.userId) === 'en';
-    return res.status(400).send(htmlLinkPage(enExp ? 'The connection expired 😅' : 'La conexión venció 😅', enExp ? 'Go back to Posty and connect your account again from Settings → Connections.' : 'Volvé a Posty y conectá tu cuenta de nuevo desde Ajustes → Conexiones.'));
+  if ((_oauthAdsDead && !_oauthAdsTolerado) || !req.session.userId || state !== req.session.igAdsState) {
+    // La página de vencimiento ya no es un callejón sin salida:
+    // «Seguir conectando» retoma el flujo en un toque con un state
+    // fresco cuando el code ya no sirve; recién ahí el camino es
+    // reconectar desde la app.
+    return res.status(400).send(htmlLinkPage(
+      _adsEn ? 'The connection expired 😅' : 'La conexión venció 😅',
+      _adsEn ? 'Meta\'s dialog took longer than the link could hold. Keep connecting and pick your accounts again — what counts is your choice in Meta.' : 'El diálogo de Meta tardó más de lo que el enlace aguantaba. Seguí conectando y volvé a elegir tus cuentas: lo que vale es tu elección en Meta.',
+      _adsEn ? 'en' : 'es',
+      { href: '/api/ig/unified/go', label: _adsEn ? 'Keep connecting' : 'Seguir conectando' }));
   }
   try {
     const uid = req.session.userId;
@@ -31446,6 +31547,30 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     const page = (pubUserCb ? assets.pages.find(p => p.ig_username && String(p.ig_username).replace(/^@+/, '').trim().toLowerCase() === pubUserCb) : null)
       || (() => { const conIg = assets.pages.filter(p => p.ig_user_id); return conIg.length === 1 ? conIg[0] : null; })()
       || (assets.pages.length === 1 ? assets.pages[0] : null);
+    // (LOTE CONEXION-SIN-VENCIMIENTO) VALIDACIÓN DE IG: si la Página
+    // capturada NO salió del emparejamiento por username (vino de un
+    // respaldo) y trae un Instagram vinculado DISTINTO del de la
+    // cuenta que está conectando, la pareja es cruzada: guardar así
+    // dejaba la conexión atada al IG del otro espacio con toast ok
+    // (las Páginas de la casa están cruzadas en Meta: «Posty.» ↔ IG
+    // español, «Posty ES» ↔ IG inglés — la pre-carga del diálogo
+    // empareja la Página con SU IG, no con el de la sesión). No se
+    // guarda nada y la fila queda como estaba: el error le dice al
+    // cliente qué Página elegir o qué desvincular. El emparejamiento
+    // positivo por username (la Página cuyo IG vinculado ES el de la
+    // cuenta, aunque el nombre de la Página sea el del otro idioma)
+    // pasa siempre; una Página sin IG vinculado no objeta.
+    const _normUserCb = (x) => String(x || '').replace(/^@+/, '').trim().toLowerCase();
+    const pagePorUsername = !!(page && pubUserCb && _normUserCb(page.ig_username) === pubUserCb);
+    if (page && !pagePorUsername && pubUserCb && _normUserCb(page.ig_username) && _normUserCb(page.ig_username) !== pubUserCb) {
+      const enV = langOfUser(uid) === 'en';
+      const linkedAt = '@' + _normUserCb(page.ig_username);
+      const msgV = enV
+        ? `The Page you picked is linked to a different Instagram (${linkedAt}). Pick your account's Page, or unlink the other Instagram in Meta Business Settings, then connect again.`
+        : `La Página que elegiste está vinculada a otro Instagram (${linkedAt}). Elegí la Página de tu cuenta, o desvinculá el otro Instagram desde Meta, y conectá de nuevo.`;
+      console.error('[ig/unified/callback] pareja cruzada frenada: página', page.id, 'ig vinculado', linkedAt, '≠ perfil', pubUserCb, 'usuario', uid);
+      return res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(msgV)));
+    }
     // La cuenta publicitaria principal: la primera activa compartida.
     const primary = assets.adAccounts.find(a => Number(a.account_status) === 1) || assets.adAccounts[0] || null;
     // (LOTE ADS-CAPTURA-CUENTA) Sin cuenta primaria Y con la
@@ -51898,7 +52023,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1503';
+const BUILD_ID = '20261105-v1504';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

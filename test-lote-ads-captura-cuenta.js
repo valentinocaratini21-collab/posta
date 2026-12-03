@@ -114,7 +114,7 @@ const iFetch = MA.indexOf('async function fetchClientAssets');
 const fetchBody = iFetch >= 0 ? MA.slice(iFetch, MA.indexOf('\n}\n', iFetch)) : '';
 t(fetchBody.includes('enumerateAdAccounts') && fetchBody.includes('adAccountsError'), 'A5 [FIX] fetchClientAssets usa la enumeración y devuelve adAccountsError');
 const iCb = SRV.indexOf("app.get('/api/ig/unified/callback'");
-const cbBody = iCb >= 0 ? SRV.slice(iCb, iCb + 9000) : '';
+const cbBody = iCb >= 0 ? SRV.slice(iCb, iCb + 15000) : ''; // (re-anclaje CONEXION-SIN-VENCIMIENTO v1504: el callback creció — tolerancia de vencimiento + validación de IG — y la ventana de 9000 dejaba el corte por error fuera del corte; la aserción no cambia)
 t(cbBody.includes('assets.adAccountsError'), 'A6 [FIX] el callback honra adAccountsError');
 t(cbBody.indexOf('assets.adAccountsError') >= 0 && cbBody.indexOf('assets.adAccountsError') < cbBody.indexOf('INSERT INTO ig_ads_connections'), 'A7 [FIX] el corte por error va ANTES del INSERT (no se escribe la fila engañosa)');
 const iChk = MA.indexOf('async function checkClientAdsAccess');
