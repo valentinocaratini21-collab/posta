@@ -476,6 +476,49 @@ const defaultFetchers = {
 };
 
 // ---------------------------------------------------------------------------
+// (LOTE BANDEJA-COMPLETA) Los medios CONOCIDOS de la cuenta, desde la
+// tabla local de posteos: los que Posty mismo publicó (ig_media_id
+// reales, recientes primero — la misma disciplina de la grilla de la
+// app: publicados, no story, no demo, no archivados en IG). La ingesta
+// de comentarios ya no depende de que el borde /media de Instagram
+// Login los devuelva: ese borde puede volver 200 con data: [] con la
+// cuenta sana (el mismo borde vacío que v1508 curó en el selector de
+// impulsos) y la bandeja quedaba ciega a TODOS los comentarios — el
+// usuario 12 acumuló 27 tandas de DM y CERO de posteo en meses, con los
+// comentarios visibles por la API. Defensivo total: cualquier error
+// (tabla/columnas) devuelve [] y la ingesta sigue con lo del borde.
+// ---------------------------------------------------------------------------
+function mediosLocales(db, uid, limite) {
+  try {
+    const rows = db.prepare(`SELECT ig_media_id, caption, ig_cover_src, cover_path, published_at FROM posts
+      WHERE user_id = ? AND status = 'published' AND ig_media_id IS NOT NULL AND ig_media_id != ''
+        AND ig_media_id NOT LIKE 'demo_%' AND (media_type IS NULL OR media_type != 'story')
+        AND (ig_state IS NULL OR ig_state <> 'archived_ext')
+      ORDER BY published_at DESC LIMIT ?`).all(uid, Math.max(1, Number(limite) || MAX_POSTS_SCAN));
+    return rows.map(r => ({
+      id: String(r.ig_media_id), caption: String(r.caption || ''),
+      thumb: String(r.ig_cover_src || r.cover_path || ''), timestamp: String(r.published_at || ''),
+    }));
+  } catch (e) { return []; }
+}
+
+// Unión borde + locales por id de medio: el borde manda en caption y
+// portada cuando los trae (son los vigentes de IG); el local garantiza
+// que el medio EXISTE para la ingesta aunque el borde vuelva vacío.
+// La deduplicación de ítems no cambia: sigue por (source, thread_key).
+function unirMedios(delBorde, locales) {
+  const porId = new Map();
+  for (const m of (locales || [])) if (m && m.id && !porId.has(m.id)) porId.set(m.id, m);
+  for (const m of (delBorde || [])) {
+    if (!m || !m.id) continue;
+    const prev = porId.get(m.id);
+    if (!prev) { porId.set(m.id, m); continue; }
+    porId.set(m.id, { ...prev, caption: m.caption || prev.caption, thumb: m.thumb || prev.thumb, timestamp: m.timestamp || prev.timestamp });
+  }
+  return [...porId.values()];
+}
+
+// ---------------------------------------------------------------------------
 // Helpers de tanda / ítem
 // ---------------------------------------------------------------------------
 function getOrCreateTanda(db, uid, t) {
@@ -510,8 +553,13 @@ async function prepararBorrador(deps, uid, args) {
   const o = (r && typeof r === 'object') ? r : { reply: String(r || ''), needsHuman: false, reason: '' };
   if (o.needsHuman) {
     const reason = String(o.reason || '');
+    // (LOTE BANDEJA-COMPLETA) El hueco 'oferta' viaja en la COLA del
+    // reason (dato_no_esta_en_el_fundamento:…,oferta): se juzga sobre la
+    // cola porque el prefijo mismo dice «fundamento» y tapaba la señal.
+    const cola = reason.split(':').pop() || '';
     let falta = 'dato';
-    if (/precio/.test(reason)) falta = 'precio';
+    if (/(^|,)oferta(,|$)/.test(cola)) falta = 'oferta';
+    else if (/precio/.test(reason)) falta = 'precio';
     else if (/horario/.test(reason)) falta = 'horario';
     else if (/fundamento/.test(reason)) falta = 'fundamento';
     return { draft: '', faltaDato: falta };
@@ -690,6 +738,11 @@ async function pollBandeja(db, deps, opts) {
       // ---- Comentarios (por posteo) ----
       let media = [];
       try { media = await F.fetchMedia(creds); } catch (e) { out.errors.push(`uid ${uid} media: ${e.message}`); media = []; }
+      // (LOTE BANDEJA-COMPLETA) La lista se completa con los medios
+      // conocidos de la tabla local (doctrina fail-open de v1508): si el
+      // borde volvió vacío, la ingesta igual recorre los posteos
+      // publicados de la cuenta y lee sus comentarios.
+      media = unirMedios(media, mediosLocales(db, uid, MAX_POSTS_SCAN));
       for (const m of media) {
         let comments = [];
         try { comments = await F.fetchComments(creds, m.id); } catch (e) { continue; }
@@ -1321,4 +1374,5 @@ module.exports = {
   dmFueraDeVentana, causaTerminal, motivoBloqueo, NOTA_VENTANA, NOTA_PERMISO,
   registrarFaltaDato, medidaTanda, medidaUsuario, datoTopFalta,
   asegurarPreguntaTanda, preguntaParaDato,
+  mediosLocales, unirMedios,
 };

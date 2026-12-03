@@ -6434,6 +6434,12 @@ function foundationFacts(fundamento, horarios) {
     promos: items(d && d.promos),
     hours: String(horarios || (d && d.horarios) || '').trim(),
     city: String((d && d.ciudad) || '').trim(),
+    // (LOTE BANDEJA-COMPLETA) La descripción de la oferta (el diferencial
+    // del digest: cómo funciona / qué incluye el servicio) también es un
+    // hecho vendible. Sin ella, «¿cómo funciona la prueba?» / «¿publica
+    // todos los días?» no tenían respuesta posible en el bloque y el
+    // redactor caía en su texto de espera aunque el negocio sí lo hace.
+    oferta: String((d && d.diferencial) || '').trim().slice(0, 400),
     // (BANDEJA-VOZ) Las frases reales de la voz del negocio viven en el
     // digest (voz_marcadores) y el redactor nunca las leía: ahora viajan.
     voz: (d && Array.isArray(d.voz_marcadores)) ? d.voz_marcadores.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 5) : [],
@@ -6451,8 +6457,18 @@ function foundationBlock(facts) {
   if (facts.promos.length) lines.push('Promos vigentes: ' + facts.promos.slice(0, 5).map(fmt).join(' · '));
   if (facts.hours) lines.push('Horarios: ' + facts.hours.slice(0, 160));
   if (facts.city) lines.push('Zona/ciudad: ' + facts.city);
+  if (facts.oferta) lines.push('Cómo funciona la oferta: ' + facts.oferta.slice(0, 320));
   return lines.join('\n');
 }
+
+// (LOTE BANDEJA-COMPLETA) Pregunta concreta sobre la OFERTA: cómo
+// funciona, qué incluye, cuánto dura, si hay prueba. Determinística y
+// conservadora — frases hechas ES+EN, no palabras sueltas: una pregunta
+// de horario («¿abren todos los días?») no es de la oferta aunque
+// comparta palabras, y el llamador la excluye cuando la intención es
+// de horario sin mención de prueba/trial.
+const REPLY_OFERTA_RE = /(prueba gratis|prueba gratuita|free trial|c[óo]mo funciona|en qu[ée] consiste|qu[ée] incluye|what('s| is) included|how (does|do) (it|this|the trial|the service|posty) work|cu[áa]nto dura (la|el|una|esto)|how long (does|is) the (trial|free trial))/i;
+function esPreguntaDeOferta(text) { return REPLY_OFERTA_RE.test(String(text || '')); }
 
 // ¿El fundamento cubre lo que el cliente pregunta? Devuelve los faltantes:
 // una pregunta de precio sin NINGÚN precio en el fundamento, o de horario
@@ -6467,6 +6483,20 @@ function foundationGaps(facts, intent) {
   }
   if (intent.hours && !facts.hours) missing.push('horario');
   return missing;
+}
+
+// (LOTE BANDEJA-COMPLETA) El hueco de la OFERTA, aparte: la pregunta
+// concreta sobre cómo funciona la oferta sin descripción cargada escala
+// como falta de dato 'oferta' — el texto de espera («te lo confirmo
+// enseguida») queda solo para lo que el modelo maneja en su camino, no
+// como disfraz determinístico de un dato que el negocio nunca cargó.
+// Conservador: exige fundamento presente (sin fundamento ya escala por
+// 'fundamento') y no pisa una pregunta pura de horario.
+function ofertaGap(facts, intent, commentText) {
+  if (!facts || !facts.hasFoundation || facts.oferta) return false;
+  if (!esPreguntaDeOferta(commentText)) return false;
+  if (intent && intent.hours && !/(prueba|trial)/i.test(String(commentText || ''))) return false;
+  return true;
 }
 
 // Precios con marcador monetario ($ o "pesos") dentro de un texto,
@@ -6485,18 +6515,32 @@ function moneyNumbersInText(text) {
 
 async function suggestReplyDetailed(args, apiKey) {
   const a = args || {};
-  // Espejo EN (cableado Atención Total, 2026-10-21): la cuenta manda el
-  // idioma (users.lang). Sin lang o 'es' → comportamiento histórico.
-  const en = a.lang === 'en';
+  // (LOTE BANDEJA-COMPLETA) El idioma de la RESPUESTA es el del MENSAJE
+  // que llega, no el guardado de la cuenta: detectTextLang (la puerta
+  // positiva de la casa, CORRECTIVO-9) decide con evidencia sobre el
+  // texto recibido; sin veredicto (texto corto, ambiguo o de un tercer
+  // idioma) manda el idioma de la cuenta (users.lang — el espejo
+  // histórico de Atención Total, 2026-10-21). Caso real: un DM en
+  // español a la casa ES (users.lang='en' porque el dueño usa la UI en
+  // inglés) salía respondido en inglés. users.lang NO se toca: sigue
+  // mandando la UI; lo que cambia es de dónde sale el idioma de la
+  // respuesta al cliente.
+  const detectedLang = detectTextLang(a.commentText);
+  const en = detectedLang === 'en' ? true : detectedLang === 'es' ? false : (a.lang === 'en');
+  const aLang = { ...a, lang: en ? 'en' : 'es' };
   const intent = replyIntent(a.commentText);
   // (BANDEJA-VOZ) La red de seguridad también habla como una persona: el
   // fallback sale de la clase del comentario, nunca de una fórmula.
   const cls = replyClass(a.commentText, intent);
-  const fallback = replyVoiceFallback(a, cls);
+  const fallback = replyVoiceFallback(aLang, cls);
   const hasFund = !!(a.fundamento || a.horarios);
   const facts = hasFund ? foundationFacts(a.fundamento, a.horarios) : null;
   if (hasFund) {
     const gaps = foundationGaps(facts, intent);
+    // (LOTE BANDEJA-COMPLETA) La pregunta concreta sobre la oferta sin
+    // descripción cargada suma su hueco propio: escala a humano como
+    // falta de dato 'oferta' en vez de salir con el texto de espera.
+    if (ofertaGap(facts, intent, a.commentText)) gaps.push('oferta');
     if (gaps.length) {
       return { reply: '', needsHuman: true, reason: 'dato_no_esta_en_el_fundamento:' + gaps.join(','), intent, factsUsed: [] };
     }
@@ -6506,10 +6550,10 @@ async function suggestReplyDetailed(args, apiKey) {
     const block = facts ? foundationBlock(facts) : '';
     let system = en
       ? (hasFund
-        ? `You are Posty, the community manager and salesperson for "${a.business || 'a business'}" (${a.category || 'general business'}). Reply to @${a.username || 'a customer'} warmly, in at most 1-2 short lines. Tone: ${a.tone || 'friendly'}.\nREAL BUSINESS DATA (the only allowed source for prices, services and hours):\n${block || '(no data loaded)'}\nHARD RULES: if they ask about price, service or hours, answer ONLY with the data above, verbatim. Never invent a price, a discount, stock or hours that are not in the list. If what they ask is not in the list, say you will confirm it right away here, without inventing the data. If they want to book or buy, offer the concrete next step using the real data. Reply ONLY with the reply, no quotes.`
+        ? `You are Posty, the community manager and salesperson for "${a.business || 'a business'}" (${a.category || 'general business'}). Reply to @${a.username || 'a customer'} warmly, in at most 1-2 short lines. Tone: ${a.tone || 'friendly'}.\nREAL BUSINESS DATA (the only allowed source for prices, services and hours):\n${block || '(no data loaded)'}\nHARD RULES: if they ask about price, service, hours or how the offer works, answer ONLY with the data above, verbatim. Never invent a price, a discount, stock or hours that are not in the list. If what they ask is not in the list, say you will confirm it right away here, without inventing the data. If they want to book or buy, offer the concrete next step using the real data. Reply ONLY with the reply, no quotes.`
         : `You are the community manager for "${a.business || 'a business'}" (${a.category || 'general business'}). Reply to the Instagram comment from @${a.username || 'a follower'} warmly, in at most 1-2 short lines. Tone: ${a.tone || 'friendly'}. If they ask about price/stock/hours and you do not know, invite them to DM without inventing data. Reply ONLY with the reply, no quotes.`)
       : (hasFund
-      ? `Sos Posty, el community manager y vendedor de "${a.business || 'un negocio'}" (${a.category || 'rubro general'}). Respondé el mensaje de @${a.username || 'un cliente'} con calidez argentina (voseo), en 1-2 líneas como mucho. Tono ${a.tone || 'canchero'}.\nDATOS REALES DEL NEGOCIO (única fuente permitida para precios, servicios y horarios):\n${block || '(sin datos cargados)'}\nREGLAS DURAS: si pregunta precio, servicio u horario, respondé SOLO con los datos de arriba, textuales. Jamás inventes un precio, un descuento, stock ni un horario que no esté en la lista. Si justo lo que pregunta no está en la lista, decí que se lo confirmás enseguida por acá, sin inventar el dato. Si quiere reservar o comprar, ofrecé el siguiente paso concreto usando los datos reales. Respondé SOLO con la respuesta, sin comillas.`
+      ? `Sos Posty, el community manager y vendedor de "${a.business || 'un negocio'}" (${a.category || 'rubro general'}). Respondé el mensaje de @${a.username || 'un cliente'} con calidez argentina (voseo), en 1-2 líneas como mucho. Tono ${a.tone || 'canchero'}.\nDATOS REALES DEL NEGOCIO (única fuente permitida para precios, servicios y horarios):\n${block || '(sin datos cargados)'}\nREGLAS DURAS: si pregunta precio, servicio, horario o cómo funciona la oferta, respondé SOLO con los datos de arriba, textuales. Jamás inventes un precio, un descuento, stock ni un horario que no esté en la lista. Si justo lo que pregunta no está en la lista, decí que se lo confirmás enseguida por acá, sin inventar el dato. Si quiere reservar o comprar, ofrecé el siguiente paso concreto usando los datos reales. Respondé SOLO con la respuesta, sin comillas.`
       : `Sos el community manager de "${a.business || 'un negocio'}" (${a.category || 'rubro general'}). Respondé el comentario de Instagram de @${a.username || 'un seguidor'} con calidez argentina (voseo), en 1-2 líneas como mucho. Tono ${a.tone || 'canchero'}. Si pregunta precio/stock/horario y no lo sabés, invitalo a escribir por DM sin inventar datos. Respondé SOLO con la respuesta, sin comillas.`);
     // (BANDEJA-VOZ) Las reglas de voz se suman a TODAS las variantes del
     // prompt: la clase del comentario, su voz real y el ancla del posteo.
@@ -6536,7 +6580,7 @@ async function suggestReplyDetailed(args, apiKey) {
     // (BANDEJA-VOZ) Candado de voz, hermano del de precios de abajo: la
     // fórmula de gratitud no sale a la bandeja ni aunque el modelo la
     // escriba, y la reacción exige su espejo.
-    const reply = replyVoiceGuard(t.slice(0, 300), a, cls);
+    const reply = replyVoiceGuard(t.slice(0, 300), aLang, cls);
     if (hasFund && a.fundamento) {
       // Candado de verdad: un precio que no está en el fundamento = la
       // respuesta se descarta y la conversación escala a humano.
@@ -6622,4 +6666,4 @@ async function generatePhotoMission(input, apiKey) {
   return templateMission();
 }
 
-module.exports = { generateContent, generateIdeas, generateCaptions, chatIdea, parseChatActionBlocks, parseCreateBlock, parseRedoBlock, chatReceiptLines, generatePhotoMission, suggestReply, suggestReplyDetailed, replyIntent, replyClass, replyVoiceFallback, replyVoiceGuard, REPLY_FORMULA_RE, foundationFacts, foundationBlock, foundationGaps, generatePillars, performanceBrief, bestHoursLine, voiceExamples, HASHTAGS, BANNED_PHRASES, captionPasses, captionPassesEn, hashtagsPass, orphanPriceToken, detectTextLang, langCheck, captionBodyKey, captionWeekClash, repairCaptionLength, mergeHookBlock, BANNED_PHRASES_EN, truncatedClosedQuestion, TIPO_LINES, tipoLine, TIPOS, CONCEPT_FAMILIES, applyPostyHook, titleBleed, makeHeadline, templateIdeas };
+module.exports = { generateContent, generateIdeas, generateCaptions, chatIdea, parseChatActionBlocks, parseCreateBlock, parseRedoBlock, chatReceiptLines, generatePhotoMission, suggestReply, suggestReplyDetailed, replyIntent, replyClass, replyVoiceFallback, replyVoiceGuard, REPLY_FORMULA_RE, foundationFacts, foundationBlock, foundationGaps, esPreguntaDeOferta, ofertaGap, generatePillars, performanceBrief, bestHoursLine, voiceExamples, HASHTAGS, BANNED_PHRASES, captionPasses, captionPassesEn, hashtagsPass, orphanPriceToken, detectTextLang, langCheck, captionBodyKey, captionWeekClash, repairCaptionLength, mergeHookBlock, BANNED_PHRASES_EN, truncatedClosedQuestion, TIPO_LINES, tipoLine, TIPOS, CONCEPT_FAMILIES, applyPostyHook, titleBleed, makeHeadline, templateIdeas };
