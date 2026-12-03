@@ -6550,11 +6550,35 @@ function foundationGaps(facts, intent) {
 // como disfraz determinístico de un dato que el negocio nunca cargó.
 // Conservador: exige fundamento presente (sin fundamento ya escala por
 // 'fundamento') y no pisa una pregunta pura de horario.
+// (LOTE BANDEJA-OFERTA-COBERTURA) El test ya no es de PRESENCIA sino
+// de COBERTURA por aspecto: con un diferencial-slogan cargado («Calidad
+// antes que precio», el real de la casa) la pregunta de oferta pasaba
+// como cubierta y el camino modelo/fallback devolvía la frase de
+// compromiso disfrazada de borrador pensado, con falta_dato vacío —
+// ítems 28 (DM de @hazlo.sports) y 30 (comentario fresco) del 3/12.
+// Determinístico y conservador, en el estilo de BANDEJA-COMPLETA:
+// solo dos aspectos ganan test de cobertura — (a) prueba/duración y
+// (b) frecuencia/posteo diario — y solo cuando la pregunta los trae.
+// La pregunta de oferta GENÉRICA (sin aspecto) con oferta cargada
+// conserva el comportamiento de siempre: no escala por este test.
+const OFERTA_ASPECTO_PRUEBA_RE = /(prueba|trial|cu[áa]nto dura|how long)/i;
+const OFERTA_ASPECTO_FRECUENCIA_RE = /(todos los d[íi]as|every day|cada d[íi]a|a diario|diari[oa]|daily|diariamente|por d[íi]a|per day)/i;
+const OFERTA_CUBRE_PRUEBA_RE = /(prueba|trial|gratis|free|d[íi]as\b|days\b)/i;
+const OFERTA_CUBRE_FRECUENCIA_RE = /(todos los d[íi]as|every day|cada d[íi]a|diari[oa]|daily|por d[íi]a|per day)/i;
 function ofertaGap(facts, intent, commentText) {
-  if (!facts || !facts.hasFoundation || facts.oferta) return false;
+  if (!facts || !facts.hasFoundation) return false;
   if (!esPreguntaDeOferta(commentText)) return false;
   if (intent && intent.hours && !/(prueba|trial)/i.test(String(commentText || ''))) return false;
-  return true;
+  // Sin descripción cargada: el hueco de siempre (BANDEJA-COMPLETA).
+  if (!facts.oferta) return true;
+  const q = String(commentText || '');
+  const pidePrueba = OFERTA_ASPECTO_PRUEBA_RE.test(q);
+  const pideFrecuencia = OFERTA_ASPECTO_FRECUENCIA_RE.test(q);
+  if (!pidePrueba && !pideFrecuencia) return false;
+  const oferta = String(facts.oferta || '');
+  if (pidePrueba && !OFERTA_CUBRE_PRUEBA_RE.test(oferta)) return true;
+  if (pideFrecuencia && !OFERTA_CUBRE_FRECUENCIA_RE.test(oferta)) return true;
+  return false;
 }
 
 // Precios con marcador monetario ($ o "pesos") dentro de un texto,

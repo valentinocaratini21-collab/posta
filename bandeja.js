@@ -390,6 +390,24 @@ const NOTA_OFERTA_COMENTARIO = 'Oferta comercial: oculto, no se responde.';
 // por eso — el ítem nace con este autor visible en vez de morir en
 // silencio en el poll.
 const AUTOR_DESCONOCIDO = 'sin-usuario';
+// (LOTE BANDEJA-OFERTA-COBERTURA) Salida DEGRADADA del redactor:
+// suggestReplyDetailed sale con la frase de compromiso del fallback
+// cuando no hay clave (sin_api_key), cuando OpenAI corta (openai_*),
+// cuando el modelo devuelve vacío (respuesta_vacia) o ante un error
+// — y prepararBorrador la guardaba como borrador pensado,
+// indistinguible de uno real (ítems 28 y 30 de la casa, 3/12). El
+// ítem degradado nace SIN borrador con esta marca en sin_borrador
+// (la misma columna honesta de 'viejo': fuera de la cola accionable
+// y del envío) y su nota con la razón exacta; se RE-PREPARA cuando
+// entra un mensaje nuevo, como cualquier ítem sin borrador real.
+const SIN_BORRADOR_DEGRADADO = 'degradado';
+function esRazonDegradada(reason) {
+  const r = String(reason || '');
+  return r === 'sin_api_key' || r === 'respuesta_vacia' || r === 'error' || /^openai_\d+$/.test(r);
+}
+function notaBorradorDegradado(reason) {
+  return 'Sin borrador: el redactor no pudo prepararlo en esta pasada (' + String(reason || 'error') + ') y su frase de espera no se guardó como respuesta. Se re-prepara solo cuando entre un mensaje nuevo.';
+}
 
 function esTardioParaBorrador(tsMs, nowMs) {
   const t = Number(tsMs) || 0;
@@ -579,11 +597,13 @@ function touchTanda(db, tandaId) {
 }
 
 // Arma el borrador con el redactor CON FUNDAMENTO (suggestReplyDetailed
-// vía deps.suggestFn). Devuelve { draft, faltaDato } — sin inventar jamás.
+// vía deps.suggestFn). Devuelve { draft, faltaDato, sinBorrador, note }
+// — sin inventar jamás. sinBorrador/note solo se llenan en la salida
+// degradada (LOTE BANDEJA-OFERTA-COBERTURA, más abajo).
 async function prepararBorrador(deps, uid, args) {
   const fn = deps.suggestFn ? deps.suggestFn(uid) : null;
   const apiKey = deps.apiKeyOf ? deps.apiKeyOf(uid) : '';
-  if (!fn) return { draft: '', faltaDato: 'fundamento' };
+  if (!fn) return { draft: '', faltaDato: 'fundamento', sinBorrador: '', note: '' };
   // (BANDEJA-VOZ) El caption del posteo comentado viaja al redactor como
   // ancla: estaba guardado en la tanda y nunca llegaba al prompt.
   const r = await fn({ business: args.business, category: args.category, tone: args.tone, username: args.username, commentText: args.text, postCaption: args.postCaption || '' }, apiKey);
@@ -599,9 +619,32 @@ async function prepararBorrador(deps, uid, args) {
     else if (/precio/.test(reason)) falta = 'precio';
     else if (/horario/.test(reason)) falta = 'horario';
     else if (/fundamento/.test(reason)) falta = 'fundamento';
-    return { draft: '', faltaDato: falta };
+    return { draft: '', faltaDato: falta, sinBorrador: '', note: '' };
   }
-  return { draft: String(o.reply || '').slice(0, 300), faltaDato: '' };
+  // (LOTE BANDEJA-OFERTA-COBERTURA) La razón degradada ya NO se
+  // descarta: la frase de compromiso del fallback no se guarda como
+  // borrador — el ítem queda sin borrador, marcado 'degradado' con
+  // su nota y la razón exacta, listo para re-prepararse cuando
+  // entre un mensaje nuevo (los llamadores pisan la marca con el
+  // resultado de la re-preparación).
+  if (esRazonDegradada(o.reason)) {
+    return { draft: '', faltaDato: '', sinBorrador: SIN_BORRADOR_DEGRADADO, note: notaBorradorDegradado(o.reason) };
+  }
+  return { draft: String(o.reply || '').slice(0, 300), faltaDato: '', sinBorrador: '', note: '' };
+}
+
+// (LOTE BANDEJA-OFERTA-COBERTURA) El destino de la marca sin_borrador
+// en una RE-PREPARACIÓN: el resultado nuevo manda — si la
+// re-preparación sale degradada, la marca y su nota quedan; si sale
+// un borrador real o un falta-dato, una marca 'degradado' anterior
+// se limpia con su nota (el ítem volvió a la cola normal y se
+// re-preparó, como pide la regla: la degradación transitoria no es
+// una condena). Cualquier otra marca ('viejo', la de NO RESUCITAR)
+// NO se toca: es otra historia y su nota tampoco.
+function marcaTrasRepreparar(existing, prep) {
+  if (prep.sinBorrador) return { sinBorrador: prep.sinBorrador, note: prep.note || '' };
+  if (existing && existing.sin_borrador === SIN_BORRADOR_DEGRADADO) return { sinBorrador: '', note: '' };
+  return { sinBorrador: (existing && existing.sin_borrador) || '', note: (existing && existing.note) || '' };
 }
 
 // ---------------------------------------------------------------------------
@@ -847,8 +890,9 @@ async function pollBandeja(db, deps, opts) {
                   .run(ultimo.id, String(ultimo.text).slice(0, 500), String(ultimo.timestamp || c.timestamp || ''), existing.id);
               } else {
                 const prep = await prepararBorrador(d, uid, { ...argsBase, username: c.username, text: contexto, postCaption: m.caption || '' });
-                db.prepare(`UPDATE bandeja_items SET last_msg_id = ?, text = ?, last_in_at = ?, draft = ?, falta_dato = ?, actualizado = 1, estado = 'pendiente', updated_at = datetime('now') WHERE id = ?`)
-                  .run(ultimo.id, String(ultimo.text).slice(0, 500), String(ultimo.timestamp || c.timestamp || ''), prep.draft, prep.faltaDato, existing.id);
+                const marcaC = marcaTrasRepreparar(existing, prep);
+                db.prepare(`UPDATE bandeja_items SET last_msg_id = ?, text = ?, last_in_at = ?, draft = ?, falta_dato = ?, sin_borrador = ?, note = ?, actualizado = 1, estado = 'pendiente', updated_at = datetime('now') WHERE id = ?`)
+                  .run(ultimo.id, String(ultimo.text).slice(0, 500), String(ultimo.timestamp || c.timestamp || ''), prep.draft, prep.faltaDato, marcaC.sinBorrador, marcaC.note, existing.id);
                 registrarFaltaDato(db, { id: existing.id, user_id: uid, tanda_id: tanda.id, falta_dato: prep.faltaDato });
               }
               out.repreparados++; tandasTocadas.add(tanda.id);
@@ -879,9 +923,9 @@ async function pollBandeja(db, deps, opts) {
             continue;
           }
           const prep = await prepararBorrador(d, uid, { ...argsBase, username: c.username, text: c.text, postCaption: m.caption || '' });
-          db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, falta_dato, last_in_at)
-            VALUES (?,?, 'comment', ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?)`)
-            .run(tanda.id, uid, c.id, c.id, ultimo.id, autorVisible, String(c.text).slice(0, 500), prep.draft, clase, prep.faltaDato, String(ultimo.timestamp || c.timestamp || ''));
+          db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, text, draft, clase, estado, falta_dato, sin_borrador, note, last_in_at)
+            VALUES (?,?, 'comment', ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?)`)
+            .run(tanda.id, uid, c.id, c.id, ultimo.id, autorVisible, String(c.text).slice(0, 500), prep.draft, clase, prep.faltaDato, prep.sinBorrador || '', prep.note || '', String(ultimo.timestamp || c.timestamp || ''));
           if (prep.faltaDato) {
             const ni = db.prepare(`SELECT id FROM bandeja_items WHERE user_id = ? AND source = 'comment' AND thread_key = ?`).get(uid, c.id);
             if (ni) registrarFaltaDato(db, { id: ni.id, user_id: uid, tanda_id: tanda.id, falta_dato: prep.faltaDato });
@@ -930,8 +974,9 @@ async function pollBandeja(db, deps, opts) {
                 .run(last.id, String(last.text).slice(0, 500), String(last.created_time || ''), String(last.fromId || ''), existing.id);
             } else {
               const prep = await prepararBorrador(d, uid, { ...argsBase, username, text: contexto });
-              db.prepare(`UPDATE bandeja_items SET last_msg_id = ?, text = ?, last_in_at = ?, author_id = ?, draft = ?, falta_dato = ?, actualizado = 1, estado = 'pendiente', updated_at = datetime('now') WHERE id = ?`)
-                .run(last.id, String(last.text).slice(0, 500), String(last.created_time || ''), String(last.fromId || ''), prep.draft, prep.faltaDato, existing.id);
+              const marcaD = marcaTrasRepreparar(existing, prep);
+              db.prepare(`UPDATE bandeja_items SET last_msg_id = ?, text = ?, last_in_at = ?, author_id = ?, draft = ?, falta_dato = ?, sin_borrador = ?, note = ?, actualizado = 1, estado = 'pendiente', updated_at = datetime('now') WHERE id = ?`)
+                .run(last.id, String(last.text).slice(0, 500), String(last.created_time || ''), String(last.fromId || ''), prep.draft, prep.faltaDato, marcaD.sinBorrador, marcaD.note, existing.id);
               registrarFaltaDato(db, { id: existing.id, user_id: uid, tanda_id: tanda.id, falta_dato: prep.faltaDato });
             }
             out.repreparados++; touchTanda(db, tanda.id);
@@ -965,9 +1010,9 @@ async function pollBandeja(db, deps, opts) {
           continue;
         }
         const prep = await prepararBorrador(d, uid, { ...argsBase, username, text: last.text });
-        db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, author_id, text, draft, clase, estado, falta_dato, last_in_at)
-          VALUES (?,?, 'dm', ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?)`)
-          .run(tanda.id, uid, cv.id, last.id, last.id, username, String(last.fromId || ''), String(last.text).slice(0, 500), prep.draft, clase, prep.faltaDato, String(last.created_time || ''));
+        db.prepare(`INSERT OR IGNORE INTO bandeja_items (tanda_id, user_id, source, thread_key, comment_id, last_msg_id, author_username, author_id, text, draft, clase, estado, falta_dato, sin_borrador, note, last_in_at)
+          VALUES (?,?, 'dm', ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?, ?, ?, ?)`)
+          .run(tanda.id, uid, cv.id, last.id, last.id, username, String(last.fromId || ''), String(last.text).slice(0, 500), prep.draft, clase, prep.faltaDato, prep.sinBorrador || '', prep.note || '', String(last.created_time || ''));
         if (prep.faltaDato) {
           const ni = db.prepare(`SELECT id FROM bandeja_items WHERE user_id = ? AND source = 'dm' AND thread_key = ?`).get(uid, cv.id);
           if (ni) registrarFaltaDato(db, { id: ni.id, user_id: uid, tanda_id: tanda.id, falta_dato: prep.faltaDato });
@@ -1129,6 +1174,17 @@ async function purgarBorradoresFormula(db, deps, opts) {
       if (prep.draft && !re.test(prep.draft)) {
         db.prepare(`UPDATE bandeja_items SET draft = ?, falta_dato = '', updated_at = datetime('now') WHERE id = ?`).run(prep.draft, it.id);
         out.regenerados++;
+      } else if (prep.sinBorrador) {
+        // (LOTE BANDEJA-OFERTA-COBERTURA) La regeneración salió
+        // DEGRADADA: el borrador-fórmula se vacía igual, pero el
+        // ítem queda con la marca honesta del redactor (sin_borrador
+        // 'degradado'), no con un falta-dato genérico que no fue lo
+        // que pasó. La NOTA del ítem no se pisa: puede guardar la
+        // causa de un error de envío (la ventana de 24 h, el
+        // permiso) que es de otra historia — la nota degradada solo
+        // entra si el ítem no tenía ninguna.
+        db.prepare(`UPDATE bandeja_items SET draft = '', falta_dato = '', sin_borrador = ?, note = CASE WHEN note IS NULL OR note = '' THEN ? ELSE note END, updated_at = datetime('now') WHERE id = ?`).run(prep.sinBorrador, prep.note || '', it.id);
+        out.vaciados++;
       } else {
         db.prepare(`UPDATE bandeja_items SET draft = '', falta_dato = ?, updated_at = datetime('now') WHERE id = ?`).run(prep.faltaDato || 'dato', it.id);
         registrarFaltaDato(db, { id: it.id, user_id: it.user_id, tanda_id: it.tanda_id, falta_dato: prep.faltaDato || 'dato' });
