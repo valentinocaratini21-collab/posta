@@ -41653,6 +41653,22 @@ app.post('/api/admin/bandeja/repoll', requireAdminToken, express.json(), async (
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// POST /api/admin/bandeja/diagnostico?token=<redacted>  body {user_id}
+// (LOTE BANDEJA-DIAGNOSTICO) Sonda de SOLO LECTURA de la ingesta de
+// comentarios: ejerce las credenciales reales de la cuenta contra los
+// bordes reales de Instagram y devuelve la evidencia cruda (cuerpo
+// literal de /media y de /{media}/comments, la query local sin su
+// catch, y las tandas de posteo sin el filtro de ítems) para zanjar
+// en qué capa muere la ingesta. No escribe nada. Gate: ADMIN_TOKEN.
+app.post('/api/admin/bandeja/diagnostico', requireAdminToken, express.json(), async (req, res) => {
+  const uid = Number((req.body || {}).user_id) || 0;
+  if (!uid) return res.status(400).json({ error: 'falta user_id' });
+  try {
+    const r = await require('./bandeja').diagnosticoIngesta(db, bandejaDeps(), uid);
+    res.json({ ok: true, ...r });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // POST /api/admin/bandeja/item/:id/descartar?token=...  body {motivo?, actor?}
 // (LOTE BANDEJA-AL-TIEMPO) Descarte de UN ítem de la bandeja por la
 // vía admin: el mismo dismissItem del dueño, detrás del token
@@ -52359,7 +52375,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1512';
+const BUILD_ID = '20261105-v1513';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -1393,6 +1393,115 @@ async function approveTanda(db, uid, tandaId, deps) {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// (LOTE BANDEJA-DIAGNOSTICO) Sonda de SOLO LECTURA de la ingesta de
+// comentarios. Nace del cero que siguió a BANDEJA-COMENTARIOS (v1512):
+// el repoll del usuario 12 dio {nuevos:0, errors:[]} y ninguna
+// superficie admin distinguía las dos capas posibles — (i) el poll
+// recorre CERO medios (la unión borde+locales vuelve vacía) o (ii) el
+// poll recorre el medio pero el borde /{media}/comments, CON EL TOKEN
+// DE LA CASA, responde 200 vacío o con una forma que el mapeo
+// descarta. getBandeja no puede zanjarlo: filtra las tandas sin ítems
+// (una tanda de posteo nacida de un fetch sano pero sin comentarios
+// queda invisible), y el conteo ig_comments de los posteos es una
+// columna muerta (default 0, nadie la escribe).
+// La sonda ejerce las credenciales REALES de la cuenta y devuelve la
+// evidencia CRUDA, sin escribir NADA (ni tandas ni ítems):
+//   · borde_media: status + cuerpo literal de GET /{ig}/media.
+//   · fetch_media: el fetcher real mapeado (o su error).
+//   · locales_sql: la MISMA query de mediosLocales SIN su catch que
+//     traga el error — si el esquema difiere, el error se LEE acá.
+//   · locales: mediosLocales real. union: lo que el poll recorrería.
+//   · por_medio[]: para cada medio de la unión, el cuerpo CRUDO de
+//     GET /{media}/comments con el token de la casa (status + body) y
+//     el resultado del fetcher real (filas mapeadas o su error).
+//   · tandas_post: las tandas de posteo que YA existen en la base,
+//     conteo crudo sin el filtro de ítems de getBandeja.
+// El token viaja solo en la query a graph.instagram.com: nunca se
+// devuelve en la salida (ni la URL que lo contiene).
+// deps.rawIgGet(path, token, params) es inyectable para las suites.
+// ---------------------------------------------------------------------------
+async function igRawGet(path, accessToken, params) {
+  const qs = new URLSearchParams(params || {});
+  qs.set('access_token', accessToken);
+  try {
+    const res = await fetch(`${IG_HOST}/${API_VERSION}${path}?${qs}`, { signal: AbortSignal.timeout(IG_TIMEOUT_MS) });
+    const body = await res.text().catch(() => '');
+    return { status: res.status, body: String(body).slice(0, 2000) };
+  } catch (e) {
+    return { status: 0, body: 'fetch_error: ' + String((e && e.message) || e) };
+  }
+}
+
+async function diagnosticoIngesta(db, deps, uid) {
+  const d = deps || {};
+  const F = d.fetchers || defaultFetchers;
+  const rawGet = d.rawIgGet || igRawGet;
+  const out = {
+    user_id: uid, creds: { ig_user_id: '', token: false },
+    borde_media: null, fetch_media: null, locales: null, locales_sql: null,
+    union: [], por_medio: [], tandas_post: null,
+  };
+  let creds = null;
+  try { creds = d.credsOf ? d.credsOf(uid) : null; } catch (e) {
+    // credsOf de producción puede lanzar para un id sin fila (el
+    // getSettings crea la fila y la FK lo frena): la sonda lo REPORTA
+    // en vez de morir en un 500 sin forma.
+    out.error = 'credenciales_ilegibles'; out.detalle = e.message; return out;
+  }
+  if (!creds || !creds.igUserId || !creds.accessToken) { out.error = 'sin_credenciales'; return out; }
+  out.creds = { ig_user_id: String(creds.igUserId), token: true };
+
+  // 1 · El borde /media, crudo y mapeado.
+  out.borde_media = await rawGet(`/${creds.igUserId}/media`, creds.accessToken, {
+    fields: 'id,caption,media_url,thumbnail_url,timestamp', limit: String(MAX_POSTS_SCAN),
+  });
+  let delBorde = [];
+  try {
+    delBorde = await F.fetchMedia(creds);
+    out.fetch_media = { n: delBorde.length, ids: delBorde.map(m => m.id) };
+  } catch (e) { out.fetch_media = { error: e.message }; }
+
+  // 2 · Los medios locales: la query SIN el catch de mediosLocales y
+  // la función real.
+  try {
+    const rows = db.prepare(`SELECT ig_media_id, media_type, ig_state, published_at FROM posts
+      WHERE user_id = ? AND status = 'published' AND ig_media_id IS NOT NULL AND ig_media_id != ''
+        AND ig_media_id NOT LIKE 'demo_%' AND (media_type IS NULL OR media_type != 'story')
+        AND (ig_state IS NULL OR ig_state <> 'archived_ext')
+      ORDER BY published_at DESC LIMIT ?`).all(uid, MAX_POSTS_SCAN);
+    out.locales_sql = { n: rows.length, filas: rows };
+  } catch (e) { out.locales_sql = { error: e.message }; }
+  const locales = mediosLocales(db, uid, MAX_POSTS_SCAN);
+  out.locales = { n: locales.length, ids: locales.map(m => m.id) };
+
+  // 3 · La unión que el poll recorrería, medio por medio: el borde de
+  // comentarios CRUDO y el fetcher real.
+  const union = unirMedios(delBorde, locales);
+  out.union = union.map(m => m.id);
+  for (const m of union.slice(0, MAX_POSTS_SCAN)) {
+    const entrada = { media_id: m.id };
+    entrada.crudo = await rawGet(`/${m.id}/comments`, creds.accessToken, {
+      fields: 'id,text,username,timestamp', limit: String(MAX_COMMENTS),
+    });
+    try {
+      const cs = await F.fetchComments(creds, m.id);
+      entrada.fetch_comments = {
+        n: cs.length,
+        filas: cs.map(c => ({ id: c.id, username: c.username, text: String(c.text || '').slice(0, 120), timestamp: c.timestamp })),
+      };
+    } catch (e) { entrada.fetch_comments = { error: e.message }; }
+    out.por_medio.push(entrada);
+  }
+
+  // 4 · Las tandas de posteo que ya existen (crudo, sin filtro).
+  try {
+    out.tandas_post = db.prepare(`SELECT post_ig_id, created_at FROM bandeja_tandas
+      WHERE user_id = ? AND kind = 'post' ORDER BY created_at DESC`).all(uid);
+  } catch (e) { out.tandas_post = { error: e.message }; }
+  return out;
+}
+
 module.exports = {
   initBandejaTables, clasificar, esOfertaComercial, esTardioParaBorrador,
   FRESCURA_BORRADOR_MS, NOTA_SIN_BORRADOR_VIEJO, NOTA_OFERTA_DM, NOTA_OFERTA_COMENTARIO,
@@ -1405,4 +1514,5 @@ module.exports = {
   registrarFaltaDato, medidaTanda, medidaUsuario, datoTopFalta,
   asegurarPreguntaTanda, preguntaParaDato,
   mediosLocales, unirMedios,
+  diagnosticoIngesta,
 };
