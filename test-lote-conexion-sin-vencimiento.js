@@ -86,8 +86,8 @@ function parteA() {
   const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   const app = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
   const idx = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
-  const sello = CONTROL ? '20261105-v1503' : '20261105-v1506';
-  const qv = CONTROL ? 'app.js?v=1073' : 'app.js?v=1076';
+  const sello = CONTROL ? '20261105-v1503' : '20261105-v1507';
+  const qv = CONTROL ? 'app.js?v=1073' : 'app.js?v=1077';
   t(srv.includes(`const BUILD_ID = '${sello}';`), `A1 · BUILD_ID ${sello} en server.js`);
   t(app.includes(`const PZ_BUILD = '${sello}';`), `A2 · PZ_BUILD ${sello} en app.js (paridad)`);
   t(idx.includes(qv), `A3 · ${qv} en el index ES`);
@@ -105,7 +105,7 @@ function parteA() {
     t(cb.includes('_oauthAdsTolerado') && cb.includes('_oauthAds.expired && _oauthAds.row && code'), 'A9 · [FIX] el callback tolera la fila vencida con code válido');
     t(cb.includes("label: _adsEn ? 'Keep connecting' : 'Seguir conectando'") && cb.includes("href: '/api/ig/unified/go'"), 'A10 · [FIX] la página de vencimiento trae «Seguir conectando» al /go');
     t(cb.includes('const _adsLangUid = req.session.userId'), 'A11 · [FIX] el idioma del callback se resuelve del dueño efectivo (sesión o fila)');
-    t(cb.includes('pagePorUsername') && cb.includes('vinculada a otro Instagram') && cb.includes('linked to a different Instagram'), 'A12 · [FIX] validación de IG cruzado con mensaje propio ES+EN');
+    t(cb.includes('pagePorUsername') && cb.includes('perfilEntreActivos') && cb.includes('todavía no forma parte de este negocio') && cb.includes("isn't part of this business yet"), 'A12 · [FIX] validación de IG cruzado con mensaje propio ES+EN (re-anclada por PAREJA-DEL-DIALOGO v1507: la aceptación es por el IG del perfil entre los activos otorgados y el texto del rechazo se reescribió claro y accionable)');
     t(srv.includes("app.get('/api/admin/ads/conexiones'"), 'A13 · [FIX] read admin de conexiones existe');
     t(toastBody.includes('refreshSession(true)') && toastBody.includes('adsZoneLoad()'), 'A14 · [FIX] handleIgAdsResult refresca sesión y re-pide la zona de Ads');
     t(switchBody.includes('location.reload()') && !switchBody.includes('pzInicioSnapGet') && !switchBody.includes('CAMBIO EN EL LUGAR'), 'A15 · [FIX] el switch recarga completo y ya no intercambia en el lugar');
@@ -283,7 +283,7 @@ async function parteB() {
       const db = dbR();
       const rowEN = db.prepare('SELECT * FROM ig_ads_connections WHERE user_id = ?').get(UEN);
       if (!CONTROL) {
-        t(cb3.status === 302 && cb3.location.includes('igads=error') && msg3.includes('linked to a different Instagram') && msg3.includes('@negocio.es'), 'B7 · [FIX] la pareja cruzada NO se guarda: igads=error con el motivo en el idioma de la cuenta', cb3.location.slice(0, 160));
+        t(cb3.status === 302 && cb3.location.includes('igads=error') && msg3.includes("isn't part of this business yet") && msg3.includes('@negocio.es') && msg3.includes('@negocio.en'), 'B7 · [FIX] la pareja cruzada NO se guarda: igads=error con el motivo en el idioma de la cuenta', cb3.location.slice(0, 160));
         t(!rowEN, 'B8 · [FIX] la cuenta EN sigue sin fila (quedó como estaba)');
       } else {
         t(cb3.status === 302 && cb3.location.includes('igads=ok'), 'B7c · control: la pareja cruzada se guarda con toast ok', cb3.location.slice(0, 140));

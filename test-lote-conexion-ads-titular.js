@@ -79,8 +79,8 @@ function parteA() {
   const srv = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   const app = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
   const idx = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
-  const sello = CONTROL ? '20261105-v1502' : '20261105-v1506';
-  const qv = CONTROL ? 'app.js?v=1072' : 'app.js?v=1076';
+  const sello = CONTROL ? '20261105-v1502' : '20261105-v1507';
+  const qv = CONTROL ? 'app.js?v=1072' : 'app.js?v=1077';
   t(srv.includes(`const BUILD_ID = '${sello}';`), `A1 · BUILD_ID ${sello} en server.js`);
   t(app.includes(`const PZ_BUILD = '${sello}';`), `A2 · PZ_BUILD ${sello} en app.js (paridad)`);
   t(idx.includes(qv), `A3 · ${qv} en el index ES`);

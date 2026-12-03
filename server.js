@@ -31667,8 +31667,39 @@ app.get('/api/ig/unified/callback', async (req, res) => {
   // que redirigir), nunca redirects al SPA de la sesión presente.
   const _uidFila = _desdeLaFila ? _filaRow.user_id : req.session.userId;
   const _filaEn = () => langOfUser(_uidFila) === 'en';
-  const _salirFila = (titulo, mensaje) => res.status(200).send(htmlLinkPage(titulo, mensaje, _filaEn() ? 'en' : 'es',
-    { href: '/', label: _filaEn() ? 'Open Posty' : 'Abrir Posty' }));
+  const _salirFila = (titulo, mensaje, href) => res.status(200).send(htmlLinkPage(titulo, mensaje, _filaEn() ? 'en' : 'es',
+    { href: href || '/', label: _filaEn() ? 'Open Posty' : 'Abrir Posty' }));
+  // (LOTE PAREJA-DEL-DIALOGO · frente 2) LA VUELTA ATERRIZA EN EL
+  // ESPACIO QUE LANZÓ EL FLUJO: el espacio activo de la app ES el
+  // userId de la sesión (así lo guarda /api/spaces/switch y así lo
+  // restaura el SPA al cargar, vía /api/spaces y /api/me — no hay
+  // otro almacén). Cuando la vuelta cae en el navegador incrustado
+  // con la sesión de OTRO ESPACIO DEL MISMO LOGIN (la casa: lanzó
+  // el 12 ES y la vuelta traía la sesión del 138 EN, evento
+  // clausula:desde_la_fila de las 04:08 UTC), v1505 completaba sin
+  // tocar esa sesión — correcto — pero la app de ese contexto
+  // abría en el espacio 138: la pestaña Ads listaba los posteos
+  // del IG inglés con «We couldn't load your posts», y el dueño lo
+  // leyó como «me entró al IG de inglés en vez de al español». La
+  // sesión ajena sigue sin adoptarse ni mutarse ACÁ; lo que se
+  // prepara es el ATERRIZAJE: una pista de un solo uso en la
+  // propia sesión de la vuelta (su espacio destino + el dest del
+  // diálogo + el resultado), y el botón de la confirmación pasa
+  // por GET /api/ig/unified/aterrizar, que hace exactamente lo
+  // que hace el cambio de espacio de la app (misma validación de
+  // familia, mismo registro anti-reversión) y recién ahí entra al
+  // SPA — ya en el espacio del dueño de la fila, con su toast
+  // igads= y su pestaña Ads. Si la sesión de la vuelta es de OTRO
+  // LOGIN, no hay pista ni aterrizaje: el botón va a '/' como
+  // siempre (la invariante de CONEXION-DESDE-LA-FILA intacta).
+  const _prepararReancla = (qs) => {
+    try {
+      if (!_desdeLaFila || !req.session.userId || Number(req.session.userId) === Number(_uidFila)) return null;
+      if (pzEspacioInfo(req.session.userId).login !== pzEspacioInfo(_uidFila).login) return null;
+      req.session.pzAdsReancla = { espacio: _uidFila, dest: (_filaRow && _filaRow.dest) || '', qs: qs || 'igads=ok', at: Date.now() };
+      return '/api/ig/unified/aterrizar';
+    } catch (e) { return null; }
+  };
   try {
     const uid = _uidFila;
     const c = unifiedCfgFor(uid);
@@ -31711,14 +31742,42 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     // positivo por username (la Página cuyo IG vinculado ES el de la
     // cuenta, aunque el nombre de la Página sea el del otro idioma)
     // pasa siempre; una Página sin IG vinculado no objeta.
+    // (LOTE PAREJA-DEL-DIALOGO) ENMIENDA: la guarda de arriba mataba
+    // una conexión legítima (dueño, 3/12 01:01, filmando el video de
+    // Meta): el diálogo FLB deja elegir Página e Instagram como
+    // activos INDEPENDIENTES del mismo portfolio, y el dueño eligió
+    // «Posty.» + @postycommunitymanager (el de su sesión, sumado al
+    // portfolio ese mismo día) — ambos suyos, ambos otorgados — pero
+    // «Posty.» trae vinculado el IG del OTRO espacio y la validación
+    // lo rechazó como si el IG elegido fuera ajeno (evento
+    // ig_ads_callback clausula:pareja_cruzada, 04:01:59 UTC; no se
+    // guardó nada). La elección explícita del IG en el diálogo es
+    // la señal autoritativa, no el vínculo de fábrica de la Página:
+    // si el IG del perfil está ENTRE los activos otorgados del
+    // portfolio — por username, la identidad que cruza los grafos,
+    // sobre la enumeración de CAPTURA-ACTIVOS-PORTFOLIO
+    // (assets.igAccounts: los IG de las Páginas enumeradas + los del
+    // borde /{biz}/instagram_accounts, y los IG vinculados a las
+    // Páginas enumeradas) — la conexión se acepta y se guarda con
+    // las reglas de elección de siempre: la Página elegida y el IG
+    // del perfil entre los activos de la fila (ig_account_ids /
+    // ig_accounts ya traen TODOS los enumerados, el del perfil
+    // incluido). La pareja cruzada frena SOLO cuando el IG del
+    // perfil NO aparece entre los activos otorgados: el IG ajeno de
+    // verdad, que es el caso que la guarda nació para frenar.
     const _normUserCb = (x) => String(x || '').replace(/^@+/, '').trim().toLowerCase();
     const pagePorUsername = !!(page && pubUserCb && _normUserCb(page.ig_username) === pubUserCb);
-    if (page && !pagePorUsername && pubUserCb && _normUserCb(page.ig_username) && _normUserCb(page.ig_username) !== pubUserCb) {
+    const perfilEntreActivos = !!(pubUserCb && (
+      (assets.igAccounts || []).some(a => _normUserCb(a && a.username) === pubUserCb)
+      || (assets.pages || []).some(p => _normUserCb(p && p.ig_username) === pubUserCb)
+    ));
+    if (page && !pagePorUsername && !perfilEntreActivos && pubUserCb && _normUserCb(page.ig_username) && _normUserCb(page.ig_username) !== pubUserCb) {
       const enV = langOfUser(uid) === 'en';
       const linkedAt = '@' + _normUserCb(page.ig_username);
+      const mineAt = '@' + pubUserCb;
       const msgV = enV
-        ? `The Page you picked is linked to a different Instagram (${linkedAt}). Pick your account's Page, or unlink the other Instagram in Meta Business Settings, then connect again.`
-        : `La Página que elegiste está vinculada a otro Instagram (${linkedAt}). Elegí la Página de tu cuenta, o desvinculá el otro Instagram desde Meta, y conectá de nuevo.`;
+        ? `The Page you picked is linked to ${linkedAt}, and your Instagram (${mineAt}) isn't part of this business yet. Add ${mineAt} in Meta Business Settings (Business assets → Instagram profiles → Add), or pick the Page linked to ${mineAt}, then connect again.`
+        : `La Página que elegiste está vinculada a ${linkedAt}, y tu Instagram (${mineAt}) todavía no forma parte de este negocio. Sumá ${mineAt} en Meta Business Settings (Activos del negocio → Perfiles de Instagram → Agregar), o elegí la Página vinculada a ${mineAt}, y conectá de nuevo.`;
       console.error('[ig/unified/callback] pareja cruzada frenada: página', page.id, 'ig vinculado', linkedAt, '≠ perfil', pubUserCb, 'usuario', uid);
       _cbRegistrar('pareja_cruzada');
       if (_desdeLaFila) return _salirFila(enV ? 'Not connected' : 'No se conectó', msgV);
@@ -31800,12 +31859,17 @@ app.get('/api/ig/unified/callback', async (req, res) => {
       // navegador de la vuelta: la conexión ya quedó guardada
       // bajo su dueño; el cliente vuelve a la app y la ve
       // conectada (la zona de Ads re-pide el estado al abrir).
+      // (LOTE PAREJA-DEL-DIALOGO · frente 2) Si la sesión de la
+      // vuelta es otro espacio del mismo login, el botón pasa por
+      // el aterrizaje que re-ancla la app al espacio del dueño de
+      // la fila antes de renderizar (ver _prepararReancla arriba).
       const enF = _filaEn();
       return _salirFila(
         enF ? 'Connected ✓' : '¡Ya quedó conectado! ✓',
         primary
           ? (enF ? 'Your ad account is now connected in Posty. Go back to the app and keep going.' : 'Tu cuenta publicitaria ya quedó conectada en Posty. Volvé a la app y seguí.')
-          : (enF ? 'Your connection was saved in Posty. Go back to the app to pick your ad account and finish.' : 'Tu conexión quedó guardada en Posty. Volvé a la app para elegir tu cuenta publicitaria y terminar.'));
+          : (enF ? 'Your connection was saved in Posty. Go back to the app to pick your ad account and finish.' : 'Tu conexión quedó guardada en Posty. Volvé a la app para elegir tu cuenta publicitaria y terminar.'),
+        _prepararReancla(primary ? 'igads=ok' : 'igads=sin_cuenta'));
     }
     res.redirect(adsWithQs(dest(), primary ? 'igads=ok' : 'igads=sin_cuenta'));
   } catch (e) {
@@ -31814,6 +31878,47 @@ app.get('/api/ig/unified/callback', async (req, res) => {
     if (_desdeLaFila) return _salirFila(_filaEn() ? 'Something went wrong' : 'Algo salió mal', e.message);
     res.redirect(adsWithQs(dest(), 'igads=error&msg=' + encodeURIComponent(e.message)));
   }
+});
+
+// (LOTE PAREJA-DEL-DIALOGO · frente 2) ATERRIZAJE DE LA VUELTA DE
+// ADS: consume la pista pzAdsReancla que el callback dejó en la
+// sesión de la vuelta cuando completó desde la fila con la sesión
+// de otro espacio DEL MISMO LOGIN (ver _prepararReancla). Hace el
+// cambio de espacio con la MISMA disciplina de
+// POST /api/spaces/switch (el destino tiene que ser el login o un
+// espacio vinculado de ESE login; usuario válido y no invitado;
+// registro anti-reversión PZ_SESSION_FLIPS; la sesión se guarda
+// ANTES de redirigir) y entra al SPA en el destino del diálogo con
+// el resultado igads= — el espejo exacto de la vuelta feliz, pero
+// en el espacio que lanzó el flujo. Sin pista, vencida (>10 min),
+// de un solo uso, o con destino de otra familia: va a '/' sin
+// tocar nada — la sesión de otro login jamás se muta acá.
+app.get('/api/ig/unified/aterrizar', (req, res) => {
+  const hint = (req.session && req.session.pzAdsReancla) || null;
+  if (req.session) { try { delete req.session.pzAdsReancla; } catch (e) {} }
+  if (!req.session || !req.session.userId || !hint) return res.redirect('/');
+  const target = Number(hint.espacio) || 0;
+  const fresco = !!hint.at && (Date.now() - Number(hint.at)) < 10 * 60 * 1000;
+  if (!target || !fresco || target === Number(req.session.userId)) return res.redirect('/');
+  const loginId = pzEspacioInfo(req.session.userId).login;
+  let allowed = target === loginId;
+  if (!allowed) {
+    try { allowed = !!db.prepare('SELECT 1 FROM login_spaces WHERE login_user_id = ? AND space_user_id = ?').get(loginId, target); } catch (e) {}
+  }
+  if (!allowed) return res.redirect('/');
+  const u = db.prepare('SELECT id, is_guest FROM users WHERE id = ?').get(target);
+  if (!u || u.is_guest) return res.redirect('/');
+  req.session.userId = target;
+  req.session.loginUserId = loginId;
+  try {
+    const flipAt = Date.now();
+    req.session.pzFlipAt = flipAt;
+    if (req.sessionID) PZ_SESSION_FLIPS.set(req.sessionID, { userId: target, loginUserId: loginId, at: flipAt });
+  } catch (e) {}
+  const destOk = (typeof hint.dest === 'string' && /^\/#\/[^\s"'\\<>]*$/.test(hint.dest)) ? hint.dest : '/#/app/ajustes';
+  const ir = adsWithQs(destOk, hint.qs === 'igads=sin_cuenta' ? 'igads=sin_cuenta' : 'igads=ok');
+  if (typeof req.session.save === 'function') req.session.save(() => res.redirect(ir));
+  else res.redirect(ir);
 });
 
 // ---------- TikTok: conectar y compartir posteos (v1, siempre a pedido) ----------
@@ -52193,7 +52298,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1506';
+const BUILD_ID = '20261105-v1507';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
