@@ -477,7 +477,7 @@ html.pz-appctx{background:linear-gradient(168deg,#3EA6DB 0%,#2793C8 34%,#1B6FA0 
     </div>
   </div></div></div>
 <div id="posty-boot" aria-hidden="true">
-  <span class="pz-boot-coin"><span class="pz-boot-star s1">✦</span><span class="pz-boot-star s2">✦</span><span class="pz-boot-star s3">✦</span><span class="pz-boot-star s4">✦</span><img class="pz-boot-coinimg" src="/bambooty-placa.webp" alt="" width="88" height="88"></span><span class="pz-boot-txt">Cargando…</span>
+  <span class="pz-boot-coin"><span class="pz-boot-star s1">✦</span><span class="pz-boot-star s2">✦</span><span class="pz-boot-star s3">✦</span><span class="pz-boot-star s4">✦</span><img class="pz-boot-coinimg" src="/bambooty-placa.webp" alt="" width="88" height="88"></span><span class="pz-boot-txt">Cargando…</span><button type="button" id="pz-boot-retry" class="pz-boot-retry" hidden>Reintentar</button>
   <div class="pzsp-stage">
     <span class="pzsp-tiny" style="left:13.5%;top:20.1%"></span>
     <span class="pzsp-tiny" style="left:81.7%;top:15.5%;animation-delay:.3s"></span>
@@ -524,6 +524,13 @@ html.pz-appctx{background:linear-gradient(168deg,#3EA6DB 0%,#2793C8 34%,#1B6FA0 
 @keyframes pz-boot-rock{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 @keyframes pz-boot-tw{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .pz-boot-txt{font-family:Inter,system-ui,-apple-system,sans-serif;font-size:14px;font-weight:700;color:#47617A;letter-spacing:.01em}
+/* (LOTE ARRANQUE-SIN-ERROR) Botón Reintentar del estado largo de la
+   espera (75 s sin pintar): atajo manual, jamás la única salida —
+   los reintentos del bundle son automáticos y siguen sin él. Nace
+   oculto; lo muestra solo la clase .pz-boot-largo, sobre cualquiera
+   de los dos degradés de la espera. */
+.pz-boot-retry{display:none;font-family:Inter,system-ui,-apple-system,sans-serif;background:#2793C8;color:#fff;border:0;border-radius:999px;padding:11px 24px;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(10,30,51,.25)}
+#posty-boot.pz-boot-largo .pz-boot-retry{display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:19%;z-index:2;pointer-events:auto}
 @media (prefers-reduced-motion: reduce){.pz-boot-coin::before,.pz-boot-coinimg,.pz-boot-star{animation:none}}
 /* (LOTE APERTURA-MAGIA · opción 1 «la magia», mock aprobado por el dueño
    20/11) Presentación de apertura de la APP: solo en contexto app
@@ -667,52 +674,97 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
     b.classList.remove('pz-magic');
     b.classList.add('pz-boot-plain');
   };
+  /* (LOTE ARRANQUE-SIN-ERROR) La espera larga se dice como CARGA,
+     nunca como error ni como orden de tocar: la línea avisa suave
+     que seguimos cargando y la salida real es automática (el bundle
+     se reintenta solo, más abajo). El idioma sigue la preferencia
+     que la propia cáscara ya honra en su oferta de idioma
+     ('posty-lang'); sin esa marca, español como siempre. */
+  var pzTxtEn = false;
+  try { pzTxtEn = localStorage.getItem('posty-lang') === 'en'; } catch (e) {}
   var slowMode = function () {
     var b = document.getElementById('posty-boot');
     if (!b) return;
     b.classList.add('pz-boot-lento');
     var t = b.querySelector('.pz-boot-txt');
-    if (t) t.textContent = 'Está tardando… tocá para reintentar';
+    if (t) t.textContent = pzTxtEn ? "It's taking a bit longer… still loading" : 'Está tardando un poco más… seguimos cargando';
   };
-  boot.addEventListener('pointerdown', function () {
-    if (boot.classList.contains('pz-boot-lento')) location.reload();
-  });
+  /* (LOTE ARRANQUE-SIN-ERROR) El toque sobre la espera ya NO recarga:
+     el handler de reintento-al-tocar de REGRESO-NEGRO muere acá.
+     La salida de una espera larga es automática (reintento del
+     bundle con backoff) y, en el estado largo, el botón Reintentar
+     explícito — nunca un gesto escondido sobre toda la pantalla. */
   var kill = setTimeout(function () {
     if (!appCtx) { var b0 = document.getElementById('posty-boot'); if (b0) b0.remove(); return; }
     if (painted()) return;
     waitMode();
     setTimeout(function () { if (!painted()) slowMode(); }, 24000);
   }, 6000);
-  /* (LOTE APERTURA-SALIDA · 25/11 — el dueño entró y vio toda la
-     pantalla en negro) La salida garantizada: estos dos timers miran
-     lo único que importa — si el boot sigue en el DOM — y no la marca
-     __pzAppPainted, porque pintar el esqueleto ya la marca y es justo
-     en ese caso (Inicio frío esperando datos sin tope) donde la
-     apertura podía quedar clavada para siempre. A los 12 s la línea
-     de reintento se muestra siempre (tocar recarga, por el handler de
-     pz-boot-lento); a los 20 s el boot se retira a la fuerza y, si la
-     app no pintó nada debajo, entra una tarjeta visible de error con
-     su Reintentar. La apertura sana no cambia: en su camino el boot
-     ya no existe cuando estos timers miran. */
+  /* (LOTE ARRANQUE-SIN-ERROR · 3/12 — rechazo de Apple Guideline
+     2.1.0 sobre el build 12: el revisor, con el teléfono en modo
+     SOS — sin servicio —, abrió la app; el index cargó pero el
+     arranque no completó en 20 s y la salida APERTURA-SALIDA dejó
+     su tarjeta de error («No pudimos abrir…») como estado final.
+     Apple lo leyó como «la app abre en un mensaje de error».)
+     La salida de los 20 s MUERE: una conexión lenta nunca termina
+     en una pantalla de error. La guarda nueva:
+     (a) a los 12 s, la línea de espera pasa a su aviso suave de
+     carga (slowMode) — la pantalla no se reemplaza por nada;
+     (b) si el bundle /app.js FALLA al cargar (error de red), se
+     reinyecta solo con backoff — 4, 8, 16, 32 s y después cada
+     45 s, sin tope — hasta que la app pinta. Un script que falló
+     nunca se ejecutó, así que reinyectar no puede correr la app
+     dos veces; y uno que sigue en vuelo no se toca: cuando por
+     fin llega, la app monta sola y retira el boot, sin que nadie
+     toque nada;
+     (c) a los 75 s sin pintar, la espera suma su estado largo
+     (pz-boot-largo): la línea dice que la conexión está lenta y
+     aparece el botón Reintentar como ATAJO — nunca como única
+     salida: los reintentos automáticos corren igual lo toque o
+     no, y nada se titula «error» en ningún estado. */
   setTimeout(function () {
     var b12 = document.getElementById('posty-boot');
     if (b12) slowMode();
   }, 12000);
+  var pzRetryN = 0, pzRetryTimer = null;
+  var pzRetryDelays = [4000, 8000, 16000, 32000, 45000];
+  var pzScheduleRetry = function (src) {
+    if (pzRetryTimer) return;
+    var delay = pzRetryDelays[Math.min(pzRetryN, pzRetryDelays.length - 1)];
+    pzRetryTimer = setTimeout(function () {
+      pzRetryTimer = null;
+      if (painted()) return;
+      pzRetryN++;
+      try {
+        var s = document.createElement('script');
+        var base = String(src).split('&pzretry=')[0].split('?pzretry=')[0];
+        s.src = base + (base.indexOf('?') > -1 ? '&' : '?') + 'pzretry=' + pzRetryN + '&t=' + Date.now();
+        (document.body || document.documentElement).appendChild(s);
+      } catch (e) {}
+    }, delay);
+  };
+  try {
+    window.addEventListener('error', function (ev) {
+      var el = ev && ev.target;
+      if (!el || el.tagName !== 'SCRIPT') return;
+      var src = el.src || '';
+      if (src.indexOf('/app.js') === -1) return;
+      if (painted()) return;
+      pzScheduleRetry(src);
+    }, true);
+  } catch (e) {}
+  var pzRetryBtn = document.getElementById('pz-boot-retry');
+  if (pzRetryBtn) pzRetryBtn.addEventListener('click', function () { location.reload(); });
   setTimeout(function () {
-    var b20 = document.getElementById('posty-boot');
-    if (!b20) return;
-    if (b20.parentNode) b20.remove();
-    var app = document.getElementById('app');
-    var pintoApp = document.querySelector('.bb-app,.bb-main,.mtop,.pz-shell-head,#inicioView,.bb-error');
-    if (app && !pintoApp) {
-      app.innerHTML = '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F6F9FC;padding:24px;font-family:Inter,system-ui,sans-serif">'
-        + '<div style="background:#fff;border:1px solid #E3ECF3;border-radius:18px;padding:28px 22px;max-width:340px;text-align:center;box-shadow:0 12px 32px rgba(10,30,51,.10)">'
-        + '<p style="font-size:17px;font-weight:800;color:#0A1E33;margin:0 0 8px">No pudimos abrir tu Posty</p>'
-        + '<p style="font-size:14px;color:#47617A;margin:0 0 18px">Algo tardó demasiado en cargar. Probá de nuevo.</p>'
-        + '<button onclick="location.reload()" style="background:#2793C8;color:#fff;border:0;border-radius:999px;padding:12px 26px;font-size:15px;font-weight:800;cursor:pointer">Reintentar</button>'
-        + '</div></div>';
-    }
-  }, 20000);
+    var b75 = document.getElementById('posty-boot');
+    if (!b75 || painted()) return;
+    waitMode();
+    b75.classList.add('pz-boot-largo');
+    var t75 = b75.querySelector('.pz-boot-txt');
+    if (t75) t75.textContent = pzTxtEn ? 'Your connection is slow — still loading your Posty' : 'Tu conexión está lenta — seguimos cargando tu Posty';
+    var rb = document.getElementById('pz-boot-retry');
+    if (rb) { rb.textContent = pzTxtEn ? 'Retry' : 'Reintentar'; rb.hidden = false; }
+  }, 75000);
   if (!appCtx) return;
   try {
     /* (LOTE APERTURA-UNA-SOLA) Un solo disparo por apertura en frío:
@@ -776,7 +828,7 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
 })();
 </script>
 <script src="/dislike.js"></script>
-<script src="/app.js?v=1086"></script>
+<script src="/app.js?v=1087"></script>
 <script src="/destacado.js?v=1"></script>
 <script>
 /* Marco de campaña (growth ola 2): banda superior solo si hay ventana comercial abierta. */
