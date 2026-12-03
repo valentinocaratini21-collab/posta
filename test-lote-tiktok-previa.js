@@ -86,9 +86,9 @@ function parteA() {
   const sem = fs.readFileSync(path.join(TREE, 'tiktok-semanal.js'), 'utf8');
   const idx = fs.readFileSync(path.join(TREE, 'public', 'index.html'), 'utf8');
   if (!CONTROL) {
-    ok('A1 · BUILD_ID v1502 en server.js', srv.includes("const BUILD_ID = '20261105-v1507';"));
-    ok('A2 · PZ_BUILD v1502 en app.js (paridad)', app.includes("const PZ_BUILD = '20261105-v1507';"));
-    ok('A3 · app.js?v=1077 en el index ES', idx.includes('app.js?v=1077'));
+    ok('A1 · BUILD_ID v1502 en server.js', srv.includes("const BUILD_ID = '20261105-v1508';"));
+    ok('A2 · PZ_BUILD v1502 en app.js (paridad)', app.includes("const PZ_BUILD = '20261105-v1508';"));
+    ok('A3 · app.js?v=1078 en el index ES', idx.includes('app.js?v=1078'));
     ok('A4 · rutas nuevas: GET /api/tiktok/creator y POST /api/tiktok/prefs',
       srv.includes("app.get('/api/tiktok/creator'") && srv.includes("app.post('/api/tiktok/prefs'"));
     const pubRoute = span(srv, "app.post('/api/tiktok/publish/:postId'", 'publish route');
@@ -358,7 +358,7 @@ async function parteD() {
   try {
     ok('D0 · el servidor levanta y /api/version responde', !!S.ver, S.log().slice(-300));
     if (!S.ver) return;
-    ok('D0b · BUILD servido = ' + (CONTROL ? 'v1500 (base)' : 'v1502'), S.ver.build === (CONTROL ? '20261105-v1500' : '20261105-v1507'), S.ver.build);
+    ok('D0b · BUILD servido = ' + (CONTROL ? 'v1500 (base)' : 'v1502'), S.ver.build === (CONTROL ? '20261105-v1500' : '20261105-v1508'), S.ver.build);
     const li = await login(S.j, 920);
     assert(li.status === 200 && li.pairs.length, 'login 920 → ' + li.status);
     const H = { Cookie: li.cookie, 'Content-Type': 'application/json' };

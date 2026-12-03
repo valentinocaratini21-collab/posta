@@ -108,8 +108,8 @@ function parteA() {
   const appJs = fs.readFileSync(path.join(TREE, 'public', 'app.js'), 'utf8');
 
   if (!CONTROL) {
-    ok('A1 · BUILD_ID v1497 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1507';"));
-    ok('A2 · PZ_BUILD v1497 en app.js (paridad)', appJs.includes("const PZ_BUILD = '20261105-v1507';"));
+    ok('A1 · BUILD_ID v1497 en server.js', srvJs.includes("const BUILD_ID = '20261105-v1508';"));
+    ok('A2 · PZ_BUILD v1497 en app.js (paridad)', appJs.includes("const PZ_BUILD = '20261105-v1508';"));
     ok('A3 · push.js: el loop webpush vive en sendWebpushBatch con contrato de batch',
       pushJs.includes('async function sendWebpushBatch(subs, msg)') && pushJs.includes("reason: 'no_vapid'"));
     ok('A4 · push.js: sendPush suma la vía de detalle opt-in sin tocar su firma pública',
@@ -292,7 +292,7 @@ async function parteC() {
     }
     ok('C1 · el servidor levanta y /api/version responde', !!ver, log.slice(-400));
     if (!ver) return;
-    ok('C2 · BUILD servido = ' + (CONTROL ? 'v1492 (base)' : 'v1497'), ver.build === (CONTROL ? '20261105-v1492' : '20261105-v1507'), ver.build);
+    ok('C2 · BUILD servido = ' + (CONTROL ? 'v1492 (base)' : 'v1497'), ver.build === (CONTROL ? '20261105-v1492' : '20261105-v1508'), ver.build);
 
     const h = await j('/api/admin/push/health?token=' + TOK + '');
     ok('C3 · GET /api/admin/push/health responde 200 con token admin', h.status === 200 && h.body && h.body.ok === true, h.status);

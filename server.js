@@ -16028,6 +16028,32 @@ async function idsVivosEnFeed(db, uid) {
 function filtrarPosteosVivos(rows, vivo) {
   if (!Array.isArray(rows)) return [];
   if (!vivo || vivo.ok !== true || !(vivo.ids instanceof Set)) return rows.slice();
+  // (LOTE SELECTOR-IMPULSO-VACIO · v1508) Guarda de divergencia: una
+  // lectura que se dice COMPLETA (completo:true — el borde devolvió
+  // menos que el límite: «este es todo el feed») pero no intersecta
+  // NINGÚN ig_media_id local juzgable no está leyendo el feed de esta
+  // cuenta en este espacio de ids (respuesta vacía, cuenta ajena o
+  // espacio de ids distinto). Tratarla como definitiva vaciaba el
+  // selector entero: la noche del 3/12 la cuenta ES del dueño, con 11
+  // posteos publicados vivos y la conexión de Ads sana, veía «No
+  // posts yet» en «Choose a post to boost» porque la lectura viva no
+  // intersectaba ni un id local y el complemento solo-IG (v846, fail-
+  // closed a []) no sumaba nada. Una lectura divergente no puede
+  // podar: manda la tabla local — la misma doctrina fail-open de
+  // ok:false (v846/v867) y la misma fuente que el dueño ve publicada
+  // en su feed/perfil de la app. La exclusión exacta de v867 sigue
+  // intacta cuando la lectura SÍ lee la cuenta (intersección ≥ 1:
+  // el archivado ausente cae, los vivos quedan).
+  if (vivo.completo) {
+    let juzgables = 0, interseccion = 0;
+    for (const r of rows) {
+      const mid = String((r && r.ig_media_id) || '');
+      if (!mid || mid.startsWith('demo_')) continue;
+      juzgables++;
+      if (vivo.ids.has(mid)) interseccion++;
+    }
+    if (juzgables > 0 && interseccion === 0) return rows.slice();
+  }
   return rows.filter((r) => {
     const mid = String((r && r.ig_media_id) || '');
     if (!mid || mid.startsWith('demo_')) return true;
@@ -31771,7 +31797,42 @@ app.get('/api/ig/unified/callback', async (req, res) => {
       (assets.igAccounts || []).some(a => _normUserCb(a && a.username) === pubUserCb)
       || (assets.pages || []).some(p => _normUserCb(p && p.ig_username) === pubUserCb)
     ));
-    if (page && !pagePorUsername && !perfilEntreActivos && pubUserCb && _normUserCb(page.ig_username) && _normUserCb(page.ig_username) !== pubUserCb) {
+    // (LOTE SELECTOR-IMPULSO-VACIO · v1508) EL IG DE LA PÁGINA PUEDE
+    // SER EL DE OTRO ESPACIO DEL MISMO LOGIN: la enumeración del
+    // SUAT fresco no ve todos los activos del portfolio (la fila que
+    // la conexión del ES guardó a las 04:08 UTC trajo SOLO el IG
+    // español aunque el inglés ya era activo del portfolio desde esa
+    // noche: la visibilidad del system user es por asignación, la
+    // misma trampa de /me/accounts que v1506 documentó). Con v1507
+    // vivo, conectar desde el espacio EN eligiendo la Página con el
+    // IG español — la combinación que desde el ES funcionaba — cayó
+    // en pareja_cruzada dos veces (04:32:11 y 04:33:25 UTC): el IG
+    // del perfil no estaba en el conjunto enumerado y el vinculado a
+    // la Página no era el suyo. Pero la conexión es DEL LOGIN (se
+    // guarda bajo el titular desde v1503) y los dos IG son del mismo
+    // portfolio y del mismo dueño: si el IG vinculado a la Página es
+    // el de un espacio hermano (los profiles del titular y de sus
+    // espacios en login_spaces), la pareja es de la familia y se
+    // acepta — la captura sigue con las reglas de siempre. La guarda
+    // sigue frenando el IG genuinamente ajeno: el que no es de
+    // ningún espacio de este login ni está entre los activos
+    // otorgados.
+    const _familiaCb = (() => {
+      try {
+        const tid = pzAdsTitularId(uid);
+        const ids = [tid];
+        for (const r of db.prepare('SELECT space_user_id FROM login_spaces WHERE login_user_id = ?').all(tid)) ids.push(Number(r.space_user_id));
+        const set = new Set();
+        for (const fid of ids) {
+          const p = getProfile(fid);
+          const u = _normUserCb(p && p.ig_username);
+          if (u) set.add(u);
+        }
+        return set;
+      } catch (e) { return new Set(); }
+    })();
+    const igPaginaDeLaFamilia = !!(page && _familiaCb.has(_normUserCb(page.ig_username)));
+    if (page && !pagePorUsername && !perfilEntreActivos && !igPaginaDeLaFamilia && pubUserCb && _normUserCb(page.ig_username) && _normUserCb(page.ig_username) !== pubUserCb) {
       const enV = langOfUser(uid) === 'en';
       const linkedAt = '@' + _normUserCb(page.ig_username);
       const mineAt = '@' + pubUserCb;
@@ -52298,7 +52359,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1507';
+const BUILD_ID = '20261105-v1508';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
