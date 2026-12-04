@@ -1643,6 +1643,28 @@ function captionPasses(caption, input) {
         if (items.size >= 1 && items.size < n) {
           return { ok: false, reason: `lista anunciada incompleta (LISTA-ANUNCIADA-INCOMPLETA): el caption promete ${n} ${anuncio[2]} pero entrega ${items.size} ítem${items.size === 1 ? '' : 's'} numerado${items.size === 1 ? '' : 's'} — escribí los ${n} o sacá el número del anuncio` };
         }
+        // LISTA-ANUNCIADA-SIN-ITEMS (Juli, 2026-12-04 — id 856 real de
+        // producción, cuenta 152 Hazlo): «3 consejos que sirven 👇 /
+        // Los que damos siempre en Hazlo, directo al grano. / Guardá
+        // este post 🔖» — anuncia 3 consejos y entrega CERO: ni un
+        // ítem numerado, ni prosa ordinal, ni enumeración con comas.
+        // El gate de arriba exigía ≥1 ítem para disparar y este caso
+        // pasaba limpio (verificado pre-fix: captionPasses ok=true).
+        // Es la misma promesa numérica incumplida en su forma extrema.
+        // Firma angosta: anuncio N≥2 + sustantivo de lista + CERO
+        // ítems numerados + sin marcadores de prosa ordinal
+        // (primero/segundo/tercero/por último/en primer lugar/para
+        // empezar/para cerrar) + sin enumeración en prosa tras dos
+        // puntos con comas («3 claves: constancia, cercanía y precio»
+        // SÍ entrega y pasa). Si la lista vive en prosa de alguna de
+        // esas dos formas, no es este defecto.
+        if (items.size === 0) {
+          const prosaOrdinal = /\b(primero|segundo|tercero|por ultimo|en primer lugar|para empezar|para cerrar)\b/.test(low);
+          const enumComas = /:\s*[^:\n]*,[^:\n]*/.test(sinTags);
+          if (!prosaOrdinal && !enumComas) {
+            return { ok: false, reason: `lista anunciada sin ítems (LISTA-ANUNCIADA-SIN-ITEMS): el caption promete ${n} ${anuncio[2]} pero no entrega ninguno (ni numerados ni en prosa) — escribí los ${n} en el caption o sacá el número del anuncio` };
+          }
+        }
       }
     }
   }

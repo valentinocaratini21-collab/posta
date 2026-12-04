@@ -563,5 +563,39 @@ ok('control: el negocio nombrado solo en la segunda oración pasa', () => {
   assert.strictEqual(chk.ok, true, chk.reason);
 });
 
+console.log('== (w) Lista anunciada sin ítems (LISTA-ANUNCIADA-SIN-ITEMS — id 856 real, 2026-12-04) ==');
+ok('id 856 real: «3 consejos que sirven» sin entregar ninguno se rechaza', () => {
+  const cap = '3 consejos que sirven 👇\n\nLos que damos siempre en Hazlo, directo al grano.\n\nGuardá este post 🔖';
+  const chk = gen.captionPasses(cap, { business: 'Hazlo', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/sin ítems|SIN-ITEMS/i.test(chk.reason), chk.reason);
+});
+ok('variante: anuncio de 5 pasos sin ningún paso también se rechaza', () => {
+  const cap = '5 pasos para ordenar tu agenda 👇\n\nLo de siempre, contado simple.\n\nEscribinos por DM y te contamos.';
+  const chk = gen.captionPasses(cap, { business: 'Hazlo', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/sin ítems|SIN-ITEMS/i.test(chk.reason), chk.reason);
+});
+ok('control: la reescritura del 856 con los 3 consejos numerados pasa', () => {
+  const cap = '3 consejos que sirven 👇\n\n1. Anotá cada partido apenas se confirma.\n2. Avisá el cambio el mismo día.\n3. Cerrá la semana con un recordatorio.\n\nGuardá este post 🔖';
+  const chk = gen.captionPasses(cap, { business: 'Hazlo', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: la lista en prosa ordinal («primero…, después…») pasa', () => {
+  const cap = '3 consejos que sirven 👇\n\nPrimero anotá cada partido apenas se confirma. Después avisá el cambio el mismo día. Por último, cerrá la semana con un recordatorio.\n\nGuardá este post 🔖';
+  const chk = gen.captionPasses(cap, { business: 'Hazlo', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: la enumeración tras dos puntos con comas pasa', () => {
+  const cap = '3 claves para vender más: constancia, cercanía y precio justo.\n\nGuardá este post y aplicalas esta semana 🔖';
+  const chk = gen.captionPasses(cap, { business: 'Hazlo', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: número sin sustantivo de lista («3 años») no dispara el gate', () => {
+  const cap = 'Cumplimos 3 años en el barrio 🎉\n\nGracias a cada cliente que confía en nosotros semana a semana.\n\nPasá a festejar con nosotros: esta semana el café va por la casa.';
+  const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
