@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1519';
+const PZ_BUILD = '20261105-v1520';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -10528,6 +10528,55 @@ function landingView(cfg) {
     <p class="lp-plans-note">Sin contrato de permanencia · Cancelás cuando quieras desde tu cuenta</p>
     <p class="pc-founder" style="font-size:14px;color:#47617A;line-height:1.6;text-align:center;max-width:660px;margin:20px auto 0">⭐ <b style="color:#0A1E33">Precio fundador</b> para los primeros 50 clientes: los que entren ahora conservan los ${lpFounderAmt} para siempre.</p>
 
+  </div></div>
+  <div class="section" id="full-pack" style="background:var(--bg2)"><div class="wrap">
+    <style>
+    /* (LOTE FULL-PACK-WEB) Sección Posty Full Pack: estilos propios con
+       prefijo fpx- para no tocar styles.css ni chocar con las clases
+       .fp-* del feed. Colores = variables de marca de la landing. */
+    .fpx-kicker{font-size:13px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--cel);text-align:center;margin-bottom:6px}
+    .fpx-bajada{font-size:17px;color:var(--mut);text-align:center;max-width:640px;margin:0 auto;line-height:1.6}
+    .fpx-frase{background:#fff;border-left:5px solid var(--yl);border-radius:12px;padding:18px 20px;font-size:18.5px;font-weight:600;color:var(--txt);max-width:640px;margin:30px auto 0;box-shadow:0 2px 10px rgba(10,30,51,.07);line-height:1.5}
+    .fpx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;max-width:880px;margin:30px auto 0}
+    .fpx-card{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px rgba(10,30,51,.06);text-align:left}
+    .fpx-card h3{font-size:16.5px;color:var(--txt);margin:0 0 6px}
+    .fpx-card p{font-size:14.5px;margin:0;color:var(--mut);line-height:1.55}
+    .fpx-precio{background:var(--txt);color:#fff;border-radius:16px;padding:26px 24px;max-width:640px;margin:34px auto 0;text-align:center}
+    .fpx-precio .fpx-grande{font-size:34px;font-weight:800}
+    .fpx-precio .fpx-grande span{font-size:18px;font-weight:600}
+    .fpx-precio .fpx-detalle{font-size:14.5px;color:#C9D8E2;margin-top:8px;line-height:1.55}
+    .fpx-cta{display:block;max-width:420px;margin:26px auto 0;background:var(--cel);color:#fff;text-align:center;font-size:17.5px;font-weight:800;text-decoration:none;padding:16px;border-radius:14px}
+    .fpx-nota{text-align:center;font-size:13.5px;color:var(--mut);margin:16px auto 0;max-width:640px;line-height:1.55}
+    </style>
+    <div class="fpx-kicker">Posty Full Pack · Servicio completo</div>
+    <h2>Tu negocio es buenísimo. El problema es que en Instagram no se nota — y vos no tenés tiempo de ocuparte.</h2>
+    <p class="fpx-bajada">Posteos salteados, fotos improvisadas, publicidad que nunca se hace. Mientras tanto, el negocio de enfrente — que no es mejor que el tuyo — se muestra todos los días y se lleva a tus clientes. Full Pack es la capa completa encima de Posty: nosotros nos ocupamos de todo tu marketing.</p>
+    <div class="fpx-frase">«Nosotros te hacemos todo el marketing de tu negocio: las fotos, los posteos de todos los días, la publicidad y la página web. Vos ocupate de tu negocio.»</div>
+    <div class="fpx-grid">
+      <div class="fpx-card">
+        <h3>📸 Fotos profesionales, todos los meses</h3>
+        <p>Una sesión por mes en tu negocio: 40 fotos editadas y 6 clips para reels. Todo el contenido sale de tu producto real — nada de fotos genéricas.</p>
+      </div>
+      <div class="fpx-card">
+        <h3>📅 Posteos todos los días, con Posty</h3>
+        <p>Posty publica en tu Instagram todos los días — posteos, carruseles y reels — con diseños, textos y hashtags para tu negocio, y responde a tu comunidad. Tu suscripción de Posty está incluida.</p>
+      </div>
+      <div class="fpx-card">
+        <h3>📣 Publicidad gestionada</h3>
+        <p>Tus campañas de Instagram y Facebook armadas y optimizadas cada semana, con un reporte simple por mes. La pauta la pagás vos directo a Meta — nosotros la hacemos rendir.</p>
+      </div>
+      <div class="fpx-card">
+        <h3>🌐 Tu página web</h3>
+        <p>Un sitio con tus servicios o menú, tu galería, contacto y botón de WhatsApp. Dominio y hosting del primer año incluidos, y 2 cambios por mes.</p>
+      </div>
+    </div>
+    <div class="fpx-precio">
+      <div class="fpx-grande">AR$ 1.500.000<span>/mes</span></div>
+      <div class="fpx-detalle">Arranque único: AR$ 1.800.000 (website + primera sesión de fotos + armado de campañas), en 1 pago o 3 cuotas. La pauta publicitaria va aparte, directo a Meta (sugerido desde AR$ 300.000/mes).</div>
+      <div class="fpx-detalle">Hoy un negocio paga AR$ 1.000.000 por mes solo por que le manejen las redes. Por un 50% más: redes todos los días + fotos + publicidad + web.</div>
+    </div>
+    <a class="fpx-cta" href="/prueba">Empezá con tu semana gratis →</a>
+    <p class="fpx-nota">Sin permanencia forzosa: si algún día querés bajar del pack, seguís solo con Posty (AR$ 324.000/mes). El servicio se hace en persona: solo tomamos 10 negocios en CABA.</p>
   </div></div>
   <div class="section lp-week-sec" id="prueba"><div class="wrap">
       
