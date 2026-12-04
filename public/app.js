@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1526';
+const PZ_BUILD = '20261105-v1527';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4888,6 +4888,11 @@ async function switchPlansCountry(c) {
     const planes = (cfg.plans || []).map(pp => ({ ...pp, price_label: pzFmtPrecioES(pp) }));
     const row = document.getElementById('plansRow');
     if (row) row.innerHTML = planCardsHTML(planes);
+    // (LOTE PLANES-COMPARATIVA) La tarjeta del Full Pack sigue al país.
+    const fpM = document.getElementById('fpPriceMain');
+    if (fpM) fpM.textContent = PLANS_COUNTRY === 'AR' ? 'AR$ 1.500.000' : 'US$ 920';
+    const fpS = document.getElementById('fpSetupLine');
+    if (fpS) fpS.textContent = PLANS_COUNTRY === 'AR' ? '+ arranque único AR$ 1.800.000' : '+ arranque único US$ 1.100';
     // El ancla se actualiza SIEMPRE: sin ancla aprobada para el país (GB/EU/
     // latam), no se deja el ancla argentina vieja: solo «Posty arranca en…».
     const anchor = document.getElementById('anchorLine');
@@ -10530,22 +10535,46 @@ function landingView(cfg) {
       <p class="pz-drag-hint">👆 Arrastrá la línea: así cambia un perfil cuando nos ponemos a trabajar</p>
     </div>
   <div class="section" id="planes"><div class="wrap">
-    <h2>Precio único y claro.</h2>
-    <p class="lede">La prueba es gratis y dura 3 días. Si te gusta tu semana, este es tu plan.</p>
+    <h2>Dos planes. Una misma idea: tu Instagram, todos los días.</h2>
+    <p class="lede">La prueba es gratis y dura 3 días. Los dos planes publican por tu negocio todos los días — la diferencia es quién hace el resto del trabajo.</p>
     <div class="lp-offer"><b>La oferta es simple:</b> probás 3 días gratis ahora: ves tu semana armada antes de pagar nada y, si no te encanta, no pagás nada. Sin tarjeta, sin contrato, sin letra chica.</div>
-    <div class="wd-price"><p>Un solo plan · todo incluido · sin letra chica</p></div>
+    <div class="wd-price"><p>Sin letra chica · Sin contrato de permanencia</p></div>
     <div class="country-toggle">
       ${PZ_PAISES.map(c => `<button type="button" class="${country === c ? 'on' : ''}" data-country="${c}" onclick="switchPlansCountry('${c}')" title="${PZ_PAIS_META[c].nombre}" aria-label="${PZ_PAIS_META[c].nombre}" aria-pressed="${country === c ? 'true' : 'false'}">${PZ_PAIS_META[c].flag}</button>`).join('')}
     </div>
     <p class="lp-pais-nota" id="plansCountryNote">${(PZ_PAIS_META[country] && PZ_PAIS_META[country].nota) || ''}</p>
     <div id="lpSocial"></div>
-    <div class="cmp-scene" aria-label="Comparación de opciones">
+    <style>
+    /* (LOTE PLANES-COMPARATIVA) Las dos tarjetas de planes, una al lado de
+       la otra, en comparativa: estilos propios con prefijo pc2- para no
+       tocar styles.css. Las tarjetas alternativas (community manager /
+       hacerlo vos) bajan a una fila secundaria, con su contenido intacto. */
+    .pc2-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:stretch;max-width:980px;margin:34px auto 0}
+    .pc2-grid .plans-row{display:block}
+    .pc2-grid .price-card{height:100%;margin:0;max-width:none}
+    .pc2-fp{border-color:var(--cel);box-shadow:0 20px 60px rgba(39,147,200,.18)}
+    .pc2-setup{font-size:11.5px;color:var(--dim);margin:-8px 0 14px;font-weight:600}
+    .pc2-otros{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:900px;margin:30px auto 0;align-items:stretch}
+    @media(max-width:820px){.pc2-grid{grid-template-columns:1fr}.pc2-otros{grid-template-columns:1fr}}
+    </style>
+    <div class="pc2-grid">
+      <div class="plans-row" id="plansRow">${planCards || '<p>Cargando planes...</p>'}</div>
+      <div class="price-card pc2-fp" data-plan-card="fullpack">
+        <h3>Plan Full Pack</h3>
+        <div class="price"><span id="fpPriceMain">${country === 'AR' ? 'AR$ 1.500.000' : 'US$ 920'}</span><small>/mes</small></div>
+        <div class="pc2-setup" id="fpSetupLine">${country === 'AR' ? '+ arranque único AR$ 1.800.000' : '+ arranque único US$ 1.100'}</div>
+        <p style="color:var(--mut);font-size:12.5px;margin-bottom:18px">Todo lo de Posty, más un equipo que va a tu negocio</p>
+        <ul><li>Todo lo del Plan Posteos, incluido</li><li>Sesión de fotos mensual en tu negocio</li><li>Publicidad gestionada en Instagram y Facebook</li><li>Tu página web, armada y mantenida</li><li>Reporte mensual de todo tu marketing</li></ul>
+        <a class="btn btn-primary btn-block" href="/prueba">Empezá con tu semana gratis</a>
+        <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px 0 0">📸 <b>Tu suscripción a Posty está incluida.</b></p>
+      </div>
+    </div>
+    <div class="pc2-otros" aria-label="Comparación de opciones">
       <div class="cmp-card cmp-alt cmp-cm">
         <h3>Un community manager</h3>
         <div class="cmp-price">US$800–1.500<small>/mes</small></div>
         <ul><li>+ entrevistas y búsqueda</li><li>+ sueldo, vacaciones y bajas</li><li>+ sigue siendo tu problema si falta</li></ul>
       </div>
-      <div class="plans-row" id="plansRow">${planCards || '<p>Cargando planes...</p>'}</div>
       <div class="cmp-card cmp-alt cmp-diy">
         <h3>Hacerlo vos</h3>
         <div class="cmp-price cmp-price-txt">tu tiempo, todos los días</div>
@@ -10575,6 +10604,12 @@ function landingView(cfg) {
     .fpx-precio .fpx-detalle{font-size:14.5px;color:#C9D8E2;margin-top:8px;line-height:1.55}
     .fpx-cta{display:block;max-width:420px;margin:26px auto 0;background:var(--cel);color:#fff;text-align:center;font-size:17.5px;font-weight:800;text-decoration:none;padding:16px;border-radius:14px}
     .fpx-nota{text-align:center;font-size:13.5px;color:var(--mut);margin:16px auto 0;max-width:640px;line-height:1.55}
+    .fpx-sub{font-size:21px;color:var(--txt);text-align:center;margin:40px auto 0;max-width:640px}
+    .fpx-pasos{max-width:640px;margin:18px auto 0;padding:0;list-style:none;counter-reset:fpxpaso;text-align:left}
+    .fpx-pasos li{position:relative;background:#fff;border-radius:12px;padding:16px 18px 16px 58px;margin-bottom:10px;box-shadow:0 2px 10px rgba(10,30,51,.06);font-size:15.5px;color:var(--mut);line-height:1.55}
+    .fpx-pasos li::before{counter-increment:fpxpaso;content:counter(fpxpaso);position:absolute;left:16px;top:14px;width:28px;height:28px;border-radius:50%;background:var(--cel);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center}
+    .fpx-pasos li b{color:var(--txt)}
+    .fpx-vos{max-width:640px;margin:20px auto 0;background:#fff;border-left:5px solid var(--cel);border-radius:12px;padding:16px 20px;font-size:16px;color:var(--txt);line-height:1.55;box-shadow:0 2px 10px rgba(10,30,51,.07);text-align:left}
     </style>
     <div class="fpx-kicker">Posty Full Pack · Servicio completo</div>
     <h2>Tu negocio es buenísimo. El problema es que en Instagram no se nota — y vos no tenés tiempo de ocuparte.</h2>
@@ -10598,6 +10633,15 @@ function landingView(cfg) {
         <p>Un sitio con tus servicios o menú, tu galería, contacto y botón de WhatsApp. Dominio y hosting del primer año incluidos, y 2 cambios por mes.</p>
       </div>
     </div>
+    <h3 class="fpx-sub">Cómo es el camino con el Full Pack</h3>
+    <ol class="fpx-pasos">
+      <li><b>Vamos a tu negocio.</b> Hacemos la sesión de fotos: 40 fotos editadas y 6 clips para reels, todo con tu producto real.</li>
+      <li><b>Posty postea todos los días.</b> Con ese material, tu Instagram sale a diario — posteos, carruseles y reels — y tu comunidad queda atendida.</li>
+      <li><b>Cuidamos tu publicidad.</b> Armamos tus campañas de Instagram y Facebook y las optimizamos cada semana. La pauta la pagás vos directo a Meta, aparte.</li>
+      <li><b>Te hacemos tu página web.</b> Con tus servicios o tu menú, tu galería, contacto y botón de WhatsApp.</li>
+      <li><b>Te llega el reporte del mes.</b> Simple y claro: qué se hizo, qué salió y cómo rindió todo tu marketing.</li>
+    </ol>
+    <p class="fpx-vos"><b>¿Y a vos qué te toca?</b> Casi nada: abrirnos la puerta el día de las fotos y mirar el reporte una vez por mes. Del resto nos ocupamos nosotros.</p>
     <div class="fpx-precio">
       <div class="fpx-grande">AR$ 1.500.000<span>/mes</span></div>
       <div class="fpx-detalle">Arranque único: AR$ 1.800.000 (website + primera sesión de fotos + armado de campañas), en 1 pago o 3 cuotas. La pauta publicitaria va aparte, directo a Meta (sugerido desde AR$ 300.000/mes).</div>
