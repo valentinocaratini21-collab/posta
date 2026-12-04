@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1527';
+const PZ_BUILD = '20261105-v1529';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -10554,6 +10554,7 @@ function landingView(cfg) {
     .pc2-grid .price-card{height:100%;margin:0;max-width:none}
     .pc2-fp{border-color:var(--cel);box-shadow:0 20px 60px rgba(39,147,200,.18)}
     .pc2-setup{font-size:11.5px;color:var(--dim);margin:-8px 0 14px;font-weight:600}
+    .pc2-cupo{display:block;text-align:center;background:var(--yl);color:var(--txt);font-weight:800;font-size:13.5px;border-radius:10px;padding:9px 12px;margin:14px 0 0;line-height:1.45}
     .pc2-otros{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:900px;margin:30px auto 0;align-items:stretch}
     @media(max-width:820px){.pc2-grid{grid-template-columns:1fr}.pc2-otros{grid-template-columns:1fr}}
     </style>
@@ -10566,6 +10567,7 @@ function landingView(cfg) {
         <p style="color:var(--mut);font-size:12.5px;margin-bottom:18px">Todo lo de Posty, más un equipo que va a tu negocio</p>
         <ul><li>Todo lo del Plan Posteos, incluido</li><li>Sesión de fotos mensual en tu negocio</li><li>Publicidad gestionada en Instagram y Facebook</li><li>Tu página web, armada y mantenida</li><li>Reporte mensual de todo tu marketing</li></ul>
         <a class="btn btn-primary btn-block" href="/prueba">Empezá con tu semana gratis</a>
+        <p class="pc2-cupo">Solo para 10 negocios · Solo en Capital Federal, Buenos Aires</p>
         <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px 0 0">📸 <b>Tu suscripción a Posty está incluida.</b></p>
       </div>
     </div>
@@ -10594,6 +10596,9 @@ function landingView(cfg) {
     .fpx-kicker{font-size:13px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--cel);text-align:center;margin-bottom:6px}
     .fpx-bajada{font-size:17px;color:var(--mut);text-align:center;max-width:640px;margin:0 auto;line-height:1.6}
     .fpx-frase{background:#fff;border-left:5px solid var(--yl);border-radius:12px;padding:18px 20px;font-size:18.5px;font-weight:600;color:var(--txt);max-width:640px;margin:30px auto 0;box-shadow:0 2px 10px rgba(10,30,51,.07);line-height:1.5}
+    .fpx-cupo{background:var(--yl);color:var(--txt);border-radius:12px;padding:16px 20px;max-width:640px;margin:26px auto 0;text-align:center;box-shadow:0 2px 10px rgba(10,30,51,.07)}
+    .fpx-cupo .fpx-cupo-t{font-size:17.5px;font-weight:800;line-height:1.45}
+    .fpx-cupo .fpx-cupo-s{font-size:14px;font-weight:600;margin-top:4px;line-height:1.5}
     .fpx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;max-width:880px;margin:30px auto 0}
     .fpx-card{background:#fff;border-radius:14px;padding:20px;box-shadow:0 2px 10px rgba(10,30,51,.06);text-align:left}
     .fpx-card h3{font-size:16.5px;color:var(--txt);margin:0 0 6px}
@@ -10615,6 +10620,7 @@ function landingView(cfg) {
     <h2>Tu negocio es buenísimo. El problema es que en Instagram no se nota — y vos no tenés tiempo de ocuparte.</h2>
     <p class="fpx-bajada">Posteos salteados, fotos improvisadas, publicidad que nunca se hace. Mientras tanto, el negocio de enfrente — que no es mejor que el tuyo — se muestra todos los días y se lleva a tus clientes. Full Pack es la capa completa encima de Posty: nosotros nos ocupamos de todo tu marketing.</p>
     <div class="fpx-frase">«Nosotros te hacemos todo el marketing de tu negocio: las fotos, los posteos de todos los días, la publicidad y la página web. Vos ocupate de tu negocio.»</div>
+    <div class="fpx-cupo"><div class="fpx-cupo-t">Solo para 10 negocios · Solo en Capital Federal, Buenos Aires</div><div class="fpx-cupo-s">Es un servicio con personas: vamos a tu negocio a hacer las fotos. Por eso el cupo es chico y la zona es una sola.</div></div>
     <div class="fpx-grid">
       <div class="fpx-card">
         <h3>📸 Fotos profesionales, todos los meses</h3>
