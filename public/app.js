@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1529';
+const PZ_BUILD = '20261105-v1530';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -10534,60 +10534,6 @@ function landingView(cfg) {
       </div>
       <p class="pz-drag-hint">👆 Arrastrá la línea: así cambia un perfil cuando nos ponemos a trabajar</p>
     </div>
-  <div class="section" id="planes"><div class="wrap">
-    <h2>Dos planes. Una misma idea: tu Instagram, todos los días.</h2>
-    <p class="lede">La prueba es gratis y dura 3 días. Los dos planes publican por tu negocio todos los días — la diferencia es quién hace el resto del trabajo.</p>
-    <div class="lp-offer"><b>La oferta es simple:</b> probás 3 días gratis ahora: ves tu semana armada antes de pagar nada y, si no te encanta, no pagás nada. Sin tarjeta, sin contrato, sin letra chica.</div>
-    <div class="wd-price"><p>Sin letra chica · Sin contrato de permanencia</p></div>
-    <div class="country-toggle">
-      ${PZ_PAISES.map(c => `<button type="button" class="${country === c ? 'on' : ''}" data-country="${c}" onclick="switchPlansCountry('${c}')" title="${PZ_PAIS_META[c].nombre}" aria-label="${PZ_PAIS_META[c].nombre}" aria-pressed="${country === c ? 'true' : 'false'}">${PZ_PAIS_META[c].flag}</button>`).join('')}
-    </div>
-    <p class="lp-pais-nota" id="plansCountryNote">${(PZ_PAIS_META[country] && PZ_PAIS_META[country].nota) || ''}</p>
-    <div id="lpSocial"></div>
-    <style>
-    /* (LOTE PLANES-COMPARATIVA) Las dos tarjetas de planes, una al lado de
-       la otra, en comparativa: estilos propios con prefijo pc2- para no
-       tocar styles.css. Las tarjetas alternativas (community manager /
-       hacerlo vos) bajan a una fila secundaria, con su contenido intacto. */
-    .pc2-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:stretch;max-width:980px;margin:34px auto 0}
-    .pc2-grid .plans-row{display:block}
-    .pc2-grid .price-card{height:100%;margin:0;max-width:none}
-    .pc2-fp{border-color:var(--cel);box-shadow:0 20px 60px rgba(39,147,200,.18)}
-    .pc2-setup{font-size:11.5px;color:var(--dim);margin:-8px 0 14px;font-weight:600}
-    .pc2-cupo{display:block;text-align:center;background:var(--yl);color:var(--txt);font-weight:800;font-size:13.5px;border-radius:10px;padding:9px 12px;margin:14px 0 0;line-height:1.45}
-    .pc2-otros{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:900px;margin:30px auto 0;align-items:stretch}
-    @media(max-width:820px){.pc2-grid{grid-template-columns:1fr}.pc2-otros{grid-template-columns:1fr}}
-    </style>
-    <div class="pc2-grid">
-      <div class="plans-row" id="plansRow">${planCards || '<p>Cargando planes...</p>'}</div>
-      <div class="price-card pc2-fp" data-plan-card="fullpack">
-        <h3>Plan Full Pack</h3>
-        <div class="price"><span id="fpPriceMain">${country === 'AR' ? 'AR$ 1.500.000' : 'US$ 920'}</span><small>/mes</small></div>
-        <div class="pc2-setup" id="fpSetupLine">${country === 'AR' ? '+ arranque único AR$ 1.800.000' : '+ arranque único US$ 1.100'}</div>
-        <p style="color:var(--mut);font-size:12.5px;margin-bottom:18px">Todo lo de Posty, más un equipo que va a tu negocio</p>
-        <ul><li>Todo lo del Plan Posteos, incluido</li><li>Sesión de fotos mensual en tu negocio</li><li>Publicidad gestionada en Instagram y Facebook</li><li>Tu página web, armada y mantenida</li><li>Reporte mensual de todo tu marketing</li></ul>
-        <a class="btn btn-primary btn-block" href="/prueba">Empezá con tu semana gratis</a>
-        <p class="pc2-cupo">Solo para 10 negocios · Solo en Capital Federal, Buenos Aires</p>
-        <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px 0 0">📸 <b>Tu suscripción a Posty está incluida.</b></p>
-      </div>
-    </div>
-    <div class="pc2-otros" aria-label="Comparación de opciones">
-      <div class="cmp-card cmp-alt cmp-cm">
-        <h3>Un community manager</h3>
-        <div class="cmp-price">US$800–1.500<small>/mes</small></div>
-        <ul><li>+ entrevistas y búsqueda</li><li>+ sueldo, vacaciones y bajas</li><li>+ sigue siendo tu problema si falta</li></ul>
-      </div>
-      <div class="cmp-card cmp-alt cmp-diy">
-        <h3>Hacerlo vos</h3>
-        <div class="cmp-price cmp-price-txt">tu tiempo, todos los días</div>
-        <ul><li>pensar qué postear</li><li>diseñar cada pieza</li><li>responder todo</li></ul>
-      </div>
-    </div>
-    <div class="plan-dots" id="planDots"><span class="on"></span></div>
-    <p class="lp-plans-note">Sin contrato de permanencia · Cancelás cuando quieras desde tu cuenta</p>
-    <p class="pc-founder" style="font-size:14px;color:#47617A;line-height:1.6;text-align:center;max-width:660px;margin:20px auto 0">⭐ <b style="color:#0A1E33">Precio fundador</b> para los primeros 50 clientes: los que entren ahora conservan los ${lpFounderAmt} para siempre.</p>
-
-  </div></div>
   <div class="section" id="full-pack" style="background:var(--bg2)"><div class="wrap">
     <style>
     /* (LOTE FULL-PACK-WEB) Sección Posty Full Pack: estilos propios con
@@ -10655,6 +10601,60 @@ function landingView(cfg) {
     </div>
     <a class="fpx-cta" href="/prueba">Empezá con tu semana gratis →</a>
     <p class="fpx-nota">Sin permanencia forzosa: si algún día querés bajar del pack, seguís solo con Posty (AR$ 324.000/mes). El servicio se hace en persona: solo tomamos 10 negocios en CABA.</p>
+  </div></div>
+  <div class="section" id="planes"><div class="wrap">
+    <h2>Dos planes. Una misma idea: tu Instagram, todos los días.</h2>
+    <p class="lede">La prueba es gratis y dura 3 días. Los dos planes publican por tu negocio todos los días — la diferencia es quién hace el resto del trabajo.</p>
+    <div class="lp-offer"><b>La oferta es simple:</b> probás 3 días gratis ahora: ves tu semana armada antes de pagar nada y, si no te encanta, no pagás nada. Sin tarjeta, sin contrato, sin letra chica.</div>
+    <div class="wd-price"><p>Sin letra chica · Sin contrato de permanencia</p></div>
+    <div class="country-toggle">
+      ${PZ_PAISES.map(c => `<button type="button" class="${country === c ? 'on' : ''}" data-country="${c}" onclick="switchPlansCountry('${c}')" title="${PZ_PAIS_META[c].nombre}" aria-label="${PZ_PAIS_META[c].nombre}" aria-pressed="${country === c ? 'true' : 'false'}">${PZ_PAIS_META[c].flag}</button>`).join('')}
+    </div>
+    <p class="lp-pais-nota" id="plansCountryNote">${(PZ_PAIS_META[country] && PZ_PAIS_META[country].nota) || ''}</p>
+    <div id="lpSocial"></div>
+    <style>
+    /* (LOTE PLANES-COMPARATIVA) Las dos tarjetas de planes, una al lado de
+       la otra, en comparativa: estilos propios con prefijo pc2- para no
+       tocar styles.css. Las tarjetas alternativas (community manager /
+       hacerlo vos) bajan a una fila secundaria, con su contenido intacto. */
+    .pc2-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:stretch;max-width:980px;margin:34px auto 0}
+    .pc2-grid .plans-row{display:block}
+    .pc2-grid .price-card{height:100%;margin:0;max-width:none}
+    .pc2-fp{border-color:var(--cel);box-shadow:0 20px 60px rgba(39,147,200,.18)}
+    .pc2-setup{font-size:11.5px;color:var(--dim);margin:-8px 0 14px;font-weight:600}
+    .pc2-cupo{display:block;text-align:center;background:var(--yl);color:var(--txt);font-weight:800;font-size:13.5px;border-radius:10px;padding:9px 12px;margin:14px 0 0;line-height:1.45}
+    .pc2-otros{display:grid;grid-template-columns:1fr 1fr;gap:22px;max-width:900px;margin:30px auto 0;align-items:stretch}
+    @media(max-width:820px){.pc2-grid{grid-template-columns:1fr}.pc2-otros{grid-template-columns:1fr}}
+    </style>
+    <div class="pc2-grid">
+      <div class="plans-row" id="plansRow">${planCards || '<p>Cargando planes...</p>'}</div>
+      <div class="price-card pc2-fp" data-plan-card="fullpack">
+        <h3>Plan Full Pack</h3>
+        <div class="price"><span id="fpPriceMain">${country === 'AR' ? 'AR$ 1.500.000' : 'US$ 920'}</span><small>/mes</small></div>
+        <div class="pc2-setup" id="fpSetupLine">${country === 'AR' ? '+ arranque único AR$ 1.800.000' : '+ arranque único US$ 1.100'}</div>
+        <p style="color:var(--mut);font-size:12.5px;margin-bottom:18px">Todo lo de Posty, más un equipo que va a tu negocio</p>
+        <ul><li>Todo lo del Plan Posteos, incluido</li><li>Sesión de fotos mensual en tu negocio</li><li>Publicidad gestionada en Instagram y Facebook</li><li>Tu página web, armada y mantenida</li><li>Reporte mensual de todo tu marketing</li></ul>
+        <a class="btn btn-primary btn-block" href="/prueba">Empezá con tu semana gratis</a>
+        <p class="pc2-cupo">Solo para 10 negocios · Solo en Capital Federal, Buenos Aires</p>
+        <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px 0 0">📸 <b>Tu suscripción a Posty está incluida.</b></p>
+      </div>
+    </div>
+    <div class="pc2-otros" aria-label="Comparación de opciones">
+      <div class="cmp-card cmp-alt cmp-cm">
+        <h3>Un community manager</h3>
+        <div class="cmp-price">US$800–1.500<small>/mes</small></div>
+        <ul><li>+ entrevistas y búsqueda</li><li>+ sueldo, vacaciones y bajas</li><li>+ sigue siendo tu problema si falta</li></ul>
+      </div>
+      <div class="cmp-card cmp-alt cmp-diy">
+        <h3>Hacerlo vos</h3>
+        <div class="cmp-price cmp-price-txt">tu tiempo, todos los días</div>
+        <ul><li>pensar qué postear</li><li>diseñar cada pieza</li><li>responder todo</li></ul>
+      </div>
+    </div>
+    <div class="plan-dots" id="planDots"><span class="on"></span></div>
+    <p class="lp-plans-note">Sin contrato de permanencia · Cancelás cuando quieras desde tu cuenta</p>
+    <p class="pc-founder" style="font-size:14px;color:#47617A;line-height:1.6;text-align:center;max-width:660px;margin:20px auto 0">⭐ <b style="color:#0A1E33">Precio fundador</b> para los primeros 50 clientes: los que entren ahora conservan los ${lpFounderAmt} para siempre.</p>
+
   </div></div>
   <div class="section lp-week-sec" id="prueba"><div class="wrap">
       
