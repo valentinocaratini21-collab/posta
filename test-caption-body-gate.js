@@ -597,5 +597,42 @@ ok('control: número sin sustantivo de lista («3 años») no dispara el gate', 
   assert.strictEqual(chk.ok, true, chk.reason);
 });
 
+// (x) CTA-TURNO-OBJETO (Juli, 2026-12-05 — ids reales 867/868, cuenta 154):
+// «Escribinos y reservá tu turno» es UN CTA de reserva; el conteo viejo
+// sumaba escribinos + reserva + turno = 3 y rechazaba ambos captions.
+ok('867 real: «escribinos y reservá tu turno» es un solo CTA y pasa', () => {
+  const cap = 'La capa llena de recortes no miente: acá se trabaja en serio ✂️\nSentarse en esta silla es confiar. Hernán escucha, mira el pelo y corta con la precisión de 40 años de oficio.\n¿Te toca renovar el look? Escribinos y reservá tu turno 💈';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('868 real: la sonrisa con el mismo cierre de reserva pasa', () => {
+  const cap = 'Esa sonrisa no se actúa 😄\nEs el momento exacto en que te mirás al espejo y el corte quedó como lo imaginabas. Para eso trabajamos, todos los días.\n¿Querés salir así de esta silla? Escribinos y reservá tu turno ✂️';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: triple CTA real (comentá + guardá + escribinos) sigue rechazado', () => {
+  const cap = 'Nuevo corte en el local ✂️\nVení a probarlo esta semana, quedó increíble.\nComentá tu favorito, guardá el post y escribinos por DM 💈';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/demasiados llamados/i.test(chk.reason), chk.reason);
+});
+ok('control: reservá + comentá + compartí sigue rechazado (turno no salva el triple)', () => {
+  const cap = 'Nuevo corte en el local ✂️\nVení a probarlo esta semana, quedó increíble.\nReservá tu turno, comentá y compartí con tu amigo 💈';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/demasiados llamados/i.test(chk.reason), chk.reason);
+});
+ok('control: «pedí tu turno» sin verbo de reserva sigue pasando (1 señal)', () => {
+  const cap = 'Diciembre se llena rápido 🎄\nAgendá tu turno para brillar en las fiestas: corte, color y nutrición, a medida.\nPedí tu turno por WhatsApp 📲';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: reservá + turno + guardá + comentá sigue rechazado', () => {
+  const cap = 'Nuevo corte en el local ✂️\nVení a probarlo esta semana, quedó increíble.\nReservá tu turno, guardá el post y comentá tu favorito 💈';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/demasiados llamados/i.test(chk.reason), chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

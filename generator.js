@@ -1272,7 +1272,16 @@ function captionPasses(caption, input) {
   // (El "DM" es el canal, no una acción separada: "escribinos por DM" = 1.)
   {
     const ctaSignals = ['comenta', 'comparti', 'guarda', 'escribinos', 'escribime', 'llamanos', 'visitanos', 'pedilo', 'reserva', 'turno', 'link en bio'].filter(s => low.includes(s));
-    if (ctaSignals.length >= 3) {
+    // CTA-TURNO-OBJETO (Juli, 2026-12-05 — ids reales 867/868, cuenta 154,
+    // peluquería Hernán): «Escribinos y reservá tu turno» es UN solo CTA de
+    // reserva, pero el conteo sumaba escribinos + reserva + turno = 3 y la
+    // puerta rechazaba los dos captions con datos más reales del día
+    // (40 años de oficio, la capa de recortes). «turno» es el OBJETO de
+    // «reservá», no una acción aparte: con un verbo de reserva presente no
+    // cuenta como señal independiente. El triple CTA real sigue cayendo:
+    // comentá + guardá + escribinos, o reservá + comentá + compartí.
+    const ctaCount = ctaSignals.filter(s => !(s === 'turno' && ctaSignals.includes('reserva'))).length;
+    if (ctaCount >= 3) {
       return { ok: false, reason: 'demasiados llamados a la acción: UN CTA claro por posteo (el que más vende), no tres a la vez' };
     }
   }
