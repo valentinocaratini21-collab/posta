@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1531';
+const PZ_BUILD = '20261105-v1532';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -10775,6 +10775,7 @@ const AUTH_STR = {
     socialGoogle: 'Continuar con Google', socialApple: 'Continuar con Apple', socialOrEmail: 'o con tu email',
     termsAccept: 'Acepto los', termsLink: 'Términos y Condiciones',
     termsRequired: 'Para crear tu cuenta tenés que aceptar los Términos y Condiciones.',
+    sessionLost: 'Tu cuenta ya está, pero este dispositivo no guardó la sesión. Revisá que el navegador acepte cookies y probá entrar de nuevo.',
     socialDenied: 'No diste permiso en Google o Apple. Podés entrar con tu email.',
     socialError: 'No pudimos conectarte. Probá de nuevo o entrá con tu email.',
 
@@ -10802,6 +10803,7 @@ const AUTH_STR = {
     socialGoogle: 'Continue with Google', socialApple: 'Continue with Apple', socialOrEmail: 'or with your email',
     termsAccept: 'I accept the', termsLink: 'Terms and Conditions',
     termsRequired: 'To create your account you need to accept the Terms and Conditions.',
+    sessionLost: 'You are in, but this device did not keep the session. Check that your browser accepts cookies and try logging in again.',
     socialDenied: 'You did not grant permission on Google or Apple. You can sign in with your email.',
     socialError: 'We could not connect you. Try again or sign in with your email.',
 
@@ -28563,6 +28565,25 @@ try {
         }
         if (!isReg) { try { localStorage.removeItem('posta_trial_profile'); } catch (e) {} }
         await refreshSession(true);
+        // (LOTE ARRANQUE-LOGIN-APP · ticket PrimeTestLab #4356) La sesión
+        // no quedó en este dispositivo (la cookie del alta no se guardó en
+        // la WebView): rescate con el token de dispositivo que la propia
+        // respuesta del alta/login trajo — device-exchange regenera la
+        // sesión y devuelve un token nuevo. Si ni así hay sesión, el
+        // error SE VE en el formulario: nunca más rebotar al login en
+        // silencio tras un alta exitosa.
+        if (!ME && authResp && authResp.device_token) {
+          try {
+            const exResp = await api.post('/api/auth/device-exchange', { token: authResp.device_token });
+            if (exResp && exResp.device_token && (isReg || rememberOn)) savedAccountsSave((authResp && authResp.email) || email, exResp.device_token);
+          } catch (e) {}
+          await refreshSession(true);
+        }
+        if (!ME) {
+          $('#formErr').innerHTML = '<div class="err">' + authStr().sessionLost + '</div>';
+          btnAuthEl.disabled = false;
+          return;
+        }
         if (isReg) localStorage.removeItem('posta_ref');
         if (isReg) { try { localStorage.removeItem('posta_utm'); } catch (e) {} }
         if (isReg) { await pzTrialBridge(); }
