@@ -1285,6 +1285,23 @@ function captionPasses(caption, input) {
       return { ok: false, reason: 'demasiados llamados a la acción: UN CTA claro por posteo (el que más vende), no tres a la vez' };
     }
   }
+  // APERTURA-MOMENTO (Juli, 2026-12-06 — ids reales 866/869/870/871, cuentas
+  // 153/155/157/156, + el 868 con la fórmula en el cuerpo): en dos días, 5 de
+  // los 7 captions nuevos de cuentas DISTINTAS abrieron con la misma fórmula
+  // de «momento» («Ese momento en el que salís…», «Hay momentos chiquitos…»,
+  // «El momento lindo es este:…», «Ese momento en el que te mirás…») y 3
+  // cerraron con «reservá tu momento». Una apertura que se repite entre
+  // negocios que no se conocen es huella de plantilla: el lector que sigue a
+  // dos clientes de Posty la reconoce al instante. La puerta rechaza SOLO la
+  // apertura (primera línea) que arranca con ese/el/hay + momento(s): la
+  // palabra en el cuerpo o en el CTA no se toca («Es el momento exacto en
+  // que te mirás al espejo…» del 868, en el desarrollo, pasa).
+  {
+    const firstLine = low.split('\n')[0].replace(/^[^a-z0-9]+/, '');
+    if (/^(ese|el|hay) momentos?\b/.test(firstLine)) {
+      return { ok: false, reason: 'apertura de fórmula «momento» (APERTURA-MOMENTO): «ese momento en el que…» / «el momento lindo es este» / «hay momentos…» abriendo es la misma plantilla en todos los negocios — abrí con el dato concreto de ESTE negocio (el producto, el dato, la escena), no con la fórmula' };
+    }
+  }
   // Menciones @ inventadas (hallazgo revisión 2026-09-29, draft 74: "@clientefeliz"
   // como testimonio falso). Un @handle que no es la cuenta del negocio ni figura en
   // sus datos reales es un testimonio/mención inventada.

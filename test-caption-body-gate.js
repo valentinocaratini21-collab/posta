@@ -634,5 +634,44 @@ ok('control: reservá + turno + guardá + comentá sigue rechazado', () => {
   assert.ok(/demasiados llamados/i.test(chk.reason), chk.reason);
 });
 
+// (y) APERTURA-MOMENTO (Juli, 2026-12-06 — ids reales 866/869/870/871,
+// cuentas 153/155/157/156): 5 de los 7 captions nuevos de dos días abrieron
+// con la fórmula «momento» en cuentas distintas. La puerta rechaza solo la
+// APERTURA (primera línea) ese/el/hay + momento(s).
+ok('871 real: «Ese momento en el que te mirás…» abriendo se rechaza', () => {
+  const cap = 'Ese momento en el que te mirás al espejo y el pelo ya te cambió el día ✨\nColor con luz, ondas con movimiento y ese brillo de recién hecho, en la silla de Gustavo.\n¿Querés el tuyo? Escribinos por WhatsApp y reservá tu momento 📲';
+  const chk = gen.captionPasses(cap, { business: 'PELUQUERÍA', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/APERTURA-MOMENTO/i.test(chk.reason), chk.reason);
+});
+ok('869 real: «Hay momentos chiquitos…» abriendo se rechaza', () => {
+  const cap = 'Hay momentos chiquitos que te cambian el día 🌸\nRecién hechas, algo lindo entre las manos y cinco minutos para vos. Porque las manos te acompañan en todo lo que hacés, y que estén lindas es parte del ritual.\nReservá tu momento por mensaje 📲';
+  const chk = gen.captionPasses(cap, { business: 'Caro | Cosmetóloga & Manicurista', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/APERTURA-MOMENTO/i.test(chk.reason), chk.reason);
+});
+ok('870 real: «El momento lindo es este:…» abriendo se rechaza', () => {
+  const cap = 'El momento lindo es este: ya te fuiste, y las uñas van con vos a todos lados 💙\nEse azul metalizado se hizo para tus manos, con tus anillos y en tu mundo.\n¿Querés las tuyas así? Pedí tu turno por WhatsApp 📲';
+  const chk = gen.captionPasses(cap, { business: 'Uñas', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/APERTURA-MOMENTO/i.test(chk.reason), chk.reason);
+});
+ok('866 real: «Ese momento en el que salís…» abriendo se rechaza', () => {
+  const cap = 'Ese momento en el que salís del estudio y no podés parar de mirarte las manos ✨\nBedazzled nails y la mirada lista: el combo completo, by Cena 💅🏽\nReservá tu momento desde el link de la bio 🤍';
+  const chk = gen.captionPasses(cap, { business: 'Bedazzled nails by Cena', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/APERTURA-MOMENTO/i.test(chk.reason), chk.reason);
+});
+ok('control: 868 real pasa — «momento» en el CUERPO no es la apertura', () => {
+  const cap = 'Esa sonrisa no se actúa 😄\nEs el momento exacto en que te mirás al espejo y el corte quedó como lo imaginabas. Para eso trabajamos, todos los días.\n¿Querés salir así de esta silla? Escribinos y reservá tu turno ✂️';
+  const chk = gen.captionPasses(cap, { business: 'Peluquería Hernán', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control: reescritura del 871 con dato concreto pasa', () => {
+  const cap = 'Color con luz y ondas que se mueven ✨\nAsí sale el color de la silla de Gustavo: con brillo de recién hecho y el movimiento que buscabas.\n¿Querés el tuyo? Escribinos por WhatsApp y reservá tu turno 📲';
+  const chk = gen.captionPasses(cap, { business: 'PELUQUERÍA', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
