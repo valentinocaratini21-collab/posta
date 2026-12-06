@@ -3649,7 +3649,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1532';
+const PZ_BUILD = '20261105-v1534';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -28508,10 +28508,18 @@ try {
 
   if (path === '#/login' || path === '#/registro') {
     LANDING_ON = false;
-    await refreshSession();
-    if (ME) { postAuthLanding(); return; }
-    if (mySeq !== RENDER_SEQ) return;
+    /* (LOTE ARRANQUE-ACOTADO) El login se PINTA PRIMERO y la sesión
+       se resuelve detrás: hasta este lote la vista esperaba a
+       refreshSession() — hasta 3 viajes a /api/auth/me con timeout
+       de 30 s cada uno — antes de pintar una sola letra, así que en
+       una conexión lenta la primera pantalla útil quedaba detrás de
+       ~90 s de espera (la misma familia del rechazo 2.1(a) del
+       build 13 y del ticket #4356). Ahora el formulario nace en el
+       acto; si detrás aparece una sesión viva, postAuthLanding
+       manda a la app como siempre. */
     root.innerHTML = authView(path.slice(2));
+    refreshSession().then(() => { try { if (ME && mySeq === RENDER_SEQ) postAuthLanding(); } catch (e) {} });
+    if (mySeq !== RENDER_SEQ) return;
     if (path === '#/login') bindSavedAccounts(); // (Frente 5) cuentas guardadas en este dispositivo
     pzSocialMount(pzParseProveedor());
     pzSocialErrorFromQuery();

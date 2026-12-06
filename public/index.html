@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<link rel="preload" href="/app.js?v=1098" as="script">
+<link rel="preload" href="/app.js?v=1099" as="script">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <script>
 /* 📱 App instalada: arranca como app, NUNCA como landing. Este script corre
@@ -533,6 +533,14 @@ html.pz-appctx{background:linear-gradient(168deg,#3EA6DB 0%,#2793C8 34%,#1B6FA0 
    de los dos degradés de la espera. */
 .pz-boot-retry{display:none;font-family:Inter,system-ui,-apple-system,sans-serif;background:#2793C8;color:#fff;border:0;border-radius:999px;padding:11px 24px;font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 8px 22px rgba(10,30,51,.25)}
 #posty-boot.pz-boot-largo .pz-boot-retry{display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:19%;z-index:2;pointer-events:auto}
+/* (LOTE ARRANQUE-ACOTADO) Estado terminal de la espera (plazo final
+   de 40 s sin pintar): pantalla PINTADA y quieta — se apagan TODAS
+   las animaciones del boot (la moneda, su aro, las estrellitas y el
+   escenario de la magia) y el botón Reintentar queda visible como
+   salida manual. Ningún indicador gira para siempre. */
+#posty-boot.pz-boot-terminal .pz-boot-retry{display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:19%;z-index:2;pointer-events:auto}
+#posty-boot.pz-boot-terminal .pz-boot-coin::before,#posty-boot.pz-boot-terminal .pz-boot-coinimg,#posty-boot.pz-boot-terminal .pz-boot-star,#posty-boot.pz-boot-terminal .pzsp-tiny,#posty-boot.pz-boot-terminal .pzsp-star,#posty-boot.pz-boot-terminal .pzsp-ring,#posty-boot.pz-boot-terminal .pzsp-face,#posty-boot.pz-boot-terminal .pzsp-glow,#posty-boot.pz-boot-terminal .pzsp-word,#posty-boot.pz-boot-terminal .pzsp-dot{animation:none}
+html.pz-appctx #posty-boot.pz-boot-terminal .pz-boot-txt{display:block;position:absolute;left:0;right:0;bottom:27%;text-align:center;color:#fff;padding:0 32px}
 @media (prefers-reduced-motion: reduce){.pz-boot-coin::before,.pz-boot-coinimg,.pz-boot-star{animation:none}}
 /* (LOTE APERTURA-MAGIA · opción 1 «la magia», mock aprobado por el dueño
    20/11) Presentación de apertura de la APP: solo en contexto app
@@ -723,26 +731,44 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
      (pz-boot-largo): la línea dice que la conexión está lenta y
      aparece el botón Reintentar como ATAJO — nunca como única
      salida: los reintentos automáticos corren igual lo toque o
-     no, y nada se titula «error» en ningún estado. */
+     no, y nada se titula «error» en ningún estado.
+     (LOTE ARRANQUE-ACOTADO · 6/12 SUPERSEDE (b) y (c) de arriba:
+     tercer rechazo de Apple, Guideline 2.1(a) sobre el build 13 —
+     «an activity indicator spun indefinitely». Los reintentos pasan
+     a ser ACOTADOS (máximo 3), entra un vigilante de estancamiento
+     para el bundle que cuelga sin error, y el estado largo de los
+     75 s se reemplaza por un PLAZO FINAL a los 40 s con pantalla
+     pintada y quieta: ninguna espera queda girando para siempre.) */
   setTimeout(function () {
     var b12 = document.getElementById('posty-boot');
     if (b12) slowMode();
   }, 12000);
-  var pzRetryN = 0, pzRetryTimer = null;
-  var pzRetryDelays = [4000, 8000, 16000, 32000, 45000];
+  /* (LOTE ARRANQUE-ACOTADO) La maquinaria de rescate del bundle,
+     reescrita con topes: máximo 3 reinyecciones en total (4, 8 y
+     16 s), vengan del error del script o del vigilante de
+     estancamiento de abajo. Cumplido el tope — o vencido el plazo
+     final — no se programa NADA más: la espera termina en la
+     pantalla pintada del plazo final, no en otro giro. */
+  var pzRetryN = 0, pzRetryTimer = null, pzSawErr = false, pzTerminal = false;
+  var pzRetryMax = 3;
+  var pzRetryDelays = [4000, 8000, 16000];
+  var pzInject = function (src) {
+    try {
+      var s = document.createElement('script');
+      var base = String(src).split('&pzretry=')[0].split('?pzretry=')[0];
+      s.src = base + (base.indexOf('?') > -1 ? '&' : '?') + 'pzretry=' + pzRetryN + '&t=' + Date.now();
+      (document.body || document.documentElement).appendChild(s);
+    } catch (e) {}
+  };
   var pzScheduleRetry = function (src) {
-    if (pzRetryTimer) return;
+    if (pzRetryTimer || pzTerminal) return;
+    if (pzRetryN >= pzRetryMax) return;
     var delay = pzRetryDelays[Math.min(pzRetryN, pzRetryDelays.length - 1)];
     pzRetryTimer = setTimeout(function () {
       pzRetryTimer = null;
-      if (painted()) return;
+      if (painted() || pzTerminal) return;
       pzRetryN++;
-      try {
-        var s = document.createElement('script');
-        var base = String(src).split('&pzretry=')[0].split('?pzretry=')[0];
-        s.src = base + (base.indexOf('?') > -1 ? '&' : '?') + 'pzretry=' + pzRetryN + '&t=' + Date.now();
-        (document.body || document.documentElement).appendChild(s);
-      } catch (e) {}
+      pzInject(src);
     }, delay);
   };
   try {
@@ -752,21 +778,52 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
       var src = el.src || '';
       if (src.indexOf('/app.js') === -1) return;
       if (painted()) return;
+      pzSawErr = true;
       pzScheduleRetry(src);
     }, true);
   } catch (e) {}
   var pzRetryBtn = document.getElementById('pz-boot-retry');
   if (pzRetryBtn) pzRetryBtn.addEventListener('click', function () { location.reload(); });
+  /* (LOTE ARRANQUE-ACOTADO) VIGILANTE DE ESTANCAMIENTO (20 s): el
+     bundle quedó «en vuelo» — ni pintó, ni falló, ni llegó. Es el
+     cuelgue clásico de una conexión mala (la guarda vieja solo
+     escuchaba el evento error: un pedido colgado no dispara nada
+     y la espera quedaba eterna sin que nadie lo notara). Se retira
+     el script colgado y se reinyecta una vez, dentro del mismo
+     tope de 3. */
   setTimeout(function () {
-    var b75 = document.getElementById('posty-boot');
-    if (!b75 || painted()) return;
+    if (painted() || pzTerminal || pzSawErr || pzRetryTimer) return;
+    if (pzRetryN >= pzRetryMax) return;
+    var cur = null;
+    try {
+      var scripts = document.querySelectorAll('script');
+      for (var i = 0; i < scripts.length; i++) { var sc = scripts[i]; if (sc && sc.src && sc.src.indexOf('/app.js') > -1) { cur = sc; break; } }
+    } catch (e) {}
+    if (!cur) return;
+    pzRetryN++;
+    try { cur.remove(); } catch (e) {}
+    pzInject(cur.src);
+  }, 20000);
+  /* (LOTE ARRANQUE-ACOTADO) PLAZO FINAL (40 s): si la app no
+     pintó, la espera TERMINA como pantalla: se cancelan los
+     reintentos, la clase .pz-boot-terminal apaga toda animación
+     del boot y queda el texto final con el botón Reintentar como
+     salida manual. Nunca más un indicador girando sin fin (el
+     texto exacto del rechazo 2.1(a) del build 13). Si el bundle
+     llega después, la app pinta y retira el boot como siempre:
+     el estado terminal es de la espera, no de la app. */
+  setTimeout(function () {
+    var bT = document.getElementById('posty-boot');
+    if (!bT || painted()) return;
+    pzTerminal = true;
+    if (pzRetryTimer) { clearTimeout(pzRetryTimer); pzRetryTimer = null; }
     waitMode();
-    b75.classList.add('pz-boot-largo');
-    var t75 = b75.querySelector('.pz-boot-txt');
-    if (t75) t75.textContent = pzTxtEn ? 'Your connection is slow — still loading your Posty' : 'Tu conexión está lenta — seguimos cargando tu Posty';
-    var rb = document.getElementById('pz-boot-retry');
-    if (rb) { rb.textContent = pzTxtEn ? 'Retry' : 'Reintentar'; rb.hidden = false; }
-  }, 75000);
+    bT.classList.add('pz-boot-terminal');
+    var tT = bT.querySelector('.pz-boot-txt');
+    if (tT) tT.textContent = pzTxtEn ? "We couldn't load Posty. Check your connection and tap Retry." : 'No pudimos cargar Posty. Revisá tu conexión y tocá Reintentar.';
+    var rbT = document.getElementById('pz-boot-retry');
+    if (rbT) { rbT.textContent = pzTxtEn ? 'Retry' : 'Reintentar'; rbT.hidden = false; }
+  }, 40000);
   if (!appCtx) return;
   try {
     /* (LOTE APERTURA-UNA-SOLA) Un solo disparo por apertura en frío:
@@ -830,7 +887,7 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
 })();
 </script>
 <script src="/dislike.js"></script>
-<script src="/app.js?v=1098"></script>
+<script src="/app.js?v=1099"></script>
 <script src="/destacado.js?v=1"></script>
 <script>
 /* Marco de campaña (growth ola 2): banda superior solo si hay ventana comercial abierta. */
