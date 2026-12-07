@@ -2103,6 +2103,26 @@ function captionPassesEn(caption, input) {
     const dn = doubleNameOpening(c, (input && input.business) || '');
     if (dn) return { ok: false, reason: `double-name opening: the first two sentences both open with "${dn}" — it reads like a robot introducing itself twice; merge the two sentences into one (DOUBLE-NAME, real ids 852/853)` };
   }
+  // MOMENT-OPENING-EN (Juli, 2026-12-07 — espejo EN de APERTURA-MOMENTO
+  // v1535, candidato (e) registrado el 2026-12-06): la puerta ES rechaza
+  // desde ayer la apertura de fórmula «momento» (ids reales 866/869/870/
+  // 871 en 4 cuentas distintas), pero esta puerta dejaba pasar su
+  // traducción literal entera (verificado hoy contra HEAD v1535:
+  // «That moment when you look in the mirror…», «The moment is this
+  // one:…» y «There are little moments that change your day…» daban
+  // ok=true). La misma huella de plantilla en inglés es cuestión de un
+  // solo trial EN. Se rechaza SOLO la apertura (primera línea) que
+  // arranca con that/the/this + moment o there is/are + moment(s): la
+  // palabra en el cuerpo no se toca («It's the exact moment you look
+  // in the mirror…» en el desarrollo pasa, espejo del 868 ES) y
+  // «How about a sweet moment…» (687/709) no es esta firma — esos
+  // drafts ya caen por sus propios motivos (stock phrase / cromo).
+  {
+    const firstLineEn = low.split('\n')[0].replace(/^[^a-z0-9]+/, '');
+    if (/^(that|the|this) moment\b/.test(firstLineEn) || /^there (is|are) (a )?(little |small |tiny |few )?moments?\b/.test(firstLineEn)) {
+      return { ok: false, reason: 'moment opening formula (MOMENT-OPENING-EN): "that moment when…" / "the moment is this one" / "there are little moments…" opening is the same template across businesses — open with the concrete fact of THIS business (the named product, the fact only it has, the real scene), not with the formula' };
+    }
+  }
   // ORPHAN-PRICE (Juli, 2026-11-19 — real id 712, Big Top Candy Shop):
   // a decimal with no currency sign and no integer part is a mutilated
   // price, not a fact (see orphanPriceToken). Early, before length and

@@ -673,5 +673,45 @@ ok('control: reescritura del 871 con dato concreto pasa', () => {
   assert.strictEqual(chk.ok, true, chk.reason);
 });
 
+// (z) MOMENT-OPENING-EN (Juli, 2026-12-07 — espejo EN de APERTURA-MOMENTO
+// v1535, candidato (e) del 2026-12-06): la traducción literal de la fórmula
+// pasaba la puerta EN entera (verificado pre-fix contra HEAD v1535: las
+// tres aperturas de abajo daban ok=true). Se rechaza solo la APERTURA
+// that/the/this + moment o there is/are + moment(s).
+ok('EN 871 traducido: «That moment when you look in the mirror…» se rechaza', () => {
+  const cap = 'That moment when you look in the mirror and the color already changed your day ✨\nColor with light, waves with movement and that fresh shine, at Gustavo\'s chair.\nWant yours? DM us and book your spot 📲';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/MOMENT-OPENING-EN/i.test(chk.reason), chk.reason);
+});
+ok('EN 870 traducido: «The moment is this one:…» se rechaza', () => {
+  const cap = 'The moment is this one: you already left, and the nails go with you everywhere 💙\nThat metallic blue was made for your hands, with your rings and in your world.\nWant yours like this? DM us and book your spot 📲';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/MOMENT-OPENING-EN/i.test(chk.reason), chk.reason);
+});
+ok('EN 869 traducido: «There are little moments…» se rechaza', () => {
+  const cap = 'There are little moments that change your day 🌸\nFreshly done, something pretty in your hands and five minutes just for you.\nBook your moment by DM 📲';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/MOMENT-OPENING-EN/i.test(chk.reason), chk.reason);
+});
+ok('control EN: 868 traducido pasa — «moment» en el CUERPO no es la apertura', () => {
+  const cap = 'That smile is not an act 😄\nIt\'s the exact moment you look in the mirror and the cut came out just as you pictured it.\nWant to leave this chair like that? DM us and book your spot ✂️';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control EN: reescritura con dato concreto pasa', () => {
+  const cap = 'Color with light and waves that move ✨\nThat is how color leaves Gustavo\'s chair: fresh shine and the movement you wanted.\nWant yours? DM us and book your spot 📲';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control EN: 687 «How about a sweet moment…» NO cae por MOMENT-OPENING (cae por su stock phrase)', () => {
+  const cap = 'How about a sweet moment for the holidays?\nOrder online for local delivery or nationwide shipping and share the love with friends and family.\nVisit our website to explore all flavors and get your favorites today!';
+  const chk = gen.captionPassesEn(cap, { business: "Jeni's", dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(!/MOMENT-OPENING-EN/i.test(chk.reason), chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
