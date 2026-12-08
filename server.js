@@ -30315,6 +30315,16 @@ try {
   )`);
 } catch (e) {}
 const HOME_SNAPSHOT_TTL_MS = 24 * 3600 * 1000;
+// (LOTE INICIO-SIN-CUELGUE · v1539) Ventana de frescura del snapshot
+// para el veredicto de respaldo de /api/home/live-grid: si la lectura
+// fresca no llega a veredicto completo y existe un snapshot completo
+// guardado hace ≤30 min, el veredicto sale de ahí (datos reales de
+// Instagram de hace minutos) en vez de dejar la grilla de Inicio en
+// carga eterna. 30 min es ≪ TTL del snapshot (24 h): la vejez máxima
+// que el filtro de borrados puede arrastrar queda acotada a media
+// hora — y la lectura de fondo ya está corriendo, así que el próximo
+// veredicto vuelve a ser vivo.
+const HOME_LIVE_GRID_SNAPSHOT_MAX_AGE_MS = 30 * 60 * 1000;
 const homeSnapInFlight = new Map(); // uid -> Promise (un solo refresco por cuenta)
 
 function homeSnapshotGet(uid) {
@@ -31054,6 +31064,49 @@ app.post('/api/home/profile/refresh', requireAuth, async (req, res) => {
 // esconde nada. Instagram no avisa borrados por webhook: «inmediato»
 // acá = ausente apenas se abre el feed, tras la lectura fresca
 // (~2-4 s típicos, tope 8 s), no push instantáneo.
+// (LOTE INICIO-SIN-CUELGUE · v1539) El veredicto de la ventana viva,
+// puro y compartido: dada una lectura (la fresca o el payload del
+// snapshot guardado), devuelve { shortcodes, window_oldest } SOLO si
+// la ventana prueba cobertura completa del feed; si no, null
+// (fail-closed: ventana parcial, ventana vacía con cuenta no vacía y
+// ventana sin fechas no filtran nada). Antes esta lógica vivía inline
+// en el endpoint y solo la lectura fresca podía producir veredicto —
+// si la lectura no entraba en la carrera de 8 s, no había veredicto
+// posible aunque el snapshot guardado estuviera completo y fresco
+// (cuenta del dueño colgada 10+ min en «loading your home...», 1/12).
+function homeLiveGridVerdictFrom(payload) {
+  if (!payload || !Array.isArray(payload.recents)) return null;
+  const total = (typeof payload.posts_count === 'number' && Number.isFinite(payload.posts_count)) ? payload.posts_count : null;
+  // (LOTE PERFIL-GRILLA-5-DE-10 · v912) Ventana parcial = no
+  // filtrar: si la lectura trae menos recents que el conteo real, la
+  // ventana NO cubre el feed y el cliente borraría del DOM posteos
+  // vivos ausentes de la ventana (caso real: 10 posteos, ventana de
+  // 6). Fail-closed, como la ventana vacía de abajo.
+  if (!homeLiveGridComplete(payload.recents, total)) return null;
+  const codes = [];
+  for (const r of payload.recents) { if (r && r.shortcode) codes.push(String(r.shortcode)); }
+  // Ventana vacía con cuenta no vacía = lectura sospechosa (parse
+  // fallido): jamás filtrar sobre una ventana vacía. Solo una cuenta
+  // con 0 posteos pasa con ventana vacía (ahí todo tile publicado
+  // con shortcode es, por definición, contenido que ya no está).
+  if (codes.length === 0 && total !== 0) return null;
+  // (LOTE PUBLICADOS-TODOS) Piso fechado de la ventana viva: el
+  // live-drop solo puede esconder tiles que la ventana realmente
+  // abarca. El piso es el taken_at más viejo de los recents vivos
+  // (segundos de IG; si viniera en ms se detecta por magnitud).
+  // Sin fechas en la ventana no hay cobertura comprobable: no se
+  // filtra nada. Cuenta vacía (total 0): la ventana cubre todo.
+  let windowOldest = null;
+  for (const r of payload.recents) {
+    if (r && typeof r.taken_at === 'number' && r.taken_at > 0) {
+      const ms = r.taken_at < 1e12 ? r.taken_at * 1000 : r.taken_at;
+      if (windowOldest === null || ms < windowOldest) windowOldest = ms;
+    }
+  }
+  if (total === 0) windowOldest = 0;
+  if (windowOldest === null) return null;
+  return { shortcodes: codes, window_oldest: new Date(windowOldest).toISOString() };
+}
 app.get('/api/home/live-grid', requireAuth, async (req, res) => {
   try {
     const uid = req.session.userId;
@@ -31067,37 +31120,33 @@ app.get('/api/home/live-grid', requireAuth, async (req, res) => {
         new Promise((r) => setTimeout(() => r(null), 8000)),
       ]);
     } catch (e) { payload = null; }
-    if (!payload || !Array.isArray(payload.recents)) return res.json({ ok: true, complete: false });
-    const total = (typeof payload.posts_count === 'number' && Number.isFinite(payload.posts_count)) ? payload.posts_count : null;
-    // (LOTE PERFIL-GRILLA-5-DE-10 · v912) Ventana parcial = no
-    // filtrar: si la lectura fresca trae menos recents que el conteo
-    // real, la ventana NO cubre el feed y el cliente borraría del DOM
-    // posteos vivos ausentes de la ventana (caso real: 10 posteos,
-    // ventana de 6). Fail-closed, como la ventana vacía de arriba.
-    if (!homeLiveGridComplete(payload.recents, total)) return res.json({ ok: true, complete: false });
-    const codes = [];
-    for (const r of payload.recents) { if (r && r.shortcode) codes.push(String(r.shortcode)); }
-    // Ventana vacía con cuenta no vacía = lectura sospechosa (parse
-    // fallido): jamás filtrar sobre una ventana vacía. Solo una cuenta
-    // con 0 posteos pasa con ventana vacía (ahí todo tile publicado
-    // con shortcode es, por definición, contenido que ya no está).
-    if (codes.length === 0 && total !== 0) return res.json({ ok: true, complete: false });
-    // (LOTE PUBLICADOS-TODOS) Piso fechado de la ventana viva: el
-    // live-drop solo puede esconder tiles que la ventana realmente
-    // abarca. El piso es el taken_at más viejo de los recents vivos
-    // (segundos de IG; si viniera en ms se detecta por magnitud).
-    // Sin fechas en la ventana no hay cobertura comprobable: no se
-    // filtra nada. Cuenta vacía (total 0): la ventana cubre todo.
-    let windowOldest = null;
-    for (const r of payload.recents) {
-      if (r && typeof r.taken_at === 'number' && r.taken_at > 0) {
-        const ms = r.taken_at < 1e12 ? r.taken_at * 1000 : r.taken_at;
-        if (windowOldest === null || ms < windowOldest) windowOldest = ms;
+    const liveVerdict = homeLiveGridVerdictFrom(payload);
+    if (liveVerdict) return res.json({ ok: true, complete: true, shortcodes: liveVerdict.shortcodes, window_oldest: liveVerdict.window_oldest, verdict_source: 'live' });
+    // (LOTE INICIO-SIN-CUELGUE · v1539) RESPALDO POR SNAPSHOT FRESCO:
+    // la lectura fresca no llegó a veredicto completo (la carrera de
+    // 8 s se perdió — la lectura completa no entra confiablemente en
+    // el tope — o la lectura vino parcial). Si el snapshot guardado
+    // pasa el MISMO veredicto (completo) y es fresco (≤30 min), el
+    // veredicto sale de ahí, marcado verdict_source:'snapshot': son
+    // datos reales de Instagram de hace minutos, no la grilla
+    // «vencida» de días que INICIO-GRILLA-REAL prohibió plantar. La
+    // lectura de fondo sigue corriendo (la disparó esta misma
+    // llamada, deduplicada por usuario; el re-disparo de abajo solo
+    // cubre el caso en que la lectura ya había fallado) y al
+    // completar guarda el snapshot nuevo: el próximo veredicto
+    // vuelve a ser vivo. Sin snapshot completo y fresco,
+    // complete:false como siempre: carga honesta.
+    try {
+      const snap = homeSnapshotGet(uid);
+      if (snap && snap.payload && snap.fetched_at > 0 && (Date.now() - snap.fetched_at) <= HOME_LIVE_GRID_SNAPSHOT_MAX_AGE_MS) {
+        const snapVerdict = homeLiveGridVerdictFrom(snap.payload);
+        if (snapVerdict) {
+          try { homeProfileRefreshOnce(uid, handle); } catch (e) { /* la lectura de fondo es best-effort */ }
+          return res.json({ ok: true, complete: true, shortcodes: snapVerdict.shortcodes, window_oldest: snapVerdict.window_oldest, verdict_source: 'snapshot' });
+        }
       }
-    }
-    if (total === 0) windowOldest = 0;
-    if (windowOldest === null) return res.json({ ok: true, complete: false });
-    return res.json({ ok: true, complete: true, shortcodes: codes, window_oldest: new Date(windowOldest).toISOString() });
+    } catch (e) { /* sin respaldo útil: carga honesta, como hoy */ }
+    return res.json({ ok: true, complete: false });
   } catch (e) {
     return res.json({ ok: true, complete: false });
   }
@@ -52467,7 +52516,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1538';
+const BUILD_ID = '20261105-v1539';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
@@ -53162,4 +53211,4 @@ async function refreshAnalysesSweep(opts = {}) {
   return summary;
 }
 
-module.exports = { trialLogoIntegracion, LOGO_INT_PROMPT, LOGO_INT_REF_NOTE, logoSuperficieParaRubro, logoIntPromptEstrategico, nextWeekSweep, generateWeekDrafts, nextWeekEligible, planOrTrialOk, userOnHold, maybeStartRebuild, revalidateReferralDiscount, maybeReferralNudge, conceptShotGenerate: conceptShotGenerateQueued, autoArmWeek, scheduleAllDrafts, autoWeekEnabled, bilingualWeekEnabled, assignScheduleSlots, acceptAllDrafts, retrySweepFailures, backfillThisWeek, albumRitualSweep, albumRefsForPiece, runWeeklyIdeasLoop, runIdeasForUser, gridPatternFor, computeGridPattern, composeWeekFeed, planWeekTextModes, weekTextModeFor, kindOfTipo, runWeeklyDigestRefresh: refreshDigestsSweep, runWeeklyAnalysisRefresh: refreshAnalysesSweep, runPostpayIdea24Sweep, characterBlocksDelivery, ensureTodayPost, serieFeedSweep, rescateSemanaSweep, lineaManoSweep, trustLevel2Sweep, normalizarEstrategia, leerEstrategiaSemana, estrategiaSemanaParaBrief, estrategiaPorqueParaPos, aplicarEstrategiaAPicks, qaHeadlineFallbacks, homeRecentsUnion, homeLiveGridComplete, userTz, userPushTz, mejorPosteoSemanaDe };
+module.exports = { trialLogoIntegracion, LOGO_INT_PROMPT, LOGO_INT_REF_NOTE, logoSuperficieParaRubro, logoIntPromptEstrategico, nextWeekSweep, generateWeekDrafts, nextWeekEligible, planOrTrialOk, userOnHold, maybeStartRebuild, revalidateReferralDiscount, maybeReferralNudge, conceptShotGenerate: conceptShotGenerateQueued, autoArmWeek, scheduleAllDrafts, autoWeekEnabled, bilingualWeekEnabled, assignScheduleSlots, acceptAllDrafts, retrySweepFailures, backfillThisWeek, albumRitualSweep, albumRefsForPiece, runWeeklyIdeasLoop, runIdeasForUser, gridPatternFor, computeGridPattern, composeWeekFeed, planWeekTextModes, weekTextModeFor, kindOfTipo, runWeeklyDigestRefresh: refreshDigestsSweep, runWeeklyAnalysisRefresh: refreshAnalysesSweep, runPostpayIdea24Sweep, characterBlocksDelivery, ensureTodayPost, serieFeedSweep, rescateSemanaSweep, lineaManoSweep, trustLevel2Sweep, normalizarEstrategia, leerEstrategiaSemana, estrategiaSemanaParaBrief, estrategiaPorqueParaPos, aplicarEstrategiaAPicks, qaHeadlineFallbacks, homeRecentsUnion, homeLiveGridComplete, homeLiveGridVerdictFrom, userTz, userPushTz, mejorPosteoSemanaDe };
