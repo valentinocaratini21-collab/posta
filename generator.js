@@ -2123,6 +2123,47 @@ function captionPassesEn(caption, input) {
       return { ok: false, reason: 'moment opening formula (MOMENT-OPENING-EN): "that moment when…" / "the moment is this one" / "there are little moments…" opening is the same template across businesses — open with the concrete fact of THIS business (the named product, the fact only it has, the real scene), not with the formula' };
     }
   }
+  // LIST-ANNOUNCED-EN (Juli, 2026-12-08 — espejo EN de LISTA-ANUNCIADA-
+  // INCOMPLETA v2026-10-27 y LISTA-ANUNCIADA-SIN-ITEMS v1524, candidato
+  // (e) registrado el 2026-12-04): la puerta ES rechaza desde octubre el
+  // caption que anuncia «3 tips» y entrega uno solo (id 520 real) o
+  // ninguno (id 856 real, Hazlo: «3 consejos que sirven» y cero consejos),
+  // pero esta puerta dejaba pasar su traducción literal entera (verificado
+  // hoy contra HEAD v1537: «3 tips that actually work…» sin un solo ítem y
+  // «Here are 3 tips…: 1️⃣ …» con un ítem de tres daban ok=true). Es la
+  // misma promesa numérica incumplida: un humano no publica el anuncio sin
+  // la lista. Firma angosta, espejo de la ES: anuncio «N + sustantivo de
+  // lista» (tips/ideas/mistakes/steps/reasons/ways/keys/tricks, N ≥ 2) +
+  // ítems numerados («N.» / «N)» / «N️⃣») en cantidad menor que N — con
+  // cero ítems solo cae si tampoco hay prosa ordinal (first/second/third/
+  // lastly/to start/to close) ni enumeración con comas tras dos puntos
+  // («3 keys: consistency, closeness and a fair price» SÍ entrega y pasa).
+  // Los precios y los números sueltos sin sustantivo de lista no matchean.
+  {
+    const sinTagsEn = c.replace(/(^|\n)\s*#[^\n]*$/gm, '').trim();
+    const anuncioEn = low.match(/\b(\d{1,2})\s+(tips?|ideas?|mistakes?|steps?|reasons?|ways|keys?|tricks?)\b/);
+    if (anuncioEn) {
+      const nEn = parseInt(anuncioEn[1], 10);
+      if (nEn >= 2) {
+        const itemsEn = new Set();
+        for (const m of sinTagsEn.matchAll(/(?:^|[\s:;])(\d{1,2})[.)]\s+\S/g)) {
+          const v = parseInt(m[1], 10);
+          if (v >= 1 && v <= nEn) itemsEn.add(v);
+        }
+        for (const m of sinTagsEn.matchAll(/(\d)\uFE0F?\u20E3/g)) itemsEn.add(parseInt(m[1], 10));
+        if (itemsEn.size >= 1 && itemsEn.size < nEn) {
+          return { ok: false, reason: `announced list incomplete (LIST-ANNOUNCED-EN): the caption promises ${nEn} ${anuncioEn[2]} but delivers ${itemsEn.size} numbered item${itemsEn.size === 1 ? '' : 's'} — write all ${nEn} or drop the number from the announcement (real ES ids 520/856)` };
+        }
+        if (itemsEn.size === 0) {
+          const prosaOrdinalEn = /\b(first|second|third|lastly|to start with|to start|to close)\b/.test(low);
+          const enumComasEn = /:\s*[^:\n]*,[^:\n]*/.test(sinTagsEn);
+          if (!prosaOrdinalEn && !enumComasEn) {
+            return { ok: false, reason: `announced list with no items (LIST-ANNOUNCED-EN): the caption promises ${nEn} ${anuncioEn[2]} but delivers none (neither numbered nor in prose) — write the ${nEn} in the caption or drop the number from the announcement (real ES id 856)` };
+          }
+        }
+      }
+    }
+  }
   // ORPHAN-PRICE (Juli, 2026-11-19 — real id 712, Big Top Candy Shop):
   // a decimal with no currency sign and no integer part is a mutilated
   // price, not a fact (see orphanPriceToken). Early, before length and

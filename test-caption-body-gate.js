@@ -713,5 +713,45 @@ ok('control EN: 687 «How about a sweet moment…» NO cae por MOMENT-OPENING (c
   assert.ok(!/MOMENT-OPENING-EN/i.test(chk.reason), chk.reason);
 });
 
+console.log('== (aa) Lista anunciada EN (LIST-ANNOUNCED-EN — espejo de los ids ES 520/856, 2026-12-08) ==');
+ok('EN 856 traducido: anuncia 3 tips y entrega CERO — se rechaza', () => {
+  const cap = '3 tips that actually work 👇\nThe ones we always give at Hazlo, straight to the point.\nSave this post 🔖';
+  const chk = gen.captionPassesEn(cap, { business: 'Hazlo', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/LIST-ANNOUNCED-EN/i.test(chk.reason), chk.reason);
+});
+ok('EN 520 traducido: anuncia 3 tips y entrega un solo item — se rechaza', () => {
+  const cap = 'Here are 3 tips for your hashtags: 1️⃣ Do not overuse generic hashtags, use the ones from your niche.\nDM us and we will set it up together.';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/LIST-ANNOUNCED-EN/i.test(chk.reason), chk.reason);
+});
+ok('variante EN: anuncia 5 steps y entrega 2 numerados — se rechaza', () => {
+  const cap = '5 steps to a better feed:\n1. Show the real product every day. 2. Answer every comment the same day.\nDM us and we will set it up together.';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/LIST-ANNOUNCED-EN/i.test(chk.reason), chk.reason);
+});
+ok('control EN: lista anunciada COMPLETA (3 numerados) pasa', () => {
+  const cap = 'Here are 3 tips for your hashtags:\n1. Use 5 to 10 relevant ones, no more. 2. Mix your brand with your niche. 3. Do not repeat the same ones every time.\nDM us and we will set it up together.';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control EN: lista en prosa ordinal (first/second/third) pasa', () => {
+  const cap = '3 tips for your feed:\nFirst, show the real product. Second, post every day. Third, answer every comment.\nSave this post 🔖';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control EN: enumeracion con comas tras dos puntos pasa', () => {
+  const cap = '3 keys to a feed that sells: consistency, closeness and a fair price.\nDM us and we will set it up together.';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+ok('control EN: numero suelto sin sustantivo de lista (3 years) no dispara', () => {
+  const cap = 'We have been doing this for 3 years now, every single day.\nDM us and we will set it up together.';
+  const chk = gen.captionPassesEn(cap, { business: 'Test', dna: null });
+  assert.strictEqual(chk.ok, true, chk.reason);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
