@@ -440,6 +440,21 @@ function pzCacheable(url) {
   } catch (e) { return false; }
 }
 function pzCacheClear() { PZ_GET_CACHE = {}; }
+// (LOTE INICIO-RAPIDO) Invalidación DIRIGIDA: borra solo las entradas
+// cuya URL cae bajo alguno de los prefijos dados (misma regla de
+// prefijo que pzCacheable: exacta, con '?' o con '/'). Para las
+// mutaciones que solo afectan a un puñado de lecturas conocidas —
+// week/ensure solo cambia los posteos — sin vaciar la caché GET
+// entera y re-fetchear media docena de pantallas en cada apertura.
+function pzCacheInvalidate(prefixes) {
+  try {
+    const list = Array.isArray(prefixes) ? prefixes : [prefixes];
+    for (const k of Object.keys(PZ_GET_CACHE)) {
+      const u = k.split('#')[0];
+      if (list.some((pfx) => u === pfx || u.startsWith(pfx + '?') || u.startsWith(pfx + '/'))) delete PZ_GET_CACHE[k];
+    }
+  } catch (e) {}
+}
 function pzCacheGet(url) {
   const k = pzCacheKey(url);
   const e = PZ_GET_CACHE[k];
@@ -559,7 +574,11 @@ const api = {
       throw err;
     }
     // LOTE VELOCIDAD: una mutación exitosa invalida la caché GET entera.
-    if (method !== 'GET') { try { pzCacheClear(); } catch (e) {} }
+    // (LOTE INICIO-RAPIDO) Salvo que el llamador declare
+    // opts.cacheInvalidate con los prefijos que su mutación afecta:
+    // en ese caso la invalidación es dirigida y el resto de la caché
+    // sobrevive (week/ensure declara ['/api/posts']).
+    if (method !== 'GET') { try { if (opts && Array.isArray(opts.cacheInvalidate) && opts.cacheInvalidate.length) pzCacheInvalidate(opts.cacheInvalidate); else pzCacheClear(); } catch (e) {} }
     return data;
   },
   get: (u) => {
@@ -3649,7 +3668,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1539';
+const PZ_BUILD = '20261105-v1541';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -35188,12 +35207,18 @@ async function inicioView() {
     ? api.get('/api/ritual/estado').catch(() => null)
     : Promise.resolve(null);
   try {
-    const [postsRes, erRes, pubRes] = await Promise.all([
-      api.get('/api/posts').catch(() => []),
-      api.post('/api/week/ensure', {}).catch(() => null),
-      api.get('/api/posts?status=published').catch(() => []),
+    // (LOTE INICIO-RAPIDO) UN SOLO FETCH DE POSTEOS: la unión con los
+    // publicados se mudó al servidor (?with_published=1, misma
+    // semántica que hfMergePostsAll: base primero, publicados que
+    // faltan después, dedupe por id) — afuera el doble viaje de
+    // /api/posts + /api/posts?status=published (~100 KB duplicados
+    // por apertura). Y week/ensure invalida SOLO /api/posts: su
+    // mutación no toca ninguna otra lectura cacheada.
+    const [postsRes, erRes] = await Promise.all([
+      api.get('/api/posts?with_published=1').catch(() => []),
+      api.post('/api/week/ensure', {}, { cacheInvalidate: ['/api/posts'] }).catch(() => null),
     ]);
-    allPosts = hfMergePostsAll(postsRes, pubRes); weekEr = erRes;
+    allPosts = Array.isArray(postsRes) ? postsRes : []; weekEr = erRes;
   } catch (e) { allPosts = []; }
   try { ritEstado = await ritEstadoP; } catch (e) { ritEstado = null; }
   try {
@@ -35318,27 +35343,31 @@ async function inicioView() {
   // su estado de carga de siempre y la pintura tardía la trae cuando
   // el veredicto llega. Sin tiles en juego o sin @, la pintura es la
   // de siempre, sin esperas nuevas.
-  let hfGridPending = false;
+  // (LOTE INICIO-RAPIDO · SUPERSEDE la puerta de INICIO-GRILLA-REAL)
+  // LA GRILLA PINTA DE INMEDIATO con los datos locales (posteos +
+  // snapshot): la pantalla nunca más queda secuestrada por la
+  // latencia de Instagram en «loading your home...». El veredicto
+  // vivo ahora sale de UNA llamada Graph del servidor (rápida) y su
+  // regla de verdad se preserva por la otra vía: si el veredicto YA
+  // está resuelto completo al componer, las tiles muertas salen
+  // ANTES del primer paint, como antes; si todavía no llegó, la
+  // grilla pinta igual y hfLiveRevalidateFeed — ya agendada tras la
+  // pintura, sin cambios — baja las tiles muertas del DOM apenas el
+  // veredicto aterriza. Lo no verificado ya no se presenta como
+  // confirmado de forma permanente: se corrige en segundos, en la
+  // misma pantalla, sin bloquearla. hfLiveGridLatePaint queda
+  // definida (sin llamadores): era la pintura tardía del estado de
+  // carga que este lote jubila.
   try {
     if (!HF_VISITOR && prof && prof.username && hfLiveAtStake(tiles)) {
       hfLiveGridVerdict(); // en vuelo desde el arranque de la vista
-      let v = (HF_VERDICT && HF_VERDICT.v) ? HF_VERDICT.v : null;
-      if (!v) {
-        // Gracia corta: la lectura lleva en vuelo desde el arranque de
-        // la vista, en paralelo con los demás datos — si está por
-        // llegar, la grilla nace real en la primera pintura, sin
-        // espera nueva en el caso común. Si no llega, manda el estado
-        // de carga y la pintura tardía.
-        await Promise.race([hfLiveGridVerdict(), new Promise((r) => setTimeout(r, 2500))]);
-        v = (HF_VERDICT && HF_VERDICT.v) ? HF_VERDICT.v : null;
-      }
+      const v = (HF_VERDICT && HF_VERDICT.v) ? HF_VERDICT.v : null;
       if (v && v.complete) {
         const keptG = hfLiveFilterTiles(tiles, v).kept;
         if (keptG.length !== tiles.length) { tiles.length = 0; for (const t of keptG) tiles.push(t); }
-      } else hfGridPending = true;
+      }
     }
-  } catch (e) { hfGridPending = true; }
-  if (hfGridPending) { try { setTimeout(() => { try { hfLiveGridLatePaint(); } catch (e) {} }, 600); } catch (e) {} }
+  } catch (e) { /* la grilla pinta con los datos locales; el filtro vivo corre en fondo */ }
   // (Tanda feed 5 · ítem 4) El anillo del avatar nace de las historias
   // de LA SEMANA (hfStoriesOfWeek, abajo): degradé si hay alguna viva
   // o por salir; gris si todas ya pasaron o si el dueño ya las vio en
@@ -35428,9 +35457,7 @@ async function inicioView() {
   // (LOTE MODELO-NUEVO) La sección del plan, justo arriba de la
   // grilla: los slots planeados viven en la casa desde el día 0.
   const mnPlanStr = (!HF_VISITOR && mnRes && mnRes.ok && mnRes.plan) ? mnPlanHTML(mnRes, enHome) : '';
-  const gridHTML = hfGridPending
-    ? `<div class="hf-grid-pending" id="hfGridSlot">${pzSkeletonHTML('inicio')}</div>`
-    : tiles.length
+  const gridHTML = tiles.length
     ? (displayTiles.length
       ? `<div class="hf-grid">${displayTiles.map((t, i) => homeTileHTML(t, i)).join('')}</div><div class="scf-vault" id="scfVault" hidden>${vaultCards.join('')}</div>`
       : `${tabEmptyHTML}<div class="scf-vault" id="scfVault" hidden>${vaultCards.join('')}</div>`)

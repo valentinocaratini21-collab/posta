@@ -24045,6 +24045,27 @@ app.get('/api/posts', requireAuth, (req, res) => {
   } else {
     rows = db.prepare(`SELECT p.*, s.client_signal AS signal, pm.likes AS likes, pm.comments AS comments_count FROM posts p ${join} WHERE p.user_id = ? ${vis} ORDER BY p.created_at DESC LIMIT 500`).all(req.session.userId);
   }
+  // (LOTE INICIO-RAPIDO) with_published=1: Inicio pedía /api/posts y
+  // /api/posts?status=published en paralelo y unía en el cliente
+  // (hfMergePostsAll) porque la lista base se corta en 500 y los
+  // publicados no tienen tope. Con el flag, la unión se hace ACÁ,
+  // antes de todo el post-proceso de abajo (porqué, caption_on,
+  // integridad): primero las filas de la consulta base, en su orden,
+  // y después solo los publicados que la base no trajo, en el orden
+  // de la consulta de publicados — la misma semántica que
+  // hfMergePostsAll. Sin el flag, la respuesta es la de siempre y
+  // ningún otro consumidor cambia.
+  if (!status && String(req.query.with_published || '') === '1') {
+    try {
+      const pubRows = db.prepare(`SELECT p.*, s.client_signal AS signal, pm.likes AS likes, pm.comments AS comments_count FROM posts p ${join} WHERE p.user_id = ? AND p.status = 'published' ${vis} ORDER BY p.scheduled_at ASC, p.created_at DESC`).all(req.session.userId);
+      const seenIds = new Set(rows.map((r) => r && r.id));
+      for (const r of pubRows) {
+        if (!r || seenIds.has(r.id)) continue;
+        seenIds.add(r.id);
+        rows.push(r);
+      }
+    } catch (e) { /* sin unión: la lista base, como siempre */ }
+  }
   // 🧠 Porqué (2026-10-19): todo posteo visible lleva su porqué. Los caminos
   // de creación que no cargan strategy_why lo reciben acá, una sola vez,
   // desde el análisis persistido + el fundamento (analysis-engine.whyForPost).
@@ -30399,7 +30420,7 @@ function igCategoryFields(key) {
   if (!pair) return { category: null, category_en: null };
   return { category: pair[0], category_en: pair[1] };
 }
-async function homeProfileFromRead(handle, data) {
+async function homeProfileFromRead(handle, data, prevRecents) {
   if (!data || !data.ok || !data.profile) return null;
   const prof = feedAudit.trialProfileFromAudit(data, null);
   if (!prof) return null;
@@ -30409,7 +30430,34 @@ async function homeProfileFromRead(handle, data) {
   // cuenta» (las muestras del carrusel) en la grilla del dueño.
   const posts = (data.posts || []).filter((x) => x && x.thumb && feedReconcile.isTopLevelReadPost(x));
   const loc = { handle: prof.handle, photos: posts.map((x) => x.thumb) };
-  try { await feedAudit.localizeTrialPhotos(loc, MEDIA_DIR); } catch (e) { /* quedan las que haya */ }
+  // (LOTE INICIO-RAPIDO) LOCALIZAR SOLO LO NUEVO O CAMBIADO: la URL
+  // firmada de la CDN rota entre lecturas, así que localizar por URL
+  // re-descargaba TODAS las miniaturas en cada refresco del snapshot
+  // (la cadena en serie tardaba segundos en puras descargas ya
+  // hechas). La identidad estable del posteo es su shortcode: si el
+  // snapshot previo ya tiene ese shortcode con su miniatura en
+  // /media Y el archivo sigue en disco, se reusa tal cual y solo se
+  // localiza el resto. Ante cualquier duda (sin shortcode, sin
+  // previo, archivo ausente) se localiza como siempre: una miniatura
+  // de más descargada es inofensiva, una reusada muerta no.
+  const prevImgBySc = new Map();
+  for (const r of (Array.isArray(prevRecents) ? prevRecents : [])) {
+    if (r && r.shortcode && typeof r.img === 'string' && r.img.startsWith('/media/')) prevImgBySc.set(String(r.shortcode), r.img);
+  }
+  const reusedImg = posts.map((x) => {
+    if (!x || !x.shortcode) return null;
+    const prev = prevImgBySc.get(String(x.shortcode));
+    if (!prev) return null;
+    try { return fs.existsSync(path.join(MEDIA_DIR, path.basename(prev))) ? prev : null; } catch (e) { return null; }
+  });
+  const needIdx = [];
+  posts.forEach((x, i) => { if (!reusedImg[i]) needIdx.push(i); });
+  if (needIdx.length) {
+    const subLoc = { handle: prof.handle, photos: needIdx.map((i) => posts[i].thumb) };
+    try { await feedAudit.localizeTrialPhotos(subLoc, MEDIA_DIR); } catch (e) { /* quedan las que haya */ }
+    needIdx.forEach((pi, k) => { loc.photos[pi] = (subLoc.photos && subLoc.photos[k]) || null; });
+  }
+  posts.forEach((x, i) => { if (reusedImg[i]) loc.photos[i] = reusedImg[i]; });
   let pic = prof.pic || null;
   if (pic) {
     const lp = { handle: prof.handle, pic };
@@ -30506,7 +30554,31 @@ function homeLiveGridComplete(recents, postsCount) {
   return (Array.isArray(recents) ? recents.length : 0) >= postsCount;
 }
 async function homeProfileReadAndStore(uid, handle) {
-  const data = await feedAudit.fetchAuditData(handle).catch(() => null);
+  // (LOTE INICIO-RAPIDO) LECTURA EN PARALELO: las cuatro fuentes
+  // externas de esta lectura (embed público, página del perfil, media
+  // oficial Graph y perfil Graph) no dependen entre sí — solo su
+  // APLICACIÓN es ordenada. Se lanzan juntas y cada resultado se
+  // aplica abajo bajo EXACTAMENTE las mismas condiciones de hoy
+  // (verificado solo si el embed vino ok; merge solo si el embed vino
+  // ok, hay posteos y hay credenciales; perfil solo si hay payload y
+  // credenciales), así el payload final es idéntico al de la cadena
+  // en serie, sin sus segundos de espera sumados. Los seguidos quedan
+  // después, como hoy: dependen de que el perfil aplicado no los
+  // traiga. Sin credenciales no se lanza ninguna llamada Graph.
+  const sPar = (() => { try { return getSettings(uid); } catch (e) { return null; } })();
+  const credsPar = (sPar && sPar.ig_user_id && sPar.ig_access_token)
+    ? { igUserId: sPar.ig_user_id, accessToken: sPar.ig_access_token, expectedHandle: handle }
+    : null;
+  const dataP = feedAudit.fetchAuditData(handle).catch(() => null);
+  const pageHtmlP = demo.fetchIgProfilePageHtml(handle).catch(() => null);
+  const officialP = credsPar ? igMedia.fetchOfficialMedia(credsPar).catch(() => null) : Promise.resolve(null);
+  const profileApiP = credsPar ? igProfile.fetchIgProfileFull(credsPar).catch(() => null) : Promise.resolve(null);
+  // El snapshot previo se lee UNA vez acá arriba: lo consume la
+  // localización selectiva de homeProfileFromRead (reuso por
+  // shortcode) y la unión de lectura parcial de más abajo.
+  const prevSnap0 = homeSnapshotGet(uid);
+  const prevRecents0 = (prevSnap0 && prevSnap0.payload && Array.isArray(prevSnap0.payload.recents)) ? prevSnap0.payload.recents : [];
+  const data = await dataP;
   // (LOTE TIC-FUENTE) El embed miente para is_verified (false para
   // @posty.communitymanager aunque su página diga true, verificado 1/11):
   // la página del perfil manda cuando se lee con identidad clara; si no,
@@ -30518,7 +30590,7 @@ async function homeProfileReadAndStore(uid, handle) {
   let verifiedSource = 'embed';
   try {
     if (data && data.ok && data.profile) {
-      const pageHtml = await demo.fetchIgProfilePageHtml(handle).catch(() => null);
+      const pageHtml = await pageHtmlP;
       const r = feedAudit.resolveHomeVerified(data.profile.is_verified, pageHtml, handle);
       data.profile.is_verified = r.is_verified;
       verifiedSource = r.source;
@@ -30547,9 +30619,8 @@ async function homeProfileReadAndStore(uid, handle) {
   // (la ventana viva pasa a cubrir todo el feed, así que un borrado
   // viejo también se esconde al abrir, como manda borrado-ig).
   try {
-    const s = getSettings(uid);
-    if (data && data.ok && Array.isArray(data.posts) && s && s.ig_user_id && s.ig_access_token) {
-      const official = await igMedia.fetchOfficialMedia({ igUserId: s.ig_user_id, accessToken: s.ig_access_token, expectedHandle: handle });
+    if (data && data.ok && Array.isArray(data.posts) && credsPar) {
+      const official = await officialP;
       if (Array.isArray(official) && official.length) officialCovers = official;
       if (Array.isArray(official) && official.length) {
         const merged = igMedia.mergeOfficialPosts(data.posts, official);
@@ -30568,7 +30639,7 @@ async function homeProfileReadAndStore(uid, handle) {
       }
     }
   } catch (e) { /* sin media oficial: queda el embed, como hoy */ }
-  const payload = await homeProfileFromRead(handle, data).catch(() => null);
+  const payload = await homeProfileFromRead(handle, data, prevRecents0).catch(() => null);
   if (payload) {
     payload.verified_source = verifiedSource;
     // (REDISEÑO RS-3 · FEED REAL) Perfil REAL por API para la cuenta
@@ -30580,9 +30651,8 @@ async function homeProfileReadAndStore(uid, handle) {
     // refresh existente (TTL 24 h + pull-to-refresh + primera lectura):
     // el valor queda cacheado en el snapshot hasta el próximo refresh.
     try {
-      const s = getSettings(uid);
-      if (payload && s && s.ig_user_id && s.ig_access_token) {
-        const api = await igProfile.fetchIgProfileFull({ igUserId: s.ig_user_id, accessToken: s.ig_access_token, expectedHandle: handle });
+      if (payload && credsPar) {
+        const api = await profileApiP;
         if (api) {
           if (api.pic) payload.pic = api.pic;
           // (LOTE NOMBRE-IG · dueño 23/11 22:03) El nombre del espejo es
@@ -30618,8 +30688,7 @@ async function homeProfileReadAndStore(uid, handle) {
     // miniatura /media caduca a las 72 h); sin src o si falla, se
     // conserva el img previo y se cura en la próxima lectura completa.
     try {
-      const prevSnap = homeSnapshotGet(uid);
-      const prevRecents = (prevSnap && prevSnap.payload && Array.isArray(prevSnap.payload.recents)) ? prevSnap.payload.recents : [];
+      const prevRecents = prevRecents0;
       if (Array.isArray(payload.recents) && typeof payload.posts_count === 'number' && payload.posts_count > 0 && payload.recents.length < payload.posts_count && prevRecents.length) {
         const beforeCodes = new Set(payload.recents.map((r) => r && r.shortcode).filter(Boolean).map(String));
         payload.recents = homeRecentsUnion(payload.recents, payload.posts_count, prevRecents);
@@ -30675,6 +30744,23 @@ async function homeProfileReadAndStore(uid, handle) {
     } catch (e) { /* la portada espejo nunca frena la home */ }
   }
   return payload;
+}
+// (LOTE INICIO-RAPIDO) EL PAYLOAD DEL VEREDICTO, SOLO GRAPH: con las
+// credenciales guardadas de la cuenta conectada, UNA llamada a la API
+// oficial (igMedia.fetchLiveGridData: identidad + conteo + ventana de
+// shortcodes/fechas) arma el payload mínimo { posts_count, recents }
+// que homeLiveGridVerdictFrom ya sabe juzgar. Sin credenciales, sin
+// identidad coincidente o con la API caída -> null y el endpoint cae
+// a sus respaldos de siempre. La lectura completa del snapshot NO
+// pasa por acá: sigue en fondo, con su cadencia.
+async function homeLiveGridGraphPayload(uid, handle) {
+  try {
+    const s = getSettings(uid);
+    if (!s || !s.ig_user_id || !s.ig_access_token) return null;
+    const d = await igMedia.fetchLiveGridData({ igUserId: s.ig_user_id, accessToken: s.ig_access_token, expectedHandle: handle });
+    if (!d || !Array.isArray(d.recents)) return null;
+    return { posts_count: (typeof d.posts_count === 'number' ? d.posts_count : null), recents: d.recents };
+  } catch (e) { return null; }
 }
 function homeProfileRefreshOnce(uid, handle) {
   if (homeSnapInFlight.has(uid)) return homeSnapInFlight.get(uid);
@@ -31113,6 +31199,23 @@ app.get('/api/home/live-grid', requireAuth, async (req, res) => {
     const prof = getProfile(uid) || {};
     const handle = String(prof.ig_username || '').replace(/^@+/, '').trim().toLowerCase();
     if (!handle) return res.json({ ok: true, complete: false, reason: 'no_handle' });
+    // (LOTE INICIO-RAPIDO) PRIMERO, EL VEREDICTO GRAPH: una sola
+    // llamada oficial con el token de la cuenta conectada — sin
+    // scrape público, sin descargas, sin la cadena completa de la
+    // lectura. Si prueba cobertura completa, el veredicto sale de
+    // acá (verdict_source:'graph') y la lectura completa sigue en
+    // fondo para el snapshot, como siempre. Si Graph no responde o
+    // no prueba cobertura, cae a la lectura fresca en carrera y al
+    // respaldo por snapshot, en ese orden: nada de lo que v1539
+    // arregló se pierde.
+    try {
+      const graphPayload = await homeLiveGridGraphPayload(uid, handle);
+      const graphVerdict = homeLiveGridVerdictFrom(graphPayload);
+      if (graphVerdict) {
+        try { homeProfileRefreshOnce(uid, handle); } catch (e) { /* la lectura de fondo es best-effort */ }
+        return res.json({ ok: true, complete: true, shortcodes: graphVerdict.shortcodes, window_oldest: graphVerdict.window_oldest, verdict_source: 'graph' });
+      }
+    } catch (e) { /* sin veredicto Graph: respaldos de siempre */ }
     let payload = null;
     try {
       payload = await Promise.race([
@@ -52516,7 +52619,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1539';
+const BUILD_ID = '20261105-v1541';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
