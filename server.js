@@ -4366,13 +4366,14 @@ function creaMetaDeIdea(uid, idea, estrellaPost, promptTxt) {
 }
 
 async function makeIdeaDraft(uid, idea, opts) {
-  // (LOTE FRENO-CUENTA-PROPIA) BACKSTOP de creación: aunque nazca un
-  // llamador nuevo, la cuenta propia no recibe borradores del
-  // pipeline. Único origen exento: el gesto manual expreso del dueño
-  // (su toque en «Hacelo» sobre una idea suya, que pasa
-  // manualExpreso). La carga por pieza-mano no pasa por acá: usa
+  // (LOTE CASA-AUTOMATICA · v1542) La cuenta propia YA NO frena
+  // acá: por decisión del dueño (2026-12-09, «que corra
+  // automatica») la casa corre como cuenta de cliente y el pipeline
+  // le crea borradores como a cualquier cuenta. El gesto manual
+  // expreso del dueño (su toque en «Hacelo», que pasa
+  // manualExpreso) sigue siendo una vía válida — ya no es la
+  // única. La carga por pieza-mano no pasa por acá: usa
   // crearPosteoRescateTardio.
-  if (!(opts && opts.manualExpreso) && esCuentaPropia(uid)) return { ok: false, reason: 'cuenta_propia' };
   // (v236) FRESCURA: una idea vencida NO se hace, aunque la llamen
   // directo (el endpoint o el admin pasan por acá): su efeméride ya
   // pasó o su TTL expiró. Queda marcada expired y el llamador
@@ -25813,17 +25814,16 @@ async function ensureTodayPost(uid, tz, now) {
           if (fd && fd > hoy && fd <= shiftDays(hoy, 3)) return { ok: false, reason: 'prueba_por_empezar' };
         }
       } catch (e) { /* (CORTE-ASEGURADOR) lectura de prueba ilegible: fail-closed — no se genera */ return { ok: false, reason: 'prueba_ilegible' }; }
-      // (LOTE FRENO-CUENTA-PROPIA) La cuenta propia NO genera: el
-      // freno vive en el paso de generación (no en la entrada) a
-      // propósito — los pasos 1/1.5/2 no crean nada: reusan lo ya
-      // programado o promueven un borrador EXISTENTE (el gesto
-      // deliberado del dueño sobre su propio día sigue mandando,
-      // contrato DESCARTE-TERMINAL), y los frenos de arriba
-      // (day_stops, publishing_stopped, marca de invitado) ya
-      // devolvieron su reason propio. Acá, crear deja de ser opción:
-      // cubre home, ritual y push matutina, que comparten este
-      // asegurador.
-      if (esCuentaPropia(uid)) return { ok: false, reason: 'cuenta_propia' };
+      // (LOTE CASA-AUTOMATICA · v1542) La cuenta propia YA NO
+      // frena en este paso: por decisión del dueño (2026-12-09) la
+      // casa genera como cualquier cuenta de cliente — el paso 3
+      // crea su posteo del día, y los pasos 1/1.5/2 siguen reusando
+      // lo programado o promoviendo un borrador existente, como en
+      // toda cuenta (el gesto deliberado del dueño sobre su propio
+      // día sigue mandando, contrato DESCARTE-TERMINAL). Los frenos
+      // de arriba (day_stops, publishing_stopped, marca de
+      // invitado) no se tocan. Cubre home, ritual y push matutina,
+      // que comparten este asegurador.
       // 3) Nada hoy: generar UNO. Cupo semanal de feed: sin cupo no se
       // genera (límite honesto del plan, igual que /api/ritual/elegir).
       // (LOTE SERIE-FEED-PROPIO) Guarda de generación: si hoy quedó
@@ -27202,6 +27202,18 @@ function pipelineAliveRecently(uid) {
 // EN). Fail-closed: si la identidad no se puede leer, el camino de
 // generación frena igual (mismo criterio que la marca de línea a
 // mano en el asegurador).
+// (LOTE CASA-AUTOMATICA · v1542 · 2026-12-09) REVERSIÓN PARCIAL
+// por decisión del dueño («que corra automatica»): los caminos de
+// creación DIARIA (ensureTodayPost/makeIdeaDraft) y SEMANAL
+// (nextWeekEligible/generateWeekDrafts/autoArmWeek) ya NO
+// consultan esta guarda — la casa genera, se arma y publica como
+// cliente. esCuentaPropia queda viva SOLO para los usos que no
+// son la generación automática: la identidad de las puertas de la
+// casa (Conserje/Venty), la guarda de subir-por-voz, el rebuild
+// tras el vaciado manual, el barrido de alertas de serie, los
+// extras del endpoint manual, el rescate de semanas de invitados
+// y la marca cuentaFrenada que se inyecta a Bandeja/health-plays.
+// El detalle completo vive en la NOTA del lote.
 const HOUSE_IGS = new Set(['posty.communitymanager', 'postycommunitymanager']);
 function igEsDeLaCasa(ig) {
   return HOUSE_IGS.has(String(ig || '').trim().replace(/^@/, '').toLowerCase());
@@ -27219,10 +27231,13 @@ function esCuentaPropia(uid) {
   return duda;
 }
 function nextWeekEligible(uid, weekKey) {
-  // (LOTE FRENO-CUENTA-PROPIA) La cuenta propia nunca es elegible
-  // para el motor semanal: frena en cadena backfillThisWeek,
-  // nextWeekSweep y retrySweepFailures, que consultan esta puerta.
-  if (esCuentaPropia(uid)) return { ok: false, reason: 'cuenta_propia' };
+  // (LOTE CASA-AUTOMATICA · v1542) La cuenta propia YA NO se
+  // excluye: es elegible para el motor semanal como cualquier
+  // cuenta (decisión del dueño 2026-12-09) — backfillThisWeek,
+  // nextWeekSweep y retrySweepFailures, que consultan esta
+  // puerta, la incluyen en cadena. Los demás gates (hold, plan,
+  // actividad, semana ya existente, pipeline vivo) le aplican
+  // igual que a un cliente.
   // (v864, M185-hold) Cuenta en hold: se saltea antes que cualquier otro
   // gate, con razón propia para que el sweep la distinga de 'no_plan'.
   if (userOnHold(uid)) return { ok: false, reason: 'on_hold' };
@@ -27696,14 +27711,12 @@ async function generateWeekDrafts(uid, { weekKey, tag, quiet }) {
     console.log(`[pipeline:${tag}] usuario ${uid}: en hold — no se genera`);
     return { ok: false, reason: 'on_hold', created: 0 };
   }
-  // (LOTE FRENO-CUENTA-PROPIA) Guarda propia a la entrada (defensa en
-  // profundidad: hay llamadores que no pasan por nextWeekEligible,
-  // p. ej. /api/admin/generate-week o el rebuild): la cuenta de la
-  // casa no genera semanas por ningún camino.
-  if (esCuentaPropia(uid)) {
-    console.log(`[pipeline:${tag}] usuario ${uid}: cuenta propia — no se genera`);
-    return { ok: false, reason: 'cuenta_propia', created: 0 };
-  }
+  // (LOTE CASA-AUTOMATICA · v1542) La guarda de cuenta propia que
+  // vivía acá (defensa en profundidad de FRENO-CUENTA-PROPIA) se
+  // levanta: la casa genera semanas por cualquier camino, como un
+  // cliente — también los llamadores que no pasan por
+  // nextWeekEligible (p. ej. /api/admin/generate-week). El gate
+  // de plan de abajo le aplica sin excepciones.
   try {
     let founderGate = false;
     try { founderGate = !!(costs.isFounderEmail && costs.isFounderEmail(uid)); } catch (e) {}
@@ -29687,10 +29700,10 @@ function serieFeedSweep() {
 async function autoArmWeek(uid, tag) {
   try {
     tag = tag || 'auto-arm';
-    // (LOTE FRENO-CUENTA-PROPIA) La cuenta propia no se auto-arma
-    // (ni en login): ni extras ni programación automática — su feed
-    // es línea a mano.
-    if (esCuentaPropia(uid)) { console.log(`[auto-arm:${tag}] usuario ${uid}: cuenta propia — no se arma`); return { ok: false, reason: 'cuenta_propia', scheduled: [] }; }
+    // (LOTE CASA-AUTOMATICA · v1542) La cuenta propia YA NO se
+    // excluye del auto-armado: se arma sola (extras + programación)
+    // como cualquier cuenta de cliente, también en login (decisión
+    // del dueño 2026-12-09, «que corra automatica»).
     // 1) Historias + reels del plan (si el plan los incluye).
     try {
       const { generateWeekExtras } = require('./story-reel');
@@ -52619,7 +52632,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1541';
+const BUILD_ID = '20261105-v1542';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
