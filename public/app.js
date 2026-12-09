@@ -3668,7 +3668,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1543';
+const PZ_BUILD = '20261105-v1544';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -29387,6 +29387,13 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- SCHEDULE: calendario de posteos programados ---------- */
 let SCHED_DAY_OFFSET = 0; // 0 = hoy; navegacion dia por dia
+// (LOTE CONTROL-STORIES v1544) La Agenda suma la vista Historias: el
+// conmutador Semana/Historias vive arriba de la agenda y la vista
+// junta las próximas historias (programadas y borradores) con sus
+// acciones. PZ_STORIES_CACHE guarda la última lista cargada para que
+// las hojas de edición trabajen sobre el dato ya pintado.
+let PZ_STORIES_VIEW = false;
+let PZ_STORIES_CACHE = [];
 /* ---------- Tarjeta de fallidos + "Ya salió" (viven en Schedule) ---------- */
 // Posteos que fallaron al publicar, con botón de reintento (usa /api/posts/:id/publish-now).
 function failedCardHTML(failed) {
@@ -29529,8 +29536,188 @@ function bindFirstWeekRedo() {
     }
   };
 }
+// ---------- (LOTE CONTROL-STORIES v1544) Vista Historias ----------
+// La Agenda suma el conmutador Semana/Historias: la vista junta las
+// próximas historias (programadas y borradores, vía el filtro
+// ?media_type=story) en tarjetas 9:16 con tipo, hora y origen, y las
+// acciones del dueño sobre cada una: editar el texto (la pieza se
+// re-renderiza sobre la misma fila), cambiar la hora, saltear y
+// publicar ahora. Nada de esto toca el feed ni la grilla.
+function pzStoriesEn() { return (typeof ME !== 'undefined' && ME && ME.lang === 'en'); }
+function pzStoriesToggleHTML() {
+  const en = pzStoriesEn();
+  const on = !!PZ_STORIES_VIEW;
+  return `<div style="display:flex;gap:8px;margin:0 0 14px">
+    <button type="button" class="btn ${on ? 'btn-ghost' : 'btn-primary'} btn-sm" onclick="pzSetStoriesView(false)">${en ? 'Week' : 'Semana'}</button>
+    <button type="button" class="btn ${on ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="pzSetStoriesView(true)">${pzIc('story', 14)} ${en ? 'Stories' : 'Historias'}</button>
+  </div>`;
+}
+function pzSetStoriesView(on) { PZ_STORIES_VIEW = !!on; render(); }
+function pzStoryKindLabel(p) {
+  const en = pzStoriesEn();
+  const k = String((p && p.story_kind) || '');
+  const o = String((p && p.story_origin) || '');
+  if (o === 'week') return en ? 'Weekly story' : 'Historia de la semana';
+  if (k === 'poll') return en ? 'Poll' : 'Encuesta';
+  if (k === 'question') return en ? 'Question' : 'Pregunta';
+  if (k === 'countdown') return en ? 'Countdown' : 'Cuenta regresiva';
+  if (k === 'repost') return en ? 'Twin story' : 'Gemela';
+  return en ? 'Story' : 'Historia';
+}
+function pzStoryOriginLabel(p) {
+  const en = pzStoriesEn();
+  const o = String((p && p.story_origin) || '');
+  if (o === 'auto') return en ? 'Automatic' : 'Automática';
+  if (o === 'twin') return en ? 'Twin of a post' : 'Gemela de un posteo';
+  if (o === 'week') return en ? 'From your week' : 'De tu semana';
+  if (o === 'manual') return en ? 'Made by hand' : 'Hecha a mano';
+  return '';
+}
+function pzStoryWhen(p) {
+  const en = pzStoriesEn();
+  if (!p || p.status === 'draft') return en ? 'Draft · no time yet' : 'Borrador · todavía sin horario';
+  if (!p.scheduled_at) return '';
+  const tz = (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.timezone) || 'America/Argentina/Buenos_Aires';
+  const s0 = String(p.scheduled_at);
+  let s = s0.length === 16 ? s0 : s0.replace(' ', 'T');
+  if (s0.length !== 16 && !/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) s += 'Z';
+  const d = new Date(s);
+  if (isNaN(d)) return '';
+  try {
+    return d.toLocaleDateString(en ? 'en-US' : 'es-AR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz })
+      + ' · ' + d.toLocaleTimeString(en ? 'en-US' : 'es-AR', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+  } catch (e) { return ''; }
+}
+function pzStoryCardHTML(p) {
+  const en = pzStoriesEn();
+  const origin = pzStoryOriginLabel(p);
+  const media = p.image_path
+    ? `<img src="${esc(p.image_path)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`
+    : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--dim)">${pzIc('sparkle', 22)}</div>`;
+  return `<div class="card" style="display:flex;gap:14px;padding:14px;margin-bottom:12px;align-items:flex-start">
+    <div style="flex:none;width:76px;height:135px;border-radius:12px;overflow:hidden;background:var(--bg2)">${media}</div>
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span style="font-weight:800;font-size:14.5px">${esc(pzStoryKindLabel(p))}</span>
+        ${origin ? `<span style="font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 8px">${esc(origin)}</span>` : ''}
+      </div>
+      <p style="font-size:13.5px;line-height:1.45;margin:6px 0 4px">${esc(String(p.caption || '').split('\n')[0] || (en ? 'Story' : 'Historia'))}</p>
+      <p style="font-size:12px;color:var(--dim);margin:0 0 10px">${pzIc('clock', 12)} ${esc(pzStoryWhen(p))}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="pzStoryEditOpen(${p.id})">${en ? 'Edit text' : 'Editar texto'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="pzStoryHourOpen(${p.id})">${p.status === 'draft' ? (en ? 'Set time' : 'Poner hora') : (en ? 'Change time' : 'Cambiar hora')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="pzStoryPublishNow(${p.id})">${en ? 'Post now' : 'Publicar ahora'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="pzStorySkip(${p.id})">${en ? 'Skip' : 'Saltear'}</button>
+      </div>
+    </div>
+  </div>`;
+}
+async function pzStoriesViewRender() {
+  const en = pzStoriesEn();
+  let stories = [];
+  try { const r = await api.get('/api/posts?media_type=story'); if (Array.isArray(r)) stories = r; } catch (e) { stories = []; }
+  PZ_STORIES_CACHE = stories;
+  const list = stories.length
+    ? stories.map(pzStoryCardHTML).join('')
+    : `<div class="card" style="text-align:center;padding:24px"><p style="color:var(--mut);font-size:14px;line-height:1.55;margin:0">${en ? 'No stories on their way. When Posty prepares stories for your business, you will see them here before they go out.' : 'No tenés historias en camino. Cuando Posty prepare historias para tu negocio, las vas a ver acá antes de que salgan.'}</p></div>`;
+  return `<div id="schedView" class="sched-wrap">${pzStoriesToggleHTML()}<div>${list}</div></div>`;
+}
+function pzStorySheetClose() { const el = document.getElementById('pzStorySheet'); if (el) el.remove(); }
+function pzStorySheetOpen(html) {
+  pzStorySheetClose();
+  const div = document.createElement('div');
+  div.id = 'pzStorySheet';
+  div.setAttribute('style', 'position:fixed;inset:0;background:rgba(10,30,51,.45);z-index:999;display:flex;align-items:flex-end;justify-content:center');
+  div.innerHTML = `<div style="background:var(--card,#fff);border-radius:18px 18px 0 0;padding:20px;width:100%;max-width:520px;max-height:86vh;overflow:auto">${html}</div>`;
+  div.addEventListener('click', (ev) => { if (ev.target === div) pzStorySheetClose(); });
+  document.body.appendChild(div);
+  return div;
+}
+function pzStoryEditOpen(id) {
+  const en = pzStoriesEn();
+  const p = (PZ_STORIES_CACHE || []).find((x) => x.id === id);
+  if (!p) return;
+  let meta = {}; try { meta = JSON.parse(p.story_meta || '{}') || {}; } catch (e) {}
+  const isTwin = String(p.story_kind || '') === 'repost' && String(p.story_origin || '') !== 'week';
+  const sheet = pzStorySheetOpen(`
+    <h3 style="margin:0 0 6px;font-size:17px">${en ? 'Edit story text' : 'Editar el texto de la historia'}</h3>
+    <p style="color:var(--mut);font-size:12.5px;line-height:1.5;margin:0 0 12px">${isTwin
+      ? (en ? 'This story shares a post just as it is: the text is the hook that goes with it. The image does not change.' : 'Esta historia comparte un posteo tal cual es: el texto es el gancho que la acompaña. La imagen no cambia.')
+      : (en ? 'The story is redrawn with your new text, on the same photo and at the same time.' : 'La historia se vuelve a dibujar con tu texto nuevo, sobre la misma foto y a la misma hora.')}</p>
+    <label style="display:block;font-size:12px;font-weight:700;margin-bottom:6px">${en ? 'Headline' : 'Titular'}</label>
+    <textarea id="pzStoryHeadline" rows="2" maxlength="120" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14.5px">${esc(p.caption || '')}</textarea>
+    ${isTwin ? '' : `<label style="display:block;font-size:12px;font-weight:700;margin:12px 0 6px">${en ? 'Second line (optional)' : 'Segunda línea (opcional)'}</label>
+    <input id="pzStorySub" type="text" maxlength="120" value="${esc(meta.sub || '')}" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14.5px">`}
+    <div id="pzStoryMsg" style="font-size:12.5px;margin-top:10px"></div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button type="button" class="btn btn-primary" id="pzStorySave">${en ? 'Save' : 'Guardar'}</button>
+      <button type="button" class="btn btn-ghost" onclick="pzStorySheetClose()">${en ? 'Cancel' : 'Cancelar'}</button>
+    </div>`);
+  sheet.querySelector('#pzStorySave').onclick = () => pzStoryEditSave(id);
+}
+async function pzStoryEditSave(id) {
+  const en = pzStoriesEn();
+  const head = document.getElementById('pzStoryHeadline');
+  const sub = document.getElementById('pzStorySub');
+  const msg = document.getElementById('pzStoryMsg');
+  const headline = head ? head.value.trim() : '';
+  if (!headline) { if (msg) msg.textContent = en ? 'Write a headline first.' : 'Escribí un titular primero.'; return; }
+  try {
+    const r = await api.post('/api/posts/' + id + '/story-text', { headline, sub: sub ? sub.value.trim() : '' });
+    if (r && r.ok) { pzStorySheetClose(); render(); return; }
+    if (msg) msg.textContent = en ? 'I could not save it. Try again.' : 'No pude guardarlo. Probá de nuevo.';
+  } catch (e) { if (msg) msg.textContent = en ? 'I could not save it. Try again.' : 'No pude guardarlo. Probá de nuevo.'; }
+}
+function pzStoryHourOpen(id) {
+  const en = pzStoriesEn();
+  const p = (PZ_STORIES_CACHE || []).find((x) => x.id === id);
+  if (!p) return;
+  const raw = String(p.scheduled_at || '');
+  const val = raw.length >= 16 ? raw.slice(0, 10) + 'T' + raw.slice(11, 16) : '';
+  const sheet = pzStorySheetOpen(`
+    <h3 style="margin:0 0 6px;font-size:17px">${en ? 'Story time' : 'Hora de la historia'}</h3>
+    <p style="color:var(--mut);font-size:12.5px;line-height:1.5;margin:0 0 12px">${en ? 'Pick the day and time this story goes out.' : 'Elegí el día y la hora en que sale esta historia.'}</p>
+    <input id="pzStoryWhen" type="datetime-local" value="${esc(val)}" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14.5px">
+    <div id="pzStoryMsg" style="font-size:12.5px;margin-top:10px"></div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button type="button" class="btn btn-primary" id="pzStorySave">${en ? 'Save' : 'Guardar'}</button>
+      <button type="button" class="btn btn-ghost" onclick="pzStorySheetClose()">${en ? 'Cancel' : 'Cancelar'}</button>
+    </div>`);
+  sheet.querySelector('#pzStorySave').onclick = () => pzStoryHourSave(id);
+}
+async function pzStoryHourSave(id) {
+  const en = pzStoriesEn();
+  const inp = document.getElementById('pzStoryWhen');
+  const msg = document.getElementById('pzStoryMsg');
+  const v = inp ? inp.value : '';
+  if (!v) { if (msg) msg.textContent = en ? 'Pick a day and time first.' : 'Elegí un día y una hora primero.'; return; }
+  try {
+    const r = await api.post('/api/posts/' + id + '/story-schedule', { scheduled_at: v.replace('T', ' ') + ':00' });
+    if (r && r.ok) { pzStorySheetClose(); render(); return; }
+    if (msg) msg.textContent = en ? 'I could not save it. Try again.' : 'No pude guardarlo. Probá de nuevo.';
+  } catch (e) { if (msg) msg.textContent = en ? 'I could not save it. Try again.' : 'No pude guardarlo. Probá de nuevo.'; }
+}
+async function pzStorySkip(id) {
+  const en = pzStoriesEn();
+  if (!confirm(en ? 'Skip this story? It will not go out.' : '¿Saltear esta historia? No va a salir.')) return;
+  try { await api.patch('/api/posts/' + id, { action: 'cancel' }); } catch (e) { alert(en ? 'I could not skip it.' : 'No pude saltearla.'); return; }
+  render();
+}
+async function pzStoryPublishNow(id) {
+  const en = pzStoriesEn();
+  if (!confirm(en ? 'Post this story now?' : '¿Publicar esta historia ahora?')) return;
+  try {
+    const r = await api.post('/api/posts/' + id + '/publish-now', {});
+    if (r && r.ok) { render(); return; }
+    alert((r && r.message) || (en ? 'I could not post it.' : 'No pude publicarla.'));
+  } catch (e) { alert(en ? 'I could not post it.' : 'No pude publicarla.'); }
+}
+
 async function scheduleView() {
   const tz = (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.timezone) || 'America/Argentina/Buenos_Aires';
+  // (CONTROL-STORIES) Con la vista Historias activa, la Agenda ES la
+  // lista de historias: su propio render, sin tocar el feed.
+  if (PZ_STORIES_VIEW) return pzStoriesViewRender();
   // Datos para la barra XP + revisión (antes en Mi semana).
   // LOTE VELOCIDAD: stats, streak, posts y ensure son independientes:
   // un solo viaje en paralelo en vez de cuatro en serie.
@@ -29727,6 +29914,7 @@ async function scheduleView() {
   // secundarios como filas de una línea — nada compite con el feed.
   return `<div id="schedView" class="sched-wrap">
     ${setupMainHTML()}
+    ${pzStoriesToggleHTML()}
     ${homeWeekBlock}
     ${homeChatBlock}
     <div id="hs-ideas"${IDEAS_PANEL_OPEN ? '' : ' class="ideas-closed"'}></div>

@@ -215,6 +215,12 @@ function ajustesView() {
       <button class="btn btn-ghost" id="btnAutoWeekToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
       <span id="autoWeekStatus" style="font-size:12px;color:var(--dim)"></span>
     </div>
+    <div style="font-weight:800;margin:12px 0 6px">${pzIc('story', 16)} ${ajEn ? 'Automatic stories' : 'Historias automáticas'}</div>
+    <p style="color:var(--mut);font-size:11.5px;margin-bottom:12px">${ajEn ? 'Posty prepares stories for your business and they go out on their own. You see and control each one from Agenda → Stories.' : 'Posty prepara historias para tu negocio y salen solas. Las ves y las controlás una por una desde Agenda → Historias.'}</p>
+    <div style="display:flex;align-items:center;gap:12px">
+      <button class="btn btn-ghost" id="btnStoriesAutoToggle">${ajEn ? 'Loading...' : 'Cargando...'}</button>
+      <span id="storiesAutoStatus" style="font-size:12px;color:var(--dim)"></span>
+    </div>
     <div style="font-weight:800;margin:12px 0 6px">${ajEn ? 'When I upload photos' : 'Cuando subo fotos'}</div>
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <select id="sftDefaultSel" style="font-size:14px;border-radius:10px;padding:9px 12px;border:1px solid rgba(10,30,51,.15);background:#fff;color:#0A1E33;max-width:100%">
@@ -1358,6 +1364,37 @@ function bindSettings() {
       delete btnAw.dataset.busy;
     };
     loadAw();
+  }
+  // --- (LOTE CONTROL-STORIES v1544) Historias automáticas ---
+  const btnSa = $('#btnStoriesAutoToggle');
+  if (btnSa) {
+    let __saOn = null;
+    const loadSa = async () => {
+      try {
+        const r = await api.get('/api/settings/stories-auto');
+        const on = !!(r && r.enabled);
+        __saOn = on;
+        btnSa.innerHTML = on ? (pzIc('checkCircle', 15) + (enB ? ' On' : ' Activado')) : (pzIc('circleEmpty', 15) + (enB ? ' Turn on' : ' Activar'));
+        btnSa.classList.toggle('btn-primary', !on);
+        const pw = r && Number(r.per_week) > 0 ? Number(r.per_week) : 0;
+        const stSa = $('#storiesAutoStatus');
+        if (stSa) stSa.textContent = on
+          ? (enB ? `On: Posty prepares your stories${pw ? ` (up to ${pw} a week on your plan)` : ''} and they go out on their own.` : `Prendidas: Posty prepara tus historias${pw ? ` (hasta ${pw} por semana en tu plan)` : ''} y salen solas.`)
+          : (enB ? 'Off: no automatic stories. The ones you ask for by hand still work.' : 'Apagadas: sin historias automáticas. Las que pidas a mano siguen andando.');
+      } catch (e) { btnSa.textContent = 'Error'; }
+    };
+    btnSa.onclick = async () => {
+      if (btnSa.dataset.busy) return;
+      btnSa.dataset.busy = '1';
+      try {
+        const cur = __saOn === null ? !!(((await api.get('/api/settings/stories-auto')) || {}).enabled) : __saOn;
+        const r2 = await api.post('/api/settings/stories-auto', { enabled: !cur });
+        if (r2 && r2.ok) await loadSa();
+        else alert(enB ? 'I could not change it' : 'No pude cambiarlo');
+      } catch (e) { alert(enB ? 'I could not change it' : 'No pude cambiarlo'); }
+      delete btnSa.dataset.busy;
+    };
+    loadSa();
   }
   // --- SUBIR-FOTO-TODO: default de subir fotos ---
   const sftSel = $('#sftDefaultSel');

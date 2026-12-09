@@ -842,6 +842,12 @@ try { db.exec(`ALTER TABLE settings ADD COLUMN last_ig_user_id TEXT DEFAULT ''`)
 // (Frente 4b) Marca de revocación IG por desautorización de Meta (timestamp + motivo).
 try { db.exec(`ALTER TABLE settings ADD COLUMN ig_revoked_at TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
 try { db.exec(`ALTER TABLE settings ADD COLUMN ig_revoked_reason TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+// (LOTE CONTROL-STORIES v1544) Interruptor de historias automáticas por
+// cuenta: 1 (o NULL/fila vieja sin la columna leída con COALESCE) = el
+// comportamiento de siempre (las automáticas nacen con el autopiloto);
+// 0 = dailyStories y generateWeekExtras no generan historias para la
+// cuenta. Las historias manuales NO se bloquean con este interruptor.
+try { db.exec(`ALTER TABLE settings ADD COLUMN stories_auto INTEGER DEFAULT 1`); } catch (e) { /* ya existe */ }
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS assets (
@@ -1994,6 +2000,16 @@ try { db.exec(`ALTER TABLE posts ADD COLUMN vision_note TEXT DEFAULT ''`); } cat
 // 1 hasta que el cliente las VE en la grilla (la apaga POST
 // /api/posts/:id/visto), nunca por tiempo.
 try { db.exec(`ALTER TABLE posts ADD COLUMN subir_nuevo INTEGER DEFAULT 0`); } catch (e) { /* ya existe */ }
+// (LOTE CONTROL-STORIES v1544) Identidad de las historias en su propia
+// fila: subtipo (poll/question/countdown/repost), origen (auto = las
+// diarias del scheduler · twin = gemela · manual = pedida a mano ·
+// week = extra de la semana) y meta JSON {sub, photo} — lo mínimo para
+// que la vista Historias las nombre y para re-renderizar la MISMA pieza
+// al editar su texto sin duplicarla. Las filas viejas quedan en '' (la
+// vista las muestra como historia sin tipo declarado).
+try { db.exec(`ALTER TABLE posts ADD COLUMN story_kind TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE posts ADD COLUMN story_origin TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
+try { db.exec(`ALTER TABLE posts ADD COLUMN story_meta TEXT DEFAULT ''`); } catch (e) { /* ya existe */ }
 try { db.exec(`ALTER TABLE post_versions ADD COLUMN overlay_text TEXT DEFAULT ''`); } catch (e) { /* ya existe */ } // (CONTENIDO-FOTO) texto sobre la foto en el historial de versiones
 
 // FASE 1 (2026-10-05): una sola escalera de confianza — trust_level 0/1/2.

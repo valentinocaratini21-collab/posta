@@ -7696,6 +7696,33 @@ app.post('/api/settings/auto-week', requireAuth, express.json(), (req, res) => {
   res.json({ ok: true, enabled: on });
 });
 
+// (LOTE CONTROL-STORIES v1544) Interruptor de historias automáticas:
+// settings.stories_auto (default prendido = el comportamiento de
+// siempre, atado al autopiloto). Lo respetan dailyStories y
+// generateWeekExtras; las historias que el cliente pide a mano NO se
+// bloquean. GET devuelve también el cupo semanal del plan.
+function storiesAutoEnabled(uid) {
+  try {
+    const s = db.prepare('SELECT stories_auto FROM settings WHERE user_id = ?').get(uid);
+    return !s || s.stories_auto !== 0;
+  } catch (e) { return true; }
+}
+app.get('/api/settings/stories-auto', requireAuth, (req, res) => {
+  let perWeek = 0;
+  try { perWeek = Number(quotaFor(req.session.userId, 'story').limit) || 0; } catch (e) {}
+  res.json({ ok: true, enabled: storiesAutoEnabled(req.session.userId), per_week: perWeek });
+});
+app.post('/api/settings/stories-auto', requireAuth, express.json(), (req, res) => {
+  const uid = req.session.userId;
+  const on = !!((req.body || {}).enabled);
+  try {
+    const r = db.prepare('UPDATE settings SET stories_auto = ? WHERE user_id = ?').run(on ? 1 : 0, uid);
+    if (!r.changes) db.prepare('INSERT INTO settings (user_id, stories_auto) VALUES (?, ?)').run(uid, on ? 1 : 0);
+  } catch (e) { return res.status(500).json({ ok: false, error: 'no_se_pudo_guardar' }); }
+  console.log(`[stories-auto] usuario ${uid} ${on ? 'ACTIVÓ' : 'apagó'} las historias automáticas`);
+  res.json({ ok: true, enabled: on });
+});
+
 // 🎵 (LOTE RITMO-DE-POSTEOS) Ritmo de posteos de Ajustes: los días de la
 // semana en que el negocio postea (Lun..Dom), elegidos por el dueño.
 // GET devuelve el ritmo vigente (sin elección guardada: los 7 días).
@@ -24040,8 +24067,16 @@ app.get('/api/posts', requireAuth, (req, res) => {
   const { status } = req.query;
   const join = 'LEFT JOIN post_signals s ON s.user_id = p.user_id AND s.post_id = p.id LEFT JOIN post_metrics pm ON pm.post_id = p.id';
   const vis = `AND COALESCE(p.needs_review, 0) = 0`; // "rueditas": en revisión no se muestra
+  // (LOTE CONTROL-STORIES v1544) Filtro opt-in de la vista Historias:
+  // ?media_type=story devuelve SOLO las historias visibles del usuario
+  // (borradores y programadas, fuera de revisión), ordenadas por
+  // salida — el borrador sin fecha va al final. Sin el parámetro, la
+  // respuesta de este endpoint es la de siempre.
+  const soloStories = String(req.query.media_type || '') === 'story';
   let rows;
-  if (status) {
+  if (soloStories) {
+    rows = db.prepare(`SELECT p.*, s.client_signal AS signal, pm.likes AS likes, pm.comments AS comments_count FROM posts p ${join} WHERE p.user_id = ? AND p.media_type = 'story' AND p.status IN ('draft','scheduled') ${vis} ORDER BY (p.scheduled_at IS NULL) ASC, p.scheduled_at ASC, p.id ASC`).all(req.session.userId);
+  } else if (status) {
     rows = db.prepare(`SELECT p.*, s.client_signal AS signal, pm.likes AS likes, pm.comments AS comments_count FROM posts p ${join} WHERE p.user_id = ? AND p.status = ? ${vis} ORDER BY p.scheduled_at ASC, p.created_at DESC`).all(req.session.userId, status);
   } else {
     rows = db.prepare(`SELECT p.*, s.client_signal AS signal, pm.likes AS likes, pm.comments AS comments_count FROM posts p ${join} WHERE p.user_id = ? ${vis} ORDER BY p.created_at DESC LIMIT 500`).all(req.session.userId);
@@ -24056,7 +24091,7 @@ app.get('/api/posts', requireAuth, (req, res) => {
   // de la consulta de publicados — la misma semántica que
   // hfMergePostsAll. Sin el flag, la respuesta es la de siempre y
   // ningún otro consumidor cambia.
-  if (!status && String(req.query.with_published || '') === '1') {
+  if (!soloStories && !status && String(req.query.with_published || '') === '1') {
     try {
       const pubRows = db.prepare(`SELECT p.*, s.client_signal AS signal, pm.likes AS likes, pm.comments AS comments_count FROM posts p ${join} WHERE p.user_id = ? AND p.status = 'published' ${vis} ORDER BY p.scheduled_at ASC, p.created_at DESC`).all(req.session.userId);
       const seenIds = new Set(rows.map((r) => r && r.id));
@@ -41645,6 +41680,99 @@ app.post('/api/story-generate', requireAuth, requireTrialValid, express.json(), 
   }
 });
 
+// (LOTE CONTROL-STORIES v1544) Editar el texto de una historia SOBRE
+// LA MISMA FILA: la vista Historias manda titular/sub nuevos y la
+// pieza se re-renderiza con la misma foto — nunca nace una fila nueva
+// ni se mueve el horario. El motor depende de cómo nació la pieza:
+//  · gemela (repost de stories.js): su texto NO va dibujado (regla
+//    HISTORIA-GEMELA-CONTENIDA 1/12) — editar es cambiar el gancho
+//    del caption; la imagen no se toca.
+//  · extra de semana (origen week): se re-renderiza con SU motor
+//    (story-reel.makeStoryImage) sobre la foto fuente de la meta.
+//  · el resto (poll/question/countdown de stories.js): re-render con
+//    renderStoryPng sobre la foto de la meta y la marca del cliente.
+app.post('/api/posts/:id/story-text', requireAuth, requireTrialValid, express.json(), async (req, res) => {
+  try {
+    const uid = req.session.userId;
+    const post = db.prepare('SELECT * FROM posts WHERE id = ? AND user_id = ?').get(req.params.id, uid);
+    if (!post) return res.status(404).json({ ok: false, error: 'Post no encontrado' });
+    if (String(post.media_type || '') !== 'story') return res.status(400).json({ ok: false, error: 'no_es_historia' });
+    if (!['draft', 'scheduled'].includes(post.status)) return res.status(400).json({ ok: false, error: 'no_editable' });
+    if (post.needs_review) return res.status(403).json({ error: 'in_review', message: 'Este posteo está en revisión ✨ Te aviso cuando esté listo.' });
+    const headline = String((req.body || {}).headline || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const sub = String((req.body || {}).sub || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!headline) return res.status(400).json({ ok: false, error: 'sin_texto' });
+    const kind = String(post.story_kind || '');
+    const origin = String(post.story_origin || '');
+    let meta = {};
+    try { meta = JSON.parse(post.story_meta || '{}') || {}; } catch (e) {}
+    const fotoAbsDe = (rel) => {
+      const r = String(rel || '');
+      if (!r) return null;
+      return r.startsWith('/media/') ? path.join(MEDIA_DIR, path.basename(r)) : r;
+    };
+    if (kind === 'repost' && origin !== 'week') {
+      db.prepare('UPDATE posts SET caption = ? WHERE id = ?').run(headline, post.id);
+      return res.json({ ok: true, id: post.id, caption: headline, image_path: post.image_path, rerender: false });
+    }
+    if (origin === 'week') {
+      const srcAbs = fotoAbsDe(meta.photo);
+      if (!srcAbs || !fs.existsSync(srcAbs)) return res.status(409).json({ ok: false, error: 'sin_foto_fuente' });
+      const SR = require('./story-reel');
+      const name = `story-${uid}-edit-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
+      await SR.makeStoryImage({ srcFile: photoCliente.resolveStoryPhoto(MEDIA_DIR, srcAbs), caption: headline, outFile: path.join(MEDIA_DIR, name) });
+      db.prepare('UPDATE posts SET image_path = ?, caption = ? WHERE id = ?').run('/media/' + name, headline, post.id);
+      return res.json({ ok: true, id: post.id, caption: headline, image_path: '/media/' + name, rerender: true });
+    }
+    const S = require('./stories');
+    const profile = getProfile(uid) || {};
+    const brand = {
+      business: profile.business_name || '', bgHex: primaryBrandHex(uid) || '#0A1E33', textHex: '#FFFFFF',
+      logoAbs: (() => { try { return logoAbsPath(uid); } catch (e) { return null; } })(),
+    };
+    const photoAbs = fotoAbsDe(meta.photo);
+    const newPath = S.renderStoryPng({
+      headline, sub, business: brand.business, bgHex: brand.bgHex, textHex: brand.textHex,
+      logoAbs: brand.logoAbs, photoAbs: photoAbs && fs.existsSync(photoAbs) ? photoAbs : null,
+      outDir: MEDIA_DIR, band: 'auto', meta: {},
+    });
+    try {
+      db.prepare('UPDATE posts SET image_path = ?, caption = ?, story_meta = ? WHERE id = ?')
+        .run(newPath, headline, JSON.stringify({ sub, photo: meta.photo || '' }), post.id);
+    } catch (e) {
+      db.prepare('UPDATE posts SET image_path = ?, caption = ? WHERE id = ?').run(newPath, headline, post.id);
+    }
+    res.json({ ok: true, id: post.id, caption: headline, image_path: newPath, rerender: true });
+  } catch (e) {
+    console.error('[story-text]', e.message);
+    res.status(502).json({ ok: false, error: String(e.message || 'No se pudo editar la historia').slice(0, 200) });
+  }
+});
+
+// (LOTE CONTROL-STORIES v1544) Cambiar la hora de una historia. La
+// vía genérica (PATCH /api/posts/:id sin acción) trae las reglas del
+// FEED: scheduleDayTaken reubicaría la historia a OTRO día si ese día
+// ya hay otra historia (las diarias salen de a dos), y el freno de
+// captions duplicados la bloquea cuando comparte texto con su posteo
+// fuente (la extra de semana nace con el caption del posteo). Las
+// historias tienen su propio carril — así lo declara el propio PATCH
+// al cancelar/borrar — así que esta puerta mueve SOLO la hora de la
+// fila: sin reubicar, sin cobrar cupo y sin freno de duplicados. Un
+// borrador que recibe hora queda programado, como en todo el producto.
+app.post('/api/posts/:id/story-schedule', requireAuth, requireTrialValid, express.json(), (req, res) => {
+  const uid = req.session.userId;
+  const post = db.prepare('SELECT * FROM posts WHERE id = ? AND user_id = ?').get(req.params.id, uid);
+  if (!post) return res.status(404).json({ ok: false, error: 'Post no encontrado' });
+  if (String(post.media_type || '') !== 'story') return res.status(400).json({ ok: false, error: 'no_es_historia' });
+  if (!['draft', 'scheduled'].includes(post.status)) return res.status(400).json({ ok: false, error: 'no_editable' });
+  if (post.needs_review) return res.status(403).json({ error: 'in_review', message: 'Este posteo está en revisión ✨ Te aviso cuando esté listo.' });
+  const when = String((req.body || {}).scheduled_at || '').trim().replace('T', ' ');
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(when)) return res.status(400).json({ ok: false, error: 'fecha_invalida' });
+  const iso = when.length === 16 ? when + ':00' : when;
+  db.prepare(`UPDATE posts SET scheduled_at = ?, status = 'scheduled', error = '' WHERE id = ?`).run(iso, post.id);
+  res.json({ ok: true, id: post.id, scheduled_at: iso });
+});
+
 // Community: cola de aprobación de respuestas a comentarios.
 // NUNCA se envía sin aprobación explícita del cliente.
 // (2026-10-21) Gate de plan Total en toda la cola, como el resto de atención.
@@ -52632,7 +52760,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1543';
+const BUILD_ID = '20261105-v1544';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

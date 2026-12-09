@@ -230,7 +230,7 @@ function createTwinStory({ db, post, brand, mediaDir, postImageAbs = null, sched
   const out = generateStory({
     db, uid, type: 'repost',
     ctx: { postHeadline: chk.headline, postImageAbs, avatarProtagonist },
-    brand, mediaDir, scheduleAt,
+    brand, mediaDir, scheduleAt, origin: 'twin',
   });
   return { status: 'created', id: out.id, path: out.path, headline: chk.headline, band: out.band || null, medallion: !avatarProtagonist };
 }
@@ -276,11 +276,17 @@ function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, phot
 }
 
 // ---------------------------------------------------------------------------
-// generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt })
+// generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt, origin })
 // brand: { business, bgHex, textHex, logoAbs }. Crea el post (draft o
 // scheduled) con media_type='story'. Devuelve { id, path }.
+// (CONTROL-STORIES v1544) La fila nace con su identidad: story_kind =
+// el tipo, story_origin = quién la pidió (auto/twin/manual/week) y
+// story_meta = { sub, photo } — lo que la vista Historias necesita para
+// nombrarla y lo que /story-text necesita para re-renderizar la MISMA
+// pieza al editar su texto. origin default 'manual' (las vías a mano:
+// /api/story-generate, serie, stock, estreno).
 // ---------------------------------------------------------------------------
-function generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt = null }) {
+function generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt = null, origin = 'manual' }) {
   if (!STORY_TYPES.includes(type)) throw new Error('tipo de story inválido: ' + type);
   const content = buildStoryContent(type, ctx);
   if (!content) throw new Error(`sin contenido para story '${type}' (faltan datos)`);
@@ -334,10 +340,28 @@ function generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt = null 
     fit: isRepost ? 'contain' : undefined,
   });
   const status = scheduleAt ? 'scheduled' : 'draft';
-  const r = db.prepare(
-    `INSERT INTO posts (user_id, image_path, caption, hashtags, scheduled_at, status, media_type, tipo)
-     VALUES (?,?,?,?,?,?, 'story', 'story')`
-  ).run(uid, mediaPath, content.headline, '', scheduleAt || null, status);
+  // (CONTROL-STORIES) La foto que usó el render queda nombrada en la
+  // meta por su ruta absoluta en el servidor (la de stock vive en la
+  // biblioteca, la de la gemela en el MEDIA_DIR): al editar el texto,
+  // el servidor re-renderiza sobre la misma foto.
+  const storyMeta = JSON.stringify({
+    sub: content.sub || '',
+    photo: photoAbs || '',
+  });
+  let r;
+  try {
+    r = db.prepare(
+      `INSERT INTO posts (user_id, image_path, caption, hashtags, scheduled_at, status, media_type, tipo, story_kind, story_origin, story_meta)
+       VALUES (?,?,?,?,?,?, 'story', 'story', ?, ?, ?)`
+    ).run(uid, mediaPath, content.headline, '', scheduleAt || null, status, type, origin || 'manual', storyMeta);
+  } catch (e) {
+    // DB sin las columnas del lote (esquemas mínimos de tests viejos):
+    // la historia nace como siempre, sin identidad declarada.
+    r = db.prepare(
+      `INSERT INTO posts (user_id, image_path, caption, hashtags, scheduled_at, status, media_type, tipo)
+       VALUES (?,?,?,?,?,?, 'story', 'story')`
+    ).run(uid, mediaPath, content.headline, '', scheduleAt || null, status);
+  }
   return { id: Number(r.lastInsertRowid), path: mediaPath, band: meta.band || null, medallion: isRepost ? false : !suppressLogo };
 }
 
@@ -357,14 +381,20 @@ async function dailyStories(db, deps) {
   }
   let users = [];
   try {
-    users = db.prepare(
+    // (CONTROL-STORIES v1544) El interruptor del cliente manda: con
+    // settings.stories_auto en 0 la cuenta queda FUERA de la selección
+    // (COALESCE: fila sin el dato = prendido, el comportamiento de
+    // siempre). Si la DB no conoce la columna (esquema mínimo viejo),
+    // la selección cae a la de siempre sin el gate — jamás al revés.
+    const usersSql = (conGate) =>
       `SELECT DISTINCT p.user_id AS id, u.lang AS lang FROM posts p
        JOIN settings s ON s.user_id = p.user_id
        JOIN users u ON u.id = p.user_id
        WHERE p.media_type = 'image' AND p.status IN ('published','scheduled')
          AND s.ig_user_id IS NOT NULL AND s.ig_user_id != ''
-         AND COALESCE(u.autopilot_enabled, 0) = 1`
-    ).all();
+         AND COALESCE(u.autopilot_enabled, 0) = 1${conGate ? '\n         AND COALESCE(s.stories_auto, 1) != 0' : ''}`;
+    try { users = db.prepare(usersSql(true)).all(); }
+    catch (e) { users = db.prepare(usersSql(false)).all(); }
     // Las historias diarias nacen PROGRAMADAS (se publican sin revisión):
     // eso ES piloto automático — solo para cuentas que lo activaron. Sin
     // esta puerta, cualquier cuenta conectada recibía historias solas
@@ -393,7 +423,7 @@ async function dailyStories(db, deps) {
       for (const t of types.slice(0, STORIES_PER_DAY - nToday)) {
         try {
           const scheduleAt = `${today} ${hours[out.generated % hours.length]}:00`;
-          generateStory({ db, uid, type: t, ctx, brand, mediaDir, scheduleAt });
+          generateStory({ db, uid, type: t, ctx, brand, mediaDir, scheduleAt, origin: 'auto' });
           out.generated++;
         } catch (e) { /* sin contenido para este tipo: se prueba el siguiente */ }
       }

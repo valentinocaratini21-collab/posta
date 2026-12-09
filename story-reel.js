@@ -290,7 +290,16 @@ function localFile(mediaDir, imagePath) {
 async function generateWeekExtras({ db, uid, weekKey, tag, mediaDir, feedDrafts, needsReview, minReels }) {
   const u = db.prepare('SELECT plan, plan_status FROM users WHERE id = ?').get(uid) || {};
   const plan = getPlan(u.plan_status === 'active' ? u.plan : TRIAL_PLAN);
-  const nStories = Number(plan.storiesPerWeek) || 0;
+  let nStories = Number(plan.storiesPerWeek) || 0;
+  // (LOTE CONTROL-STORIES v1544) El interruptor del cliente manda
+  // también acá: con settings.stories_auto en 0 no nace ninguna
+  // historia extra de semana (los reels siguen su curso, no es su
+  // interruptor). Sin fila o sin la columna, el comportamiento es el
+  // de siempre (prendido).
+  try {
+    const sAuto = db.prepare('SELECT stories_auto FROM settings WHERE user_id = ?').get(uid);
+    if (sAuto && Number(sAuto.stories_auto) === 0) nStories = 0;
+  } catch (e) {}
   // (LOTE FORMATO-SEMANA) Piso de reels por el formato de la marca: solo
   // lo pasa el planificador semanal cuando el feed del negocio es de
   // reels (minReelsMarcaSemana en server.js). Los demás llamadores no lo
@@ -398,9 +407,17 @@ async function generateWeekExtras({ db, uid, weekKey, tag, mediaDir, feedDrafts,
       const name = `story-${uid}-${weekKey}-${i + 1}-${crypto.randomBytes(3).toString('hex')}.jpg`;
       const outFile = path.join(mediaDir, name);
       await makeStoryImage({ srcFile: src, caption: post.caption, outFile });
-      ins.run(uid, `/media/${name}`, post.caption || '', post.hashtags || '', 'story',
+      const insInfo = ins.run(uid, `/media/${name}`, post.caption || '', post.hashtags || '', 'story',
         post.source_topic || '', post.source_angle || '', post.tipo || '',
         'Historia automática de la semana', weekKey, rev);
+      // (CONTROL-STORIES) La extra nace con su identidad (kind repost:
+      // espeja un posteo de la semana; origen week) y la foto fuente en
+      // la meta: es lo que /story-text usa para re-renderizarla con el
+      // mismo motor (makeStoryImage) si el cliente edita su texto.
+      try {
+        db.prepare(`UPDATE posts SET story_kind = 'repost', story_origin = 'week', story_meta = ? WHERE id = ?`)
+          .run(JSON.stringify({ sub: '', photo: post.image_path || '' }), Number(insInfo.lastInsertRowid));
+      } catch (e) { /* sin columnas del lote: la extra nace como siempre */ }
       stories++;
     } catch (e) {
       console.error(`[extras:${tag}] historia ${i + 1} falló:`, e.message);
