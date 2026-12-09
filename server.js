@@ -7723,6 +7723,49 @@ app.post('/api/settings/stories-auto', requireAuth, express.json(), (req, res) =
   res.json({ ok: true, enabled: on });
 });
 
+// (LOTE LINK-STORIES v1545) El link de las historias del negocio: vive
+// en el fundamento (business_dna.dna_json: story_link_url +
+// story_link_label), un solo link por negocio, con merge sobre el ADN
+// (nunca pisa el resto). Al leer, si el negocio todavía no cargó su link
+// de historias, se precarga la URL de su web (website_url).
+// LINK EN BIO — VERIFICADO al construir contra la doc oficial de Meta:
+// el nodo IG User de la Graph API es de SOLO LECTURA para los campos de
+// perfil (biography y website se leen, no se escriben; no existe API
+// oficial para fijar el link de la bio). Por eso el producto dibuja el
+// link en la historia con la línea «link en la bio» y la pantalla de
+// Ajustes documenta el paso manual (Instagram → Editar perfil →
+// Enlaces). Ningún copy dice que la pastilla es tappable: la línea
+// honesta es «el link se ve en la historia y vive en tu bio».
+function storyLinkOf(uid) {
+  let url = '', label = '', website = '';
+  try {
+    const dna = readDna(uid);
+    url = String(dna.story_link_url || '').trim();
+    label = String(dna.story_link_label || '').trim();
+    website = String(dna.website_url || '').trim();
+  } catch (e) {}
+  return { url: url || website, label, from_website: !url && !!website };
+}
+app.get('/api/settings/story-link', requireAuth, (req, res) => {
+  res.json({ ok: true, ...storyLinkOf(req.session.userId) });
+});
+app.post('/api/settings/story-link', requireAuth, express.json(), (req, res) => {
+  const uid = req.session.userId;
+  const url = String((req.body || {}).url || '').trim().slice(0, 500);
+  const label = String((req.body || {}).label || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  if (url && !/^https?:\/\/[^\s]+\.[^\s]+/i.test(url)) {
+    return res.status(400).json({ ok: false, error: 'url_invalida' });
+  }
+  try {
+    const dna = readDna(uid);
+    dna.story_link_url = url;
+    dna.story_link_label = label;
+    writeDna(uid, dna);
+  } catch (e) { return res.status(500).json({ ok: false, error: 'no_se_pudo_guardar' }); }
+  console.log(`[story-link] usuario ${uid} guardó su link de historias (${label || 'sin texto'})`);
+  res.json({ ok: true, url, label });
+});
+
 // 🎵 (LOTE RITMO-DE-POSTEOS) Ritmo de posteos de Ajustes: los días de la
 // semana en que el negocio postea (Lun..Dom), elegidos por el dueño.
 // GET devuelve el ritmo vigente (sin elección guardada: los 7 días).
@@ -41671,7 +41714,10 @@ app.post('/api/story-generate', requireAuth, requireTrialValid, express.json(), 
         if (abs && fs.existsSync(abs)) postImageAbs = abs;
       }
     } catch (e) {}
-    const ctx = { business, postCaption, postHeadline, postImageAbs, pollA, pollB, question, promoTitle, eventDate, lang: langOfUser(uid) };
+    // (LINK-STORIES) El link del fundamento entra al ctx: la gemela y
+    // la cuenta regresiva lo dibujan como pastilla.
+    const sl = storyLinkOf(uid);
+    const ctx = { business, postCaption, postHeadline, postImageAbs, pollA, pollB, question, promoTitle, eventDate, lang: langOfUser(uid), linkUrl: sl.url, linkLabel: sl.label };
     const out = S.generateStory({ db, uid, type, ctx, brand, mediaDir: MEDIA_DIR, scheduleAt: null });
     res.json({ ok: true, id: out.id, path: out.path, type });
   } catch (e) {
@@ -41720,7 +41766,10 @@ app.post('/api/posts/:id/story-text', requireAuth, requireTrialValid, express.js
       if (!srcAbs || !fs.existsSync(srcAbs)) return res.status(409).json({ ok: false, error: 'sin_foto_fuente' });
       const SR = require('./story-reel');
       const name = `story-${uid}-edit-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.jpg`;
-      await SR.makeStoryImage({ srcFile: photoCliente.resolveStoryPhoto(MEDIA_DIR, srcAbs), caption: headline, outFile: path.join(MEDIA_DIR, name) });
+      // (LINK-STORIES) La extra re-renderizada conserva la pastilla del
+      // link si el negocio lo tiene cargado en el fundamento.
+      const slW = storyLinkOf(uid);
+      await SR.makeStoryImage({ srcFile: photoCliente.resolveStoryPhoto(MEDIA_DIR, srcAbs), caption: headline, outFile: path.join(MEDIA_DIR, name), linkLabel: slW.label, linkHint: slW.label ? (langOfUser(uid) === 'en' ? 'link in bio' : 'link en la bio') : '' });
       db.prepare('UPDATE posts SET image_path = ?, caption = ? WHERE id = ?').run('/media/' + name, headline, post.id);
       return res.json({ ok: true, id: post.id, caption: headline, image_path: '/media/' + name, rerender: true });
     }
@@ -41731,10 +41780,15 @@ app.post('/api/posts/:id/story-text', requireAuth, requireTrialValid, express.js
       logoAbs: (() => { try { return logoAbsPath(uid); } catch (e) { return null; } })(),
     };
     const photoAbs = fotoAbsDe(meta.photo);
+    // (LINK-STORIES) Al re-renderizar, la pastilla vuelve solo si el
+    // tipo la lleva (cuenta regresiva; poll/question no, por diseño).
+    const slG = storyLinkOf(uid);
     const newPath = S.renderStoryPng({
       headline, sub, business: brand.business, bgHex: brand.bgHex, textHex: brand.textHex,
       logoAbs: brand.logoAbs, photoAbs: photoAbs && fs.existsSync(photoAbs) ? photoAbs : null,
       outDir: MEDIA_DIR, band: 'auto', meta: {},
+      linkLabel: kind === 'countdown' ? slG.label : '',
+      linkHint: kind === 'countdown' && slG.label ? (langOfUser(uid) === 'en' ? 'link in bio' : 'link en la bio') : '',
     });
     try {
       db.prepare('UPDATE posts SET image_path = ?, caption = ?, story_meta = ? WHERE id = ?')
@@ -52760,7 +52814,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1544';
+const BUILD_ID = '20261105-v1545';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

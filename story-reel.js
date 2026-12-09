@@ -61,7 +61,22 @@ function captionLines(t) {
 
 // Historia 1080×1920: la imagen del posteo centrada sobre un fondo difuminado
 // de sí misma + el caption abajo con caja. Se ve como una historia real.
-async function makeStoryImage({ srcFile, caption, outFile }) {
+// (LINK-STORIES v1545) Dimensiones de la fuente para calcular el
+// margen libre de la composición (foto contenida sobre fondo blur).
+// Fail-soft: sin ffprobe se asume el 4:5 del feed.
+function probeImageDims(file) {
+  return new Promise((resolve) => {
+    execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file],
+      { timeout: 15000 }, (err, stdout) => {
+        if (err) return resolve(null);
+        const p = String(stdout || '').trim().split(',');
+        const w = parseInt(p[0], 10), h = parseInt(p[1], 10);
+        resolve(w > 0 && h > 0 ? { w, h } : null);
+      });
+  });
+}
+
+async function makeStoryImage({ srcFile, caption, outFile, linkLabel, linkHint }) {
   if (!ffmpegAvailable()) throw new Error('ffmpeg no disponible');
   if (!fs.existsSync(srcFile)) throw new Error('no existe imagen fuente: ' + srcFile);
   const FONT = resolveFont();
@@ -73,17 +88,53 @@ async function makeStoryImage({ srcFile, caption, outFile }) {
     const dt = (txtFile, y) =>
       `drawtext=fontfile=${FONT}:textfile='${txtFile}':fontsize=54:fontcolor=white:` +
       `box=1:boxcolor=black@0.55:boxborderw=28:x=(w-text_w)/2:y=${y}`;
+    const escTxt = (s) => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'").replace(/%/g, '\\%');
     const txtFiles = lines.map((ln, i) => {
       const f = path.join(tmpDir, `cap${i}.txt`);
-      fs.writeFileSync(f, ln.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'").replace(/%/g, '\\%'));
+      fs.writeFileSync(f, escTxt(ln));
       return f;
     });
     const textVf = txtFiles.map((f, i) => dt(f, i === 0 ? (txtFiles.length === 1 ? 'h-330' : 'h-420') : 'h-330')).join(',');
+    // (LINK-STORIES v1545) Pastilla del link en el MARGEN SUPERIOR libre
+    // (el caption vive abajo): caja oscura + eslabones + label en
+    // mayúsculas + la línea honesta. Si el margen no la admite
+    // (≥150 px y entra el bloque), la historia sale sin pastilla.
+    let pillVf = '';
+    const label = String(linkLabel || '').trim().toUpperCase();
+    if (label) {
+      try {
+        const dims = (await probeImageDims(srcFile)) || { w: 1080, h: 1350 };
+        const fgH = Math.min(SH, Math.round(SW * dims.h / dims.w));
+        const topMargin = Math.floor((SH - fgH) / 2);
+        const PILL_H = 92;
+        const blockH = PILL_H + (linkHint ? 62 : 0);
+        if (topMargin >= 150 && blockH <= topMargin) {
+          const pillY = Math.floor((topMargin - blockH) / 2);
+          const boxW = Math.min(920, 118 + label.length * 31 + 44);
+          const boxX = Math.floor((SW - boxW) / 2);
+          const lf = path.join(tmpDir, 'link.txt');
+          fs.writeFileSync(lf, escTxt(label));
+          const parts = [
+            `drawbox=x=${boxX}:y=${pillY}:w=${boxW}:h=${PILL_H}:color=black@0.85:t=fill`,
+            `drawbox=x=${boxX + 30}:y=${pillY + 31}:w=56:h=30:color=white:t=5`,
+            `drawbox=x=${boxX + 58}:y=${pillY + 31}:w=56:h=30:color=white:t=5`,
+            `drawtext=fontfile=${FONT}:textfile='${lf}':fontsize=52:fontcolor=white:x=${boxX + 118}:y=${pillY + 20}`,
+          ];
+          if (linkHint) {
+            const hf = path.join(tmpDir, 'hint.txt');
+            fs.writeFileSync(hf, escTxt(String(linkHint)));
+            parts.push(`drawtext=fontfile=${FONT}:textfile='${hf}':fontsize=40:fontcolor=white:x=(w-text_w)/2:y=${pillY + PILL_H + 14}`);
+          }
+          pillVf = parts.join(',');
+        }
+      } catch (e) { pillVf = ''; }
+    }
     const vf =
       `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH},gblur=sigma=45[bg];` +
       `[0:v]scale=${SW}:-2[fg];` +
       `[bg][fg]overlay=(W-w)/2:(H-h)/2` +
-      (textVf ? ',' + textVf : '');
+      (textVf ? ',' + textVf : '') +
+      (pillVf ? ',' + pillVf : '');
     await runFfmpeg([
       '-i', srcFile,
       '-filter_complex', vf,
@@ -394,6 +445,20 @@ async function generateWeekExtras({ db, uid, weekKey, tag, mediaDir, feedDrafts,
     }
   }
 
+  // (LINK-STORIES v1545) El link del negocio sale del fundamento: las
+  // extras son historias gemelas (repost) y llevan la pastilla si el
+  // negocio cargó su link en Ajustes.
+  let linkLabel = '', linkHint = '';
+  try {
+    const dr = db.prepare('SELECT dna_json FROM business_dna WHERE user_id = ?').get(uid);
+    const dna = dr && dr.dna_json ? JSON.parse(dr.dna_json) : {};
+    linkLabel = String(dna.story_link_label || '').trim();
+    if (linkLabel) {
+      const u = db.prepare('SELECT lang FROM users WHERE id = ?').get(uid) || {};
+      linkHint = u.lang === 'en' ? 'link in bio' : 'link en la bio';
+    }
+  } catch (e) {}
+
   // Historias: round-robin sobre los posteos (cada historia usa otro posteo).
   for (let i = have.story; i < nStories; i++) {
     const post = feed[i % feed.length];
@@ -406,7 +471,7 @@ async function generateWeekExtras({ db, uid, weekKey, tag, mediaDir, feedDrafts,
       if (src) src = photoCliente.resolveStoryPhoto(mediaDir, src);
       const name = `story-${uid}-${weekKey}-${i + 1}-${crypto.randomBytes(3).toString('hex')}.jpg`;
       const outFile = path.join(mediaDir, name);
-      await makeStoryImage({ srcFile: src, caption: post.caption, outFile });
+      await makeStoryImage({ srcFile: src, caption: post.caption, outFile, linkLabel, linkHint });
       const insInfo = ins.run(uid, `/media/${name}`, post.caption || '', post.hashtags || '', 'story',
         post.source_topic || '', post.source_angle || '', post.tipo || '',
         'Historia automática de la semana', weekKey, rev);

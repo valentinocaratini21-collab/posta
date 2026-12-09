@@ -1632,6 +1632,15 @@ function proStoryDeps(db) {
           if (abs && fs.existsSync(abs)) ctx.postImageAbs = abs;
         }
       } catch (e) {}
+      // (LINK-STORIES v1545) El link de las historias sale del
+      // fundamento: la gemela diaria y la cuenta regresiva lo dibujan
+      // como pastilla (stories.js lo pasa solo en esos dos tipos).
+      try {
+        const dr = db.prepare('SELECT dna_json FROM business_dna WHERE user_id = ?').get(uid);
+        const dna = dr && dr.dna_json ? JSON.parse(dr.dna_json) : {};
+        ctx.linkUrl = String(dna.story_link_url || dna.website_url || '').trim();
+        ctx.linkLabel = String(dna.story_link_label || '').trim();
+      } catch (e) {}
       return ctx;
     },
   };

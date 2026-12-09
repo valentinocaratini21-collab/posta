@@ -248,7 +248,7 @@ function daysUntil(ymd) {
 // renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, photoAbs, outDir })
 // → '/media/xxx.png' (1080×1920). Lanza si PIL/python falla (no silencioso).
 // ---------------------------------------------------------------------------
-function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, photoAbs, outDir, band, meta, fit }) {
+function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, photoAbs, outDir, band, meta, fit, linkLabel, linkHint }) {
   const out = path.join(outDir, `story-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.png`);
   // (STORY-TEXTO-UNICO) La foto base no lleva texto: si la fuente trae el
   // titular quemado y existe su base limpia hermana, se renderiza sobre
@@ -268,10 +268,18 @@ function renderStoryPng({ headline, sub, business, bgHex, textHex, logoAbs, phot
   if (band) args.push('--band', String(band));
   if (logoAbs && fs.existsSync(logoAbs)) args.push('--logo', logoAbs);
   if (photoAbs && fs.existsSync(photoAbs)) args.push('--photo', photoAbs);
+  // (LINK-STORIES v1545) La pastilla del link: brand-card.py la dibuja
+  // dentro de la banda segura (cover) o en el margen libre (contain).
+  if (linkLabel) {
+    args.push('--link-label', clean(linkLabel, 24));
+    if (linkHint) args.push('--link-hint', clean(linkHint, 40));
+  }
   const stdout = execFileSync('python3', args, { timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
   if (!fs.existsSync(out)) throw new Error('brand-card.py no generó la story');
   const m = /band=(top|bottom)/.exec(stdout || '');
   if (meta) meta.band = m ? m[1] : null;
+  const ml = /link=(drawn|skipped)/.exec(stdout || '');
+  if (meta) meta.link = ml ? ml[1] : null;
   return '/media/' + path.basename(out);
 }
 
@@ -332,12 +340,20 @@ function generateStory({ db, uid, type, ctx, brand, mediaDir, scheduleAt = null,
   // Las demás historias (poll/question/countdown, foto de stock sin
   // texto) siguen con la composición de siempre.
   const isRepost = type === 'repost';
+  // (LINK-STORIES v1545) La pastilla del link va SOLO en la gemela
+  // (repost) y en la cuenta regresiva (countdown): poll y question no la
+  // llevan, por diseño del lote. El ctx la trae del fundamento del
+  // negocio (ctx.linkLabel); la línea honesta acompaña según el idioma.
+  const linkLabel = (isRepost || type === 'countdown')
+    ? String((ctx && ctx.linkLabel) || '').trim() : '';
+  const linkHint = linkLabel ? (ctx && ctx.lang === 'en' ? 'link in bio' : 'link en la bio') : '';
   const mediaPath = renderStoryPng({
     headline: isRepost ? '' : content.headline, sub: isRepost ? '' : content.sub,
     business: b.business || '', bgHex: b.bgHex, textHex: b.textHex,
     logoAbs: isRepost ? null : (suppressLogo ? null : (b.logoAbs || null)),
     photoAbs, outDir: mediaDir, band: 'auto', meta,
     fit: isRepost ? 'contain' : undefined,
+    linkLabel, linkHint,
   });
   const status = scheduleAt ? 'scheduled' : 'draft';
   // (CONTROL-STORIES) La foto que usó el render queda nombrada en la

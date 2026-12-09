@@ -192,6 +192,8 @@ def main():
     ap.add_argument('--sub', default='')  # subtítulo/línea secundaria (modo story)
     ap.add_argument('--band', default='')  # story: top|bottom|auto = banda del bloque (vacío = centrado heredado)
     ap.add_argument('--fit', default='cover')  # cover | contain (contain: la foto entra ENTERA, sin recorte — gemela 1/12)
+    ap.add_argument('--link-label', default='')  # (LINK-STORIES) texto de la pastilla de link dibujada (ej. MENÚ)
+    ap.add_argument('--link-hint', default='')  # (LINK-STORIES) línea bajo la pastilla («link en la bio» / «link in bio»)
     a = ap.parse_args()
 
     W, H = a.w, a.h
@@ -237,6 +239,40 @@ def main():
     d = ImageDraw.Draw(img)
     margin = 90
 
+    # (LINK-STORIES v1545) La pastilla del link del negocio: sticker
+    # oscuro con ícono de cadena y el label en mayúsculas, acompañado por
+    # la línea honesta («link en la bio»): el sticker tappable de IG NO se
+    # puede poner por API (doc oficial de Meta), así que el link se VE en
+    # la historia y vive en la bio. Solo modo story.
+    link_label = str(a.link_label or '').strip().upper() if story_mode else ''
+    link_hint = str(a.link_hint or '').strip() if story_mode else ''
+    LINK_PILL_H = 92
+    link_block_h = LINK_PILL_H + ((16 + 48) if link_hint else 0)
+
+    def draw_link_pill(top_y):
+        f_link = load_font(True, 50)
+        tw = d.textlength(link_label, font=f_link)
+        pill_w = int(min(W - 160, 118 + tw + 44))
+        x0 = (W - pill_w) // 2
+        d.rounded_rectangle([x0, top_y, x0 + pill_w, top_y + LINK_PILL_H], radius=LINK_PILL_H // 2, fill=(7, 17, 30))
+        # Ícono de cadena: dos eslabones (rectángulos redondeados) sobre
+        # una baldosa transparente rotada, como el sticker de IG. Las
+        # fuentes del renderer no traen glifo de cadena: se dibuja.
+        try:
+            tile = Image.new('RGBA', (96, 96), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tile)
+            td.rounded_rectangle([16, 32, 56, 64], radius=16, outline=(255, 255, 255, 255), width=8)
+            td.rounded_rectangle([40, 32, 80, 64], radius=16, outline=(255, 255, 255, 255), width=8)
+            tile = tile.rotate(45, resample=Image.BICUBIC)
+            img.paste(tile, (x0 + 16, top_y + (LINK_PILL_H - 96) // 2), tile)
+        except Exception:
+            pass
+        d.text((x0 + 118, top_y + LINK_PILL_H // 2 + 2), link_label, font=f_link, fill=(255, 255, 255), anchor='lm')
+        if link_hint:
+            f_hint = load_font(False, 40)
+            d.text((W // 2, top_y + LINK_PILL_H + 16), link_hint, font=f_hint, fill=fg, anchor='ma')
+        print('link=drawn')
+
     # (v205) El nombre del negocio NO se imprime en la pieza (orden de
     # Valentino, 2026-10-18): vive en el caption y en la UI, no como
     # rótulo en la imagen. El arg --business se sigue aceptando por
@@ -274,7 +310,13 @@ def main():
             sub_lines = wrap(d, sub, f_sub, W - margin * 2)[:3]
             if sub_lines:
                 sub_h = 30 + sum(d.textbbox((0, 0), ln, font=f_sub)[3] for ln in sub_lines) + (len(sub_lines) - 1) * 14
-        block_total = total + sub_h
+        # (LINK-STORIES) En cover la pastilla es parte del bloque: se
+        # suma ANTES de anclar para que viva dentro de la banda elegida,
+        # nunca sobre el sujeto. En contain va al margen (más abajo).
+        link_h = 0
+        if link_label and not contain:
+            link_h = 34 + link_block_h
+        block_total = total + sub_h + link_h
         if contain and photo_rect is not None:
             # El titular SOLO vive en un margen libre de la foto contenida.
             top_room = photo_rect[1]
@@ -307,6 +349,28 @@ def main():
             for ln in sub_lines:
                 d.text((W // 2, y), ln, font=f_sub, fill=fg, anchor='ma')
                 y += d.textbbox((0, 0), ln, font=f_sub)[3] + 14
+        # (LINK-STORIES) La pastilla cierra el bloque (cover).
+        if link_h:
+            y += 34
+            draw_link_pill(y)
+
+    # (LINK-STORIES) Foto contenida (gemela): la pastilla vive en el
+    # margen libre de la foto (el mayor de los dos; abajo gana el empate),
+    # solo si el margen la admite (≥150 px y entra el bloque entero); si
+    # no, no se dibuja — link=skipped, como headline=skipped.
+    if link_label and story_mode and contain and photo_rect is not None:
+        cands = [('bottom', H - photo_rect[3], photo_rect[3]), ('top', photo_rect[1], 0)]
+        cands.sort(key=lambda c: -c[1])
+        drawn_link = False
+        for _name, room, y0 in cands:
+            if room >= 150 and link_block_h <= room:
+                draw_link_pill(y0 + (room - link_block_h) // 2)
+                drawn_link = True
+                break
+        if not drawn_link:
+            print('link=skipped')
+    elif link_label and story_mode and not contain and not headline:
+        print('link=skipped')
 
     # Logo abajo-derecha (máx 220px), con máscara si tiene alpha.
     if a.logo:

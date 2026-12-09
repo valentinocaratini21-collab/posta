@@ -330,6 +330,18 @@ function ajustesView() {
       <div class="hint">${ajEn ? 'Lowercase letters, numbers and dashes only. If the address is free, it is yours.' : 'Solo letras minúsculas, números y guiones. Si la dirección está libre, queda para vos.'}</div></div>
     <div class="field"><label>${pzIc('chat', 16)} ${ajEn ? 'Your business WhatsApp' : 'WhatsApp de tu negocio'}</label><input id="s_whats" value="${esc(p.whatsapp || '')}" placeholder="${ajEn ? 'E.g.: 5491123456789' : 'Ej.: 5491123456789'}" inputmode="tel" maxlength="20" autocomplete="off"><div class="hint">${ajEn ? 'The number your customers write to, with country code (Argentina: 54 9 + your number). It shows as a big button on your page.' : 'El número al que te escriben tus clientes, con código de país (Argentina: 54 9 + tu número). Aparece como botón grande en tu página.'}</div></div>
     <div class="field"><label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="s_pageon" ${p.page_enabled === 0 ? '' : 'checked'}> ${ajEn ? 'Page visible to everyone' : 'Página visible para todos'}</label><div class="hint">${ajEn ? 'If you turn it off, your link shows "page not available". Only published posts are shown — never drafts.' : 'Si la apagás, tu link muestra "página no disponible". Solo se ven posteos ya publicados — nunca borradores.'}</div></div>
+    <div class="field" style="border-top:1px solid var(--line);padding-top:14px;margin-top:4px"><label>${pzIc('link', 16)} ${ajEn ? 'Your stories link' : 'Link de tus historias'}</label>
+      <p style="color:var(--mut);font-size:11.5px;margin:2px 0 10px">${ajEn ? 'Your stories can show a button with this link — your menu, your bookings, your shop. Instagram does not let any app attach the tappable link sticker for you, so the link is drawn on the story and your customers open it from your bio: the link shows in the story and lives in your bio.' : 'Tus historias pueden mostrar un botón con este link: tu menú, tus reservas, tu tienda. Instagram no deja que ninguna app ponga el sticker de link tappable por vos, así que el link va dibujado en la historia y tus clientes lo abren desde tu bio: el link se ve en la historia y vive en tu bio.'}</p>
+      <label style="font-size:12px;color:var(--mut)">${ajEn ? 'Link address' : 'Dirección del link'}</label>
+      <input id="s_linkurl" placeholder="https://…" maxlength="500" autocomplete="off" autocapitalize="none" style="margin:4px 0 10px">
+      <label style="font-size:12px;color:var(--mut)">${ajEn ? 'Button text' : 'Texto del botón'}</label>
+      <input id="s_linklabel" placeholder="${ajEn ? 'E.g.: MENU' : 'Ej.: MENÚ'}" maxlength="24" autocomplete="off" style="margin:4px 0 6px">
+      <div class="hint">${ajEn ? 'Add the same address to your bio: Instagram → your profile → Edit profile → Links. One link per business; it shows on your shared posts and countdown stories.' : 'Dejá la misma dirección en tu bio: Instagram → tu perfil → Editar perfil → Enlaces. Un solo link por negocio; aparece en las historias de tus posteos y en las de cuenta regresiva.'}</div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
+        <button class="btn btn-primary btn-sm" id="btnStoryLinkSave" type="button">${ajEn ? 'Save link' : 'Guardar link'}</button>
+        <span id="storyLinkMsg" style="font-size:12px;color:var(--dim)"></span>
+      </div>
+      <div class="hint" id="storyLinkStatus"></div></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button class="btn btn-primary btn-sm" id="btnSavePage" type="button">${ajEn ? 'Save page' : 'Guardar página'}</button>
       <span id="pageMsg"></span>
@@ -1395,6 +1407,32 @@ function bindSettings() {
       delete btnSa.dataset.busy;
     };
     loadSa();
+  }
+  // --- (LOTE LINK-STORIES v1545) Link de las historias ---
+  const btnSl = $('#btnStoryLinkSave');
+  if (btnSl) {
+    const loadSl = async () => {
+      try {
+        const r = await api.get('/api/settings/story-link');
+        if (r && r.ok) {
+          const iu = $('#s_linkurl'); if (iu) iu.value = r.url || '';
+          const il = $('#s_linklabel'); if (il) il.value = r.label || '';
+          const st = $('#storyLinkStatus');
+          if (st && r.from_website) st.textContent = enB ? 'Preloaded from your website: save it to use it in your stories.' : 'Precargado desde tu web: guardalo para usarlo en tus historias.';
+        }
+      } catch (e) {}
+    };
+    btnSl.onclick = async () => {
+      if (btnSl.dataset.busy) return;
+      btnSl.dataset.busy = '1';
+      const msg = $('#storyLinkMsg');
+      try {
+        const r = await api.post('/api/settings/story-link', { url: ($('#s_linkurl') || {}).value || '', label: ($('#s_linklabel') || {}).value || '' });
+        if (msg) msg.textContent = (r && r.ok) ? (enB ? 'Saved ✓' : 'Guardado ✓') : (enB ? 'Check the address: it must start with https://' : 'Revisá la dirección: tiene que empezar con https://');
+      } catch (e) { if (msg) msg.textContent = enB ? 'Could not save' : 'No se pudo guardar'; }
+      delete btnSl.dataset.busy;
+    };
+    loadSl();
   }
   // --- SUBIR-FOTO-TODO: default de subir fotos ---
   const sftSel = $('#sftDefaultSel');
