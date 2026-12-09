@@ -1607,6 +1607,13 @@ function proStoryDeps(db) {
     getBrand: (uid) => proBrandOf(db, uid),
     getCtx: (uid) => {
       const ctx = {};
+      // (STORY-LANG, Juli 2026-12-09 — id 875) El idioma de la cuenta
+      // entra al ctx de la story: sin esto, las plantillas de stories.js
+      // salían siempre en español y la cuenta EN publicó en español.
+      try {
+        const u = db.prepare('SELECT lang FROM users WHERE id = ?').get(uid) || {};
+        ctx.lang = u.lang === 'en' ? 'en' : 'es';
+      } catch (e) {}
       try {
         const p = db.prepare(
           `SELECT caption, image_path, source_topic, intent FROM posts WHERE user_id = ? AND media_type = 'image'

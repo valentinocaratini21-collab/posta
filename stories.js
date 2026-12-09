@@ -73,8 +73,20 @@ function clean(s, max) {
 //        promoTitle, eventDate (AAAA-MM-DD), postHeadline (gemela: titular
 //        ya chequeado por twinSourceCheck), postImageAbs }
 // ---------------------------------------------------------------------------
+// (STORY-LANG, Juli 2026-12-09 — ids 874/875) Las plantillas de la story
+// salen en el idioma de la CUENTA (ctx.lang, desde users.lang): hasta hoy
+// buildStoryContent era español hardcodeado y la cuenta EN de la casa
+// (138) publicó su historia del día en español («¿Qué te gustaría ver
+// por acá?», id 875, published) mientras su gemela ES (874) salía bien.
+// Una pregunta provista en español para una cuenta EN se descarta y cae
+// al fallback EN: jamás sale texto en el idioma equivocado.
+function storyTextLooksSpanish(t) {
+  return /[¿¡]|\b(qué|cuál|cuáles|querés|gustaría|acá|vos|contanos|contame|respondeme|elegís|tenés)\b/i.test(String(t || ''));
+}
+
 function buildStoryContent(type, ctx) {
   const c = ctx || {};
+  const en = c.lang === 'en';
   if (type === 'poll') {
     // Sin opciones REALES del negocio no hay encuesta: jamás inventar el
     // contenido (antes caía a 'Medialunas/Tostadas' y esa encuesta de
@@ -82,18 +94,22 @@ function buildStoryContent(type, ctx) {
     const a = clean(c.pollA, 40);
     const b = clean(c.pollB, 40);
     if (!a || !b) return null;
-    return { headline: '¿Vos qué elegís?', sub: `A) ${a}    B) ${b}` };
+    return { headline: en ? 'Which one do you pick?' : '¿Vos qué elegís?', sub: `A) ${a}    B) ${b}` };
   }
   if (type === 'question') {
-    const q = clean(c.question, 90) || '¿Qué te gustaría ver por acá?';
-    return { headline: q, sub: 'Respondeme por acá' };
+    let q = clean(c.question, 90);
+    if (en && q && storyTextLooksSpanish(q)) q = '';
+    if (!q) q = en ? 'What would you like to see here?' : '¿Qué te gustaría ver por acá?';
+    return { headline: q, sub: en ? 'Reply right here' : 'Respondeme por acá' };
   }
   if (type === 'countdown') {
     const title = clean(c.promoTitle, 80);
     if (!title || !c.eventDate) return null; // sin promo con fecha: no hay countdown
     const days = daysUntil(String(c.eventDate));
     if (days === null || days < 0 || days > 30) return null;
-    const when = days === 0 ? 'TERMINA HOY' : days === 1 ? 'TERMINA MAÑANA' : `FALTAN ${days} DÍAS`;
+    const when = en
+      ? (days === 0 ? 'ENDS TODAY' : days === 1 ? 'ENDS TOMORROW' : `${days} DAYS LEFT`)
+      : (days === 0 ? 'TERMINA HOY' : days === 1 ? 'TERMINA MAÑANA' : `FALTAN ${days} DÍAS`);
     return { headline: title, sub: when };
   }
   if (type === 'repost') {
@@ -342,7 +358,7 @@ async function dailyStories(db, deps) {
   let users = [];
   try {
     users = db.prepare(
-      `SELECT DISTINCT p.user_id AS id FROM posts p
+      `SELECT DISTINCT p.user_id AS id, u.lang AS lang FROM posts p
        JOIN settings s ON s.user_id = p.user_id
        JOIN users u ON u.id = p.user_id
        WHERE p.media_type = 'image' AND p.status IN ('published','scheduled')
@@ -364,6 +380,9 @@ async function dailyStories(db, deps) {
       if (nToday >= STORIES_PER_DAY) { out.skipped++; continue; }
       const brand = getBrand(uid) || {};
       const ctx = getCtx(uid) || {};
+      // (STORY-LANG) El idioma de la cuenta manda sobre las plantillas:
+      // si el ctx no lo trae, sale de users.lang de esta misma corrida.
+      if (!ctx.lang) ctx.lang = u.lang === 'en' ? 'en' : 'es';
       // Orden: repost (si hay post del día con titular limpio) → poll/question alternados → countdown (si hay promo)
       const dayNum = Number(today.slice(8, 10));
       const types = [];
@@ -386,4 +405,4 @@ async function dailyStories(db, deps) {
   return out;
 }
 
-module.exports = { STORY_TYPES, STORIES_PER_DAY, buildStoryContent, renderStoryPng, generateStory, dailyStories, daysUntil, twinSourceCheck, twinContextFor, createTwinStory, sourceHasAvatarProtagonist };
+module.exports = { STORY_TYPES, STORIES_PER_DAY, buildStoryContent, renderStoryPng, generateStory, dailyStories, daysUntil, twinSourceCheck, twinContextFor, createTwinStory, sourceHasAvatarProtagonist, storyTextLooksSpanish };

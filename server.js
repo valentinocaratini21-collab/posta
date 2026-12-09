@@ -41636,7 +41636,7 @@ app.post('/api/story-generate', requireAuth, requireTrialValid, express.json(), 
         if (abs && fs.existsSync(abs)) postImageAbs = abs;
       }
     } catch (e) {}
-    const ctx = { business, postCaption, postHeadline, postImageAbs, pollA, pollB, question, promoTitle, eventDate };
+    const ctx = { business, postCaption, postHeadline, postImageAbs, pollA, pollB, question, promoTitle, eventDate, lang: langOfUser(uid) };
     const out = S.generateStory({ db, uid, type, ctx, brand, mediaDir: MEDIA_DIR, scheduleAt: null });
     res.json({ ok: true, id: out.id, path: out.path, type });
   } catch (e) {
@@ -52632,7 +52632,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1542';
+const BUILD_ID = '20261105-v1543';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
