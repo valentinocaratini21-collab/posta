@@ -1943,6 +1943,17 @@ const BANNED_PHRASES_EN = [
   // fudge") NO se toca, y "share this" tampoco.
   'magic happen', 'bring your visions to life', 'bring it to life',
   'community of happy customers', 'sweet escape',
+  // EN-FLUFF (Juli, 2026-12-10 — espejo EN de la puerta ES): la puerta ES
+  // rechaza desde 2026-10-30 la promesa vacía («hacerte la vida más
+  // fácil», ids 516; «sin complicaciones», ids 408/450) y el CTA vacío
+  // «no te lo pierdas», pero esta puerta dejaba pasar su traducción
+  // literal entera (verificado hoy contra HEAD v1545: «Make your life
+  // easier with our hassle-free service…» y «Dont miss out…» daban
+  // ok=true). Mismo humo de folleto en inglés: no dice QUÉ hace el
+  // negocio ni pide una acción concreta. Firmas exactas: «make it
+  // easier to book» (hecho concreto) NO se toca.
+  "don't miss out", 'do not miss out', 'make your life easier',
+  'makes your life easier', 'hassle-free', 'hassle free',
 ];
 const CTA_SIGNALS_EN = ['dm us', 'dm me', 'message us', 'comment', 'save this', 'save it', 'save these', 'book', 'stop by', 'come by', 'come get', 'bring your', 'email us', 'email me', 'link in bio', 'tap the link', 'order', 'call us', 'text us', 'tag ', 'share this', 'grab yours', 'get yours', 'reserve', 'schedule', 'sign up', 'join us', 'join the waitlist', 'join the list', 'try it', 'visit us', 'shop now', 'tell us'];
 // CTA-COLOQUIAL-EN (Juli, 2026-11-30 — ids reales 806 y 805, cuenta 144,
@@ -2063,9 +2074,18 @@ function captionOpenIsGarbledEn(caption) {
 
 function captionPassesEn(caption, input) {
   const c = String(caption || '');
-  const low = c.toLowerCase();
+  const low = c.toLowerCase().replace(/[\u2018\u2019]/g, "'");
   for (const p of BANNED_PHRASES_EN) {
     if (low.includes(p)) return { ok: false, reason: `stock phrase "${p}"` };
+  }
+  // EN-FLUFF / GUARANTEED-SIN-PLAZO (Juli, 2026-12-10 — espejo EN de la
+  // regla ES de generator.js: «garantizado» solo pasa si el caption
+  // especifica cuánto cubre): «Guaranteed quality in every job…» pasaba
+  // esta puerta entera (ok=true contra HEAD v1545) mientras su espejo ES
+  // «Calidad garantizada…» cae siempre. Una garantía sin plazo es humo:
+  // con plazo real («30-day guarantee», «guaranteed for 2 years») pasa.
+  if (/\bguarantee[ds]?\b/.test(low) && !/\d+\s*-?\s*(days?|weeks?|months?|years?|hours?)\b/.test(low)) {
+    return { ok: false, reason: 'empty guarantee (EN-FLUFF): "guaranteed" only passes when the caption says what it covers and for how long ("30-day guarantee") — a guarantee with no term is brochure smoke' };
   }
   if (SPANISH_LEAK_RE.test(c)) return { ok: false, reason: 'spanish leak: an English caption cannot carry Spanish wording or voseo' };
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) La puerta deja de ser solo
