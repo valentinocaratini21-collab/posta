@@ -31120,6 +31120,51 @@ app.post('/api/spaces/switch', requireAuth, (req, res) => {
   if (typeof req.session.save === 'function') req.session.save(() => { res.json({ ok: true, current_user_id: target, spaces: pzEspaciosDe(loginId, target) }); });
   else res.json({ ok: true, current_user_id: target, spaces: pzEspaciosDe(loginId, target) });
 });
+// (LOTE AGREGAR-CUENTA · pedido del dueño 10/12) Alta de un negocio
+// nuevo bajo el MISMO login, desde la hoja del selector de cuentas.
+// Antes la creación de espacios era solo admin (/api/admin/spaces/
+// create) y el dueño no tenía forma de sumar un negocio desde la app.
+// El espacio nace como un registro fresco: prueba de TRIAL_DAYS,
+// autopiloto prendido, idioma del espacio actual; al vencer la prueba
+// paga como segundo negocio (ESPACIOS-PRECIO ya lo resuelve). La
+// sesión cambia al espacio nuevo en el mismo acto (mismo registro de
+// flip que /api/spaces/switch) y el cliente recarga: aterriza en el
+// onboarding/conectar Instagram de la cuenta nueva.
+app.post('/api/spaces/create', requireAuth, (req, res) => {
+  const loginId = pzLoginIdDe(req);
+  const me = db.prepare('SELECT id, is_guest, lang FROM users WHERE id = ?').get(req.session.userId);
+  if (!loginId || !me || me.is_guest) return res.status(403).json({ ok: false, error: 'sin_permiso' });
+  const b = req.body || {};
+  const business = String(b.business_name || '').trim().slice(0, 80);
+  if (!business) return res.status(400).json({ ok: false, error: 'sin_nombre' });
+  const handle = String(b.ig_username || '').replace(/^@+/, '').trim().toLowerCase().slice(0, 30);
+  if (handle && !/^[a-z0-9._]+$/.test(handle)) return res.status(400).json({ ok: false, error: 'handle_invalido' });
+  const lang = me.lang === 'en' ? 'en' : 'es';
+  try {
+    const mine = pzEspaciosDe(loginId, req.session.userId);
+    if (mine.length >= 10) return res.status(400).json({ ok: false, error: 'tope_cuentas' });
+    if (handle && mine.some((s) => s.handle && s.handle.toLowerCase() === handle)) {
+      return res.status(400).json({ ok: false, error: 'handle_ya_en_tus_cuentas' });
+    }
+    const email = 'espacio+' + loginId + '+negocio+' + Math.random().toString(36).slice(2, 8) + '@posta.interno';
+    const hash = bcrypt.hashSync(Math.random().toString(36).slice(2) + String(Date.now()), 10);
+    const trialEnds = Date.now() + TRIAL_DAYS * 24 * 3600 * 1000;
+    const info = db.prepare("INSERT INTO users (email, password_hash, is_guest, lang, email_verified, autopilot_enabled, trial_ends_at, trial_started_at, created_at) VALUES (?, ?, 0, ?, 1, 1, ?, 0, datetime('now'))").run(email, hash, lang, trialEnds);
+    const newId = Number(info.lastInsertRowid);
+    db.prepare('INSERT INTO profiles (user_id, business_name, ig_username, category, ig_connected, profile_name) VALUES (?, ?, ?, ?, 0, ?)').run(newId, business, handle, 'otro', business);
+    try { db.prepare('INSERT INTO settings (user_id, timezone, ig_page_id) VALUES (?, ?, ?)').run(newId, lang === 'en' ? 'America/New_York' : 'America/Asuncion', ''); } catch (e) {}
+    db.prepare("INSERT OR IGNORE INTO login_spaces (login_user_id, space_user_id, kind, created_at) VALUES (?, ?, 'negocio', datetime('now'))").run(loginId, newId);
+    req.session.userId = newId;
+    req.session.loginUserId = loginId;
+    try {
+      const flipAt = Date.now();
+      req.session.pzFlipAt = flipAt;
+      if (req.sessionID) PZ_SESSION_FLIPS.set(req.sessionID, { userId: newId, loginUserId: loginId, at: flipAt });
+    } catch (e) {}
+    const done = () => res.json({ ok: true, space_user_id: newId, spaces: pzEspaciosDe(loginId, newId) });
+    if (typeof req.session.save === 'function') req.session.save(done); else done();
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.get('/api/admin/spaces', requireAdminToken, (req, res) => {
   const loginId = parseInt(req.query.login_user_id, 10) || 0;
   if (!loginId) return res.status(400).json({ ok: false, error: 'sin_login' });
@@ -52814,7 +52859,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1546';
+const BUILD_ID = '20261105-v1547';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

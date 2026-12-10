@@ -7397,6 +7397,14 @@ body:has(.bb-app),body:has(.app-shell){background:linear-gradient(165deg,#FCF8EF
 .pz-spaces-txt b{color:#0a1e33;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pz-spaces-txt span{color:#5b6b7a;font-size:13px}
 .pz-spaces-check{color:#2793c8;flex:none;display:inline-flex}
+.pz-spaces-add-ava{background:transparent;border:1.5px dashed #b9d9ec;color:#2793c8}
+.pz-spaces-field{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
+.pz-spaces-field span{font-size:13px;font-weight:700;color:#47617a}
+.pz-spaces-field input{border:1px solid #d8e4ee;border-radius:12px;padding:12px 14px;font-size:16px;color:#0a1e33;background:#f7fbfe;font-family:inherit}
+.pz-spaces-field input:focus{outline:2px solid #2793c8;outline-offset:0;border-color:#2793c8}
+.pz-spaces-err{margin-top:10px;font-size:13.5px;color:#b3261e}
+.pz-spaces-go{margin-top:16px;width:100%;border:0;border-radius:999px;padding:14px;background:#2793c8;color:#fff;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit}
+.pz-spaces-go:disabled{opacity:.55;cursor:default}
 /* (LOTE NOMBRE-COMPLETO) Colapsado: el nombre entra entero con letra menor, sin «…» */
 #inicioView.hf-collapsed .hf-head .hf-user .hf-user-name{font-size:12.5px}
 

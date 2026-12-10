@@ -3668,7 +3668,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1546';
+const PZ_BUILD = '20261105-v1547';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -38660,9 +38660,17 @@ async function pzSpacesAbrir() {
   const back = document.createElement('div');
   back.className = 'pz-spaces-back';
   back.id = 'pzSpacesBack';
+  // (LOTE AGREGAR-CUENTA · pedido del dueño 10/12) La hoja termina en
+  // la fila de sumar un negocio nuevo bajo el mismo login: antes la
+  // lista era solo para cambiar y no había forma de agregar.
   back.innerHTML = `<div class="pz-spaces-sheet">
     <div class="pz-spaces-head"><b>${en ? 'Your accounts' : 'Tus cuentas'}</b><button type="button" class="pz-spaces-x" aria-label="${en ? 'Close' : 'Cerrar'}">✕</button></div>
-    <div class="pz-spaces-rows">${rows}</div>
+    <div class="pz-spaces-rows">${rows}
+      <button type="button" class="pz-spaces-row pz-spaces-add" id="pzSpacesAdd">
+        <span class="pz-spaces-ava pz-spaces-add-ava">${pzIc('plus', 20)}</span>
+        <span class="pz-spaces-txt"><b>${en ? 'Add account' : 'Agregar cuenta'}</b><span>${en ? 'A new business, same login' : 'Un negocio nuevo, mismo ingreso'}</span></span>
+      </button>
+    </div>
   </div>`;
   document.body.appendChild(back);
   back.addEventListener('click', (e) => { if (e.target === back) pzSpacesCerrar(); });
@@ -38670,6 +38678,52 @@ async function pzSpacesAbrir() {
   back.querySelectorAll('[data-space]').forEach((btn) => {
     btn.onclick = () => pzSpacesCambiar(parseInt(btn.getAttribute('data-space'), 10));
   });
+  back.querySelector('#pzSpacesAdd').onclick = () => pzSpacesAgregarForm(en);
+}
+// (LOTE AGREGAR-CUENTA) Alta mínima, fricción cero: nombre del negocio
+// y su Instagram (opcional). Al crear, el servidor cambia la sesión al
+// espacio nuevo y el documento recarga: aterriza en su onboarding.
+function pzSpacesAgregarForm(en) {
+  pzSpacesCerrar();
+  const back = document.createElement('div');
+  back.className = 'pz-spaces-back';
+  back.id = 'pzSpacesBack';
+  back.innerHTML = `<div class="pz-spaces-sheet">
+    <div class="pz-spaces-head"><b>${en ? 'Add account' : 'Agregar cuenta'}</b><button type="button" class="pz-spaces-x" aria-label="${en ? 'Close' : 'Cerrar'}">✕</button></div>
+    <label class="pz-spaces-field"><span>${en ? 'Business name' : 'Nombre del negocio'}</span>
+      <input id="pzSpacesAddName" type="text" maxlength="80" autocomplete="off" placeholder="${en ? 'e.g. La Vita è Bella' : 'Ej.: La Vita è Bella'}"></label>
+    <label class="pz-spaces-field"><span>${en ? 'Instagram (optional)' : 'Instagram (opcional)'}</span>
+      <input id="pzSpacesAddHandle" type="text" maxlength="30" autocomplete="off" autocapitalize="none" placeholder="@${en ? 'yourbusiness' : 'tunegocio'}"></label>
+    <div class="pz-spaces-err" id="pzSpacesAddErr" hidden></div>
+    <button type="button" class="pz-spaces-go" id="pzSpacesAddGo">${en ? 'Create account' : 'Crear cuenta'}</button>
+  </div>`;
+  document.body.appendChild(back);
+  back.addEventListener('click', (e) => { if (e.target === back) pzSpacesCerrar(); });
+  back.querySelector('.pz-spaces-x').onclick = () => pzSpacesCerrar();
+  const nameInp = back.querySelector('#pzSpacesAddName');
+  const handleInp = back.querySelector('#pzSpacesAddHandle');
+  const err = back.querySelector('#pzSpacesAddErr');
+  const go = back.querySelector('#pzSpacesAddGo');
+  const fail = (msg) => { err.textContent = msg; err.hidden = false; go.disabled = false; };
+  go.onclick = async () => {
+    const business = (nameInp.value || '').trim();
+    if (!business) { fail(en ? 'Give the business a name.' : 'Ponele un nombre al negocio.'); nameInp.focus(); return; }
+    go.disabled = true; err.hidden = true;
+    try {
+      const r = await fetch('/api/spaces/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ business_name: business, ig_username: (handleInp.value || '').trim() }) });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || !d.ok) {
+        const code = (d && d.error) || '';
+        if (code === 'handle_ya_en_tus_cuentas') return fail(en ? 'That Instagram is already one of your accounts.' : 'Ese Instagram ya es una de tus cuentas.');
+        if (code === 'handle_invalido') return fail(en ? 'That Instagram handle does not look right.' : 'Ese Instagram no parece válido.');
+        if (code === 'tope_cuentas') return fail(en ? 'You reached the account limit for this login.' : 'Llegaste al tope de cuentas de este ingreso.');
+        return fail(en ? 'It could not be created. Try again in a sec.' : 'No se pudo crear. Probá de nuevo en un toque.');
+      }
+      PZ_SPACES = null; PZ_SPACES_PROMISE = null;
+      try { location.reload(); } catch (e) {}
+    } catch (e) { fail(en ? 'No connection right now. Try again in a sec.' : 'Sin conexión justo ahora. Probá de nuevo en un toque.'); }
+  };
+  setTimeout(() => { try { nameInp.focus(); } catch (e) {} }, 60);
 }
 let PZ_SPACES_SWITCHING = false;
 async function pzSpacesCambiar(uid) {
