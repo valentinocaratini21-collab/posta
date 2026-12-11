@@ -1035,6 +1035,18 @@ function captionPasses(caption, input) {
   for (const p of BANNED_PHRASES) {
     if (low.includes(p)) return { ok: false, reason: `contiene la frase quemada "${p}"` };
   }
+  // NO-ES-UNO-MAS (Juli, 2026-12-11 — ids reales 878/881, cuenta 161
+  // La Vita: «Esto no es un aceite más. Es Sicilia en tu mesa.» pasaba
+  // esta puerta entera, ok=true verificado contra HEAD v1547). «No es
+  // un/una X más. Es Y.» es EL dispositivo de folleto/IA: niega la
+  // categoría para inflar sin decir ningún dato — un dueño de verdad
+  // abre con el hecho («Extra virgen de Sicilia, prensado en frío»).
+  // Regex sobre `low` (NFD sin acentos): el sustantivo varía, por eso
+  // no vive en BANNED_PHRASES. Control que sigue pasando: «No es un
+  // aceite de mezcla: es extra virgen» (negación con dato, sin «más»).
+  if (/\bno es (?:un|una) [a-z]+ mas\b/.test(low)) {
+    return { ok: false, reason: 'dispositivo de folleto (NO-ES-UNO-MAS): «no es un/una … más» niega la categoría para inflar sin decir ningún dato — abrí con el hecho concreto del producto (qué es, de dónde viene, qué lo hace distinto de verdad)' };
+  }
   // FILTRACIÓN DEL FUNDAMENTO (Juli, 2026-11-06 — id 555 real, cuenta 85
   // guest, creado 2026-11-06 01:03, scheduled HOY 22:00Z): el caption trae
   // pegado el bloque interno del brief — "Tal como pediste: Producto
@@ -2086,6 +2098,17 @@ function captionPassesEn(caption, input) {
   // con plazo real («30-day guarantee», «guaranteed for 2 years») pasa.
   if (/\bguarantee[ds]?\b/.test(low) && !/\d+\s*-?\s*(days?|weeks?|months?|years?|hours?)\b/.test(low)) {
     return { ok: false, reason: 'empty guarantee (EN-FLUFF): "guaranteed" only passes when the caption says what it covers and for how long ("30-day guarantee") — a guarantee with no term is brochure smoke' };
+  }
+  // NOT-JUST-ANOTHER (Juli, 2026-12-11 — EN mirror of NO-ES-UNO-MAS,
+  // real ids 878/881 ES: «Esto no es un aceite más»): "This is not just
+  // another olive oil. It is Sicily on your table." passed this door
+  // whole (ok=true against HEAD v1547). Negating the category to inflate
+  // is the brochure/AI device in both languages; a real owner opens with
+  // the fact. "Not your average X" is the same device. Control that still
+  // passes: "This is not a blended oil: it is extra virgin" (negation
+  // carrying a fact, no "just another").
+  if (/\b(?:not|isn't|isnt) just another\b/.test(low) || /\bnot your average\b/.test(low)) {
+    return { ok: false, reason: 'brochure device (NOT-JUST-ANOTHER): "not just another …" / "not your average …" negates the category to inflate without a single fact — open with the concrete fact of the product (what it is, where it comes from, what truly sets it apart)' };
   }
   if (SPANISH_LEAK_RE.test(c)) return { ok: false, reason: 'spanish leak: an English caption cannot carry Spanish wording or voseo' };
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) La puerta deja de ser solo
