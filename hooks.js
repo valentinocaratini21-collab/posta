@@ -256,7 +256,14 @@ function pickHook({ intent, usedHookIds = [], lang } = {}) {
 // lookahead de no-letra (incluye acentuadas) en vez de \b.
 const IMP_WORDS = 'regalá|regala|vení|veni|pasá|pasa|mirá|mira|probá|proba|descubrí|descubri|aprovechá|aprovecha|sumate|pedí|pedi|hacé|hace|conocé|conoce|animate|fijate|escribinos|reservá|reserva|comprá|compra|llamá|llama|visitá|visita|elegí|elegi|salí|sali|dale|entrá|entra|jugá|juga|soñá|soña|creá|crea|armá|arma|pedile|contanos|mostrá|mostra|buscá|busca|hacete|hacelo|hacela|mira|mire';
 const IMPERATIVE_START = new RegExp('^(?:' + IMP_WORDS + ')(?=$|[^a-záéíóúüñ])', 'i');
-const PRICE_FORMULA = /más barato|bajamos de precio|bajó|sin margen|te sale menos|descuento|liquidación/i;
+// (Juli, 2026-12-12 — id 888 real, cuenta 161 La Vita, programado para
+// hoy 21:00 ART): la fórmula h01 dice «sale menos» pero PRICE_FORMULA
+// solo conocía «te sale menos» (h03) — h01 era la ÚNICA fórmula de
+// precio del banco que no exigía precio/promo real en la idea, y así
+// salieron el 841 (2026-11-30) y el 888: «sale menos» sin descuento
+// ninguno en el texto, un claim falso con cara de empalme. «sale
+// menos» a secas cubre h01 y h03.
+const PRICE_FORMULA = /más barato|bajamos de precio|bajó|sin margen|sale menos|descuento|liquidación/i;
 // (v959) Espejos EN de las guardas de hookFits: el tema en inglés no
 // puede arrancar con imperativo inglés ni ser un título ("The...",
 // "How to..."), y los hooks de PRECIO en inglés exigen precio real.
@@ -571,6 +578,18 @@ function captionOpenIsGarbled(caption, negocio) {
   // barato»). Se evalúa sobre `masked`: el negocio enmascarado no
   // puede fabricar el patrón.
   if (/\b(?:el|la|los|las|un|una|unos|unas|de|del|en|con|para|por|a|al|y|o)\s+(?:sale menos|está más barat[oa]|esta mas barat[oa])\b/i.test(masked)) return true;
+  // (n) LINT v16 (Juli, 2026-12-12) — el tema CAPITALIZADO en el slot
+  // de h01: id 888 real (cuenta 161 La Vita, programado hoy 21:00
+  // ART): «Esta semana Aceite siciliano sale menos en La Vita é Bella:
+  // te contamos por qué» — el {tema} entró como rótulo de catálogo
+  // («Aceite siciliano», mayúscula inicial sin artículo) cosido tras
+  // «Esta semana», y el cuerpo ni siquiera cuenta el porqué ni trae
+  // descuento: precio de lista y nada más. Un tema sano en ese slot
+  // lleva artículo y minúscula («la merienda», «el aceite siciliano»);
+  // un nombre propio real lleva mayúscula en cada palabra («Don
+  // Manuel»). Firma angosta: «Esta semana» + palabra capitalizada
+  // seguida de minúscula + «sale menos» en la misma apertura.
+  if (/^[Ee]sta semana\s+[A-ZÁÉÍÓÚÑ][a-záéíóúüñ]+\s+[a-záéíóúüñ]+\b[^:]*\bsale menos\b/.test(masked)) return true;
   // v8: el conteo de duplicado usa el nombre YA normalizado (sin punto
   // final): con biz='posty.' el 518 real contaba un solo hit y pasaba.
   const biz = bizRaw.toLowerCase();
