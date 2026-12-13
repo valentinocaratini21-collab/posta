@@ -58,7 +58,12 @@ const photoCliente = require('./photo-cliente');
 const BRAND_CARD_PY = path.join(__dirname, 'brand-card.py');
 const STORY_W = 1080;
 const STORY_H = 1920;
-const STORY_TYPES = ['poll', 'question', 'countdown', 'repost'];
+// (STORIES-SOLO-REPOST, orden del dueño 2026-12-11, reincidida 2026-12-13:
+// «subamos solamente las stories que son los posteos del día») La única
+// story automática es el repost del posteo del día. poll/question/
+// countdown salieron del producto: no se generan ni se programan en
+// ninguna cuenta, y /api/story-generate los rechaza por esta lista.
+const STORY_TYPES = ['repost'];
 // Máx historias generadas por día por usuario (1-2/día según plan).
 const STORIES_PER_DAY = 2;
 
@@ -85,6 +90,11 @@ function storyTextLooksSpanish(t) {
 }
 
 function buildStoryContent(type, ctx) {
+  // (STORIES-SOLO-REPOST) Defensa en profundidad: aunque un llamador
+  // saltee STORY_TYPES, ningún tipo que no sea el repost del posteo del
+  // día produce contenido. Las ramas poll/question/countdown de abajo
+  // quedan inalcanzables a propósito (historia, no camino vivo).
+  if (type !== 'repost') return null;
   const c = ctx || {};
   const en = c.lang === 'en';
   if (type === 'poll') {
@@ -429,12 +439,11 @@ async function dailyStories(db, deps) {
       // (STORY-LANG) El idioma de la cuenta manda sobre las plantillas:
       // si el ctx no lo trae, sale de users.lang de esta misma corrida.
       if (!ctx.lang) ctx.lang = u.lang === 'en' ? 'en' : 'es';
-      // Orden: repost (si hay post del día con titular limpio) → poll/question alternados → countdown (si hay promo)
-      const dayNum = Number(today.slice(8, 10));
+      // (STORIES-SOLO-REPOST) La única story del día es el repost del
+      // posteo del día, si hay titular limpio. Sin titular, no hay story:
+      // jamás se rellena con poll/question/countdown.
       const types = [];
       if (ctx.postHeadline) types.push('repost');
-      types.push(dayNum % 2 === 0 ? 'poll' : 'question');
-      if (ctx.promoTitle && ctx.eventDate) types.push('countdown');
       const hours = ['13:00', '19:00'];
       for (const t of types.slice(0, STORIES_PER_DAY - nToday)) {
         try {
