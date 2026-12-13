@@ -1047,6 +1047,25 @@ function captionPasses(caption, input) {
   if (/\bno es (?:un|una) [a-z]+ mas\b/.test(low)) {
     return { ok: false, reason: 'dispositivo de folleto (NO-ES-UNO-MAS): «no es un/una … más» niega la categoría para inflar sin decir ningún dato — abrí con el hecho concreto del producto (qué es, de dónde viene, qué lo hace distinto de verdad)' };
   }
+  // TESTIMONIO-SIN-CITA (Juli, 2026-12-13 — id real 893, cuenta 161
+  // La Vita, programado 2026-12-14 00:00Z): «Lo que nos dijo una
+  // clienta después de probar Aceite siciliano en La Vita é Bella» y
+  // el cuerpo NO trae ninguna cita ni nombre: anuncia un testimonio
+  // que nunca aparece (primo de «el que usan las cocinas que saben»,
+  // id 881). Acortado a largo válido pasaba esta puerta entero
+  // (ok=true verificado contra HEAD v1550). Un testimonio sin cita
+  // textual entre comillas es humo de folleto — y si la cita no existe
+  // de verdad, inventarla es peor: se abre con el hecho del producto.
+  // Control que sigue pasando: la cita real entre comillas («No
+  // vuelvo al aceite común», nos dijo Marta).
+  // La entrega puede ser indirecta y vale igual: «: que no sabías que
+  // había combos» (fixture Maru) o el desenlace de la clienta («y
+  // volvió por más», control h11 de Pelu ADN). Y si la apertura ya es
+  // empalme (ids 448/458, misma fórmula h11 con tema cosido), manda
+  // el motivo empalme: esta guarda no lo pisa.
+  if (!/[«»"\u201c\u201d]/.test(c) && !/:\s*que\b/.test(low) && !/\b(?:volvio|volvieron|repitio|repitieron|encargo de nuevo|pidio de nuevo|se llevo otro|se llevo otra)\b/.test(low) && !captionOpenIsGarbled(c, (input && input.business) || '') && /(?:\blo que (?:nos )?(?:dijo|conto|cuenta|dice|escribio|mando)\b|\b(?:clienta|cliente|compradora|comprador|vecina|vecino)\b[^.\n]{0,40}\b(?:dijo|conto|escribio|mando|comento)\b|\b(?:dijo|conto|escribio|mando)\b[^.\n]{0,40}\b(?:clienta|cliente|compradora|comprador|vecina|vecino)\b)/.test(low)) {
+    return { ok: false, reason: 'testimonio sin cita (TESTIMONIO-SIN-CITA): el caption anuncia lo que dijo una clienta pero no trae ninguna cita textual ni nombre — un testimonio sin comillas es humo de folleto; traé la frase real entre comillas o abrí con el hecho concreto del producto' };
+  }
   // FILTRACIÓN DEL FUNDAMENTO (Juli, 2026-11-06 — id 555 real, cuenta 85
   // guest, creado 2026-11-06 01:03, scheduled HOY 22:00Z): el caption trae
   // pegado el bloque interno del brief — "Tal como pediste: Producto
@@ -2109,6 +2128,15 @@ function captionPassesEn(caption, input) {
   // carrying a fact, no "just another").
   if (/\b(?:not|isn't|isnt) just another\b/.test(low) || /\bnot your average\b/.test(low)) {
     return { ok: false, reason: 'brochure device (NOT-JUST-ANOTHER): "not just another …" / "not your average …" negates the category to inflate without a single fact — open with the concrete fact of the product (what it is, where it comes from, what truly sets it apart)' };
+  }
+  // TESTIMONIAL-WITHOUT-QUOTE (Juli, 2026-12-13 — EN mirror of
+  // TESTIMONIO-SIN-CITA, real ES id 893): "What a customer told us
+  // after trying our Sicilian oil" passed this door whole (ok=true
+  // against HEAD v1550) with no quote and no name anywhere in the
+  // caption. An announced testimonial that never shows the words is
+  // brochure smoke; a real quote in quotation marks still passes.
+  if (!/[«»"\u201c\u201d]/.test(c) && !/:\s*that\b/.test(low) && !/\b(?:came back|ordered again|booked again|brought a friend)\b/.test(low) && /(?:\bwhat (?:a |one |our )?(?:customer|client) (?:told|said|wrote)\b|\b(?:customer|client)\b[^.\n]{0,40}\b(?:told|said|wrote)\b|\b(?:told|said|wrote)\b[^.\n]{0,40}\b(?:customer|client)\b)/.test(low)) {
+    return { ok: false, reason: 'testimonial without a quote (TESTIMONIAL-WITHOUT-QUOTE): the caption announces what a customer said but carries no quoted words and no name — bring the real quote in quotation marks or open with the concrete fact of the product' };
   }
   if (SPANISH_LEAK_RE.test(c)) return { ok: false, reason: 'spanish leak: an English caption cannot carry Spanish wording or voseo' };
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) La puerta deja de ser solo
