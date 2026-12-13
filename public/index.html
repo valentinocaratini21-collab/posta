@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<link rel="preload" href="/app.js?v=1104" as="script">
+<link rel="preload" href="/app.js?v=1105" as="script">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <script>
 /* 📱 App instalada: arranca como app, NUNCA como landing. Este script corre
@@ -691,7 +691,21 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
      que la propia cáscara ya honra en su oferta de idioma
      ('posty-lang'); sin esa marca, español como siempre. */
   var pzTxtEn = false;
-  try { pzTxtEn = localStorage.getItem('posty-lang') === 'en'; } catch (e) {}
+  try {
+    var pzLangPref = localStorage.getItem('posty-lang');
+    // (LOTE ARRANQUE-LOGIN-BOOT · M-01 PrimeTestLab R4851672) Sin
+    // preferencia guardada manda el idioma del dispositivo: un
+    // teléfono en inglés no lee la espera en español en su primer
+    // arranque. Con preferencia guardada, manda la preferencia.
+    pzTxtEn = pzLangPref === 'en' || (pzLangPref !== 'es' && /^en/i.test(navigator.language || ''));
+  } catch (e) {}
+  if (pzTxtEn) {
+    var pzBoot0 = document.getElementById('posty-boot');
+    var pzTxt0 = pzBoot0 && pzBoot0.querySelector('.pz-boot-txt');
+    if (pzTxt0) pzTxt0.textContent = 'Loading…';
+    var pzBtn0 = document.getElementById('pz-boot-retry');
+    if (pzBtn0) pzBtn0.textContent = 'Retry';
+  }
   var slowMode = function () {
     var b = document.getElementById('posty-boot');
     if (!b) return;
@@ -814,7 +828,13 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
      el estado terminal es de la espera, no de la app. */
   setTimeout(function () {
     var bT = document.getElementById('posty-boot');
-    if (!bT || painted()) return;
+    // (LOTE ARRANQUE-LOGIN-BOOT) Si el boot sigue en el DOM a los
+    // 40 s, la espera termina en pantalla con Reintentar aunque
+    // __pzAppPainted esté marcado: esa marca con el boot puesto era
+    // exactamente el cuelgue de PrimeTestLab (login pintado debajo,
+    // boot tapándolo, terminal desarmada). Boot presente = espera
+    // no resuelta, diga lo que diga la marca.
+    if (!bT) return;
     pzTerminal = true;
     if (pzRetryTimer) { clearTimeout(pzRetryTimer); pzRetryTimer = null; }
     waitMode();
@@ -887,7 +907,7 @@ html.pz-appctx #posty-boot.pz-boot-lento .pz-boot-txt{display:block;position:abs
 })();
 </script>
 <script src="/dislike.js"></script>
-<script src="/app.js?v=1104"></script>
+<script src="/app.js?v=1105"></script>
 <script src="/destacado.js?v=1"></script>
 <script>
 /* Marco de campaña (growth ola 2): banda superior solo si hay ventana comercial abierta. */

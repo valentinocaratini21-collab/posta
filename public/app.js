@@ -3668,7 +3668,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1549';
+const PZ_BUILD = '20261105-v1550';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -28018,7 +28018,7 @@ const GOALS = [
 ];
 
 /* ---------- ROUTER ---------- */
-function bootSplashOff() {
+function bootSplashOff(holdForInicio) {
   try {
     /* (LOTE REGRESO-NEGRO) La app pintó (o está pintando su esqueleto):
        es la señal que el vigilante del boot espera — desde acá el boot
@@ -28037,12 +28037,17 @@ function bootSplashOff() {
     // splash). Sin moneda y sin rayo expuestos en el arranque, como
     // manda su regla del 23/11. En cualquier otro caso (otra ruta,
     // web, sin boot) el retiro es el de siempre.
-    if (window.__pzAppCtx === true && !window.__pzInicioReady) {
-      const rt = (location.hash || '').split('?')[0].split('/')[2] || '';
-      if (rt === 'inicio' || rt === '') {
-        if (sp && !sp.done) sp.waitingInicio = true;
-        return;
-      }
+    // (LOTE ARRANQUE-LOGIN-BOOT · PrimeTestLab R4851672) La retención
+    // es EXPLÍCITA y solo la pide el esqueleto de Inicio
+    // (pzPaintSkeleton pasa holdForInicio). Antes se infería de la
+    // ruta y el tercer segmento vacío de #/login (y la pantalla
+    // offline final en ruta inicio) caía en la misma rama: el boot
+    // quedaba puesto para siempre sobre el login ya pintado, con
+    // __pzAppPainted marcado desarmando el plazo terminal de 40 s —
+    // arranque fresco sin sesión clavado en «seguimos cargando».
+    if (holdForInicio === true && window.__pzAppCtx === true && !window.__pzInicioReady) {
+      if (sp && !sp.done) sp.waitingInicio = true;
+      return;
     }
     if (sp && !sp.done) {
       // (LOTE APERTURA-MAGIA) La app ya pintó detrás de la presentación
@@ -28128,7 +28133,10 @@ function pzPaintSkeleton(tab) {
     // pintado en #app, esa landing ya no existe en el DOM y el splash
     // puede salir: la espera que sigue se ve en el esqueleto, no en el
     // splash. En navegaciones internas el splash ya no está: no-op.
-    bootSplashOff();
+    // (LOTE ARRANQUE-LOGIN-BOOT) Solo el esqueleto de Inicio retiene
+    // el boot hasta que Inicio pinte su contenido (presentación
+    // única); cualquier otra pintura lo retira.
+    bootSplashOff(tab === 'inicio');
   } catch (e) {}
 }
 /* ---------- LOTE PRECARGA-TOTAL: pantallas precargadas, cada toque en el acto ----------
