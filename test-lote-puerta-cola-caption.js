@@ -102,8 +102,8 @@ check('cargar-pieza (operador) devuelve caption_gate/held',
   srv.includes('caption_gate: captionGate, held: !!(captionGate && !captionGate.ok && post.needs_review)'));
 check('publishSinglePost corre la puerta antes de publicar',
   sch.includes('const captionGate = captionGateBeforePublish(db, post);'));
-check('BUILD/PZ_BUILD v1555', srv.includes("const BUILD_ID = '20261105-v1555';") &&
-  fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8').includes("const PZ_BUILD = '20261105-v1555';"));
+check('BUILD/PZ_BUILD v1556', srv.includes("const BUILD_ID = '20261105-v1556';") &&
+  fs.readFileSync(path.join(__dirname, 'public/app.js'), 'utf8').includes("const PZ_BUILD = '20261105-v1556';"));
 
 console.log(`\n${pass}/${pass + fail}`);
 process.exit(fail ? 1 : 0);

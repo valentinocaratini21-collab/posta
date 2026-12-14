@@ -3737,7 +3737,10 @@ function applyTrialLang(userId, igRaw) {
       const cl = out && (out.content_lang || (out.digest && out.digest.post_lang));
       if (cl === 'en' || cl === 'es') {
         const stored = clientDigest.getStoredDigest(db, userId);
-        if (stored) {
+        // (LOTE IDIOMA-CUENTA-12) Una correccion admin del idioma de
+        // contenido manda sobre la siembra de la prueba: sin esta
+        // guarda, el proximo login re-sembraba el idioma cruzado.
+        if (stored && stored.post_lang_source !== 'admin-correccion') {
           stored.post_lang = cl;
           clientDigest.saveDigest(db, userId, stored);
         }
@@ -13317,6 +13320,43 @@ app.post('/api/admin/fixed-expenses/delete', requireAdminToken, express.json(), 
   try { db.prepare('DELETE FROM admin_fixed_expenses WHERE id = ?').run(id); res.json({ ok: true }); }
   catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
+// (LOTE IDIOMA-CUENTA-12 · 2026-12-14) Puerta admin para corregir el
+// idioma de CONTENIDO (digest.post_lang) de una cuenta cuyo digest
+// nacio cruzado. Caso real: la casa ES 12 con post_lang='en' — desde
+// PUERTA-COLA-CAPTION v1555 su posteo en espanol (897) quedaba retenido
+// como «spanish leak» y no salia. GET lee el estado (digest +
+// contentLangOf + users.lang) sin tocar nada; POST persiste la
+// correccion via clientDigest.setPostLang (unica fuente de ambas
+// puertas: scheduleLintForPost y captionGateBeforePublish). No
+// regenera semana, no toca posteos ni users.lang de UI.
+app.get('/api/admin/client/:id/content-lang', requireAdminToken, (req, res) => {
+  const uid = Number(req.params.id) || 0;
+  if (!uid) return res.status(400).json({ ok: false, error: 'Falta id' });
+  try {
+    const user = db.prepare('SELECT id, lang FROM users WHERE id = ?').get(uid);
+    if (!user) return res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+    const dg = clientDigest.getStoredDigest(db, uid);
+    res.json({ ok: true, user_id: uid,
+      digest_post_lang: dg && (dg.post_lang === 'es' || dg.post_lang === 'en') ? dg.post_lang : null,
+      digest_post_lang_source: (dg && dg.post_lang_source) || null,
+      content_lang: contentLangOf(uid), users_lang: user.lang || null });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.post('/api/admin/client/:id/content-lang', requireAdminToken, express.json(), (req, res) => {
+  const uid = Number(req.params.id) || 0;
+  if (!uid) return res.status(400).json({ ok: false, error: 'Falta id' });
+  const lang = String((req.body || {}).lang || '');
+  if (lang !== 'es' && lang !== 'en') return res.status(400).json({ ok: false, error: "lang debe ser 'es' o 'en'" });
+  try {
+    const user = db.prepare('SELECT id FROM users WHERE id = ?').get(uid);
+    if (!user) return res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+    const r = clientDigest.setPostLang(db, uid, lang);
+    if (!r) return res.status(400).json({ ok: false, error: "lang debe ser 'es' o 'en'" });
+    try { evTrack(uid, 'content_lang_corregido', { anterior: r.anterior, nuevo: r.nuevo, source_anterior: r.source_anterior }); } catch (e) {}
+    res.json({ ok: true, user_id: uid, anterior: r.anterior, nuevo: r.nuevo,
+      source_anterior: r.source_anterior, content_lang: contentLangOf(uid) });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 app.get('/api/admin/client/:id', requireAdminToken, (req, res) => {
   const uid = Number(req.params.id) || 0;
   if (!uid) return res.status(400).json({ ok: false, error: 'Falta id' });
@@ -13607,9 +13647,20 @@ app.post('/api/admin/posts/:id/schedule', requireAdminToken, (req, res) => {
   // con el motivo — antes esta ruta programaba sin mirar el texto.
   let captionGate = null;
   try { captionGate = scheduleLintForPost(post.user_id, post.id); } catch (e) { /* el lint nunca rompe la ruta */ }
+  // (LOTE IDIOMA-CUENTA-12) Si la puerta pasa, la re-programacion admin
+  // libera la retencion: sin esto, un programado corregido (caption o
+  // idioma de cuenta) quedaba needs_review=1 para siempre — la query de
+  // vencidos del scheduler lo excluye y held:false era mentira operativa
+  // (897/898 hoy). Es gesto deliberado del operador, misma autoridad que
+  // review/approve; si la puerta no pasa, la marca queda intacta.
+  let liberado = false;
+  if (captionGate && captionGate.ok) {
+    const rLib = db.prepare('UPDATE posts SET needs_review = 0 WHERE id = ? AND COALESCE(needs_review,0) = 1').run(post.id);
+    liberado = !!(rLib && rLib.changes);
+  }
   const fresco = db.prepare('SELECT needs_review FROM posts WHERE id = ?').get(post.id) || {};
   console.log(`[admin] schedule: post ${post.id} (usuario ${post.user_id}) ${post.status} ${post.scheduled_at || 'sin fecha'} → scheduled ${iso}${captionGate && !captionGate.ok ? ' RETENIDO por caption: ' + captionGate.reason : ''}`);
-  res.json({ ok: true, id: post.id, user_id: post.user_id, status: 'scheduled', scheduled_at: iso, week_key: weekKey, needs_review: fresco.needs_review ? 1 : 0, movido, ya_programado: post.status === 'scheduled' && !movido, caption_gate: captionGate, held: !!(captionGate && !captionGate.ok && fresco.needs_review) });
+  res.json({ ok: true, id: post.id, user_id: post.user_id, status: 'scheduled', scheduled_at: iso, week_key: weekKey, needs_review: fresco.needs_review ? 1 : 0, movido, ya_programado: post.status === 'scheduled' && !movido, caption_gate: captionGate, liberado, held: !!(captionGate && !captionGate.ok && fresco.needs_review) });
 });
 
 // POST /api/admin/posts/:id/set-image?token=ADMIN_TOKEN  body {from_post_id}
@@ -52870,7 +52921,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1555';
+const BUILD_ID = '20261105-v1556';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

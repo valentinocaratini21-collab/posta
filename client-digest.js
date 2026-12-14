@@ -4729,6 +4729,29 @@ function deleteDigest(db, userId) {
 /* getDigest: el guardado; si no hay, uno efímero desde ADN+perfil
  * (las cuentas viejas tienen fundamento sin haber pasado por la prueba
  * nueva — el chequeo de pertenencia no puede quedar ciego por eso). */
+/* (LOTE IDIOMA-CUENTA-12 · 2026-12-14) Correccion admin del idioma de
+ * CONTENIDO de una cuenta cuyo digest nacio cruzado (caso real: la casa
+ * ES 12 con post_lang='en' — la puerta de caption de v1555 retenia su
+ * posteo en espanol como «spanish leak»). Persiste SOLO post_lang +
+ * su fuente en el digest guardado (saveDigest recalcula el hash): es la
+ * UNICA fuente que leen scheduleLintForPost (contentLangOf) y
+ * captionGateBeforePublish del scheduler (getDigest), asi que ambas
+ * puertas leen el mismo idioma corregido. La fuente
+ * 'admin-correccion' blinda el dato: applyTrialLang no lo re-siembra
+ * desde la prueba. Devuelve { anterior, nuevo, source_anterior } o
+ * null si el idioma no es es/en. */
+function setPostLang(db, userId, lang) {
+  if (lang !== 'es' && lang !== 'en') return null;
+  const stored = getStoredDigest(db, userId);
+  const d = stored || getDigest(db, userId) || {};
+  const anterior = (d.post_lang === 'es' || d.post_lang === 'en') ? d.post_lang : null;
+  const sourceAnterior = d.post_lang_source || null;
+  d.post_lang = lang;
+  d.post_lang_source = 'admin-correccion';
+  d.post_lang_corregido_at = new Date().toISOString();
+  saveDigest(db, userId, d);
+  return { anterior, nuevo: lang, source_anterior: sourceAnterior, habia_digest_guardado: !!stored };
+}
 function getDigest(db, userId) {
   const stored = getStoredDigest(db, userId);
   if (stored) return stored;
@@ -4782,7 +4805,7 @@ module.exports = {
   buildFromParts, emptyDigest, finalizeDigest, digestHashOf, hasFoundation,
   // (LOTE CORRECTIVO-5 · FORMATO DE LA MARCA) Formato dominante del feed.
   formatosFromPosts, formatoDominanteDe,
-  deriveTopics, deriveFirstPostWow, brandNegatives, ensureTable, saveDigest, getStoredDigest, getDigest,
+  deriveTopics, deriveFirstPostWow, brandNegatives, ensureTable, saveDigest, getStoredDigest, getDigest, setPostLang,
   // (ADDENDUM 2 · LOTE PRIMER-POSTEO-PERFECTO) La insignia: la estrella
   // de los negocios sin nombres propios en su oferta.
   insigniaOf, deriveInsigniaWow, isSiteLabelName, starAnchorValida,
