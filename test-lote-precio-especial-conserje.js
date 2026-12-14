@@ -79,7 +79,7 @@ if (process.env.PRECIO_SEED === '1') {
   ids.us = mkUser('us@suite.local', `business_country = 'US', trial_started_at = ${now - 3600000}, trial_ends_at = ${now + 3 * 86400000}`);
   ids.plain = mkUser('plain@suite.local', `business_country = 'AR', trial_started_at = ${now - 3600000}, trial_ends_at = ${now + 3 * 86400000}`);
   ids.founder = mkUser('founder@suite.local', `business_country = 'US', trial_started_at = ${now - 3600000}, trial_ends_at = ${now + 3 * 86400000}, founder_number = 7, founder_price = 149, founder_currency = 'USD', founder_plan = 'posty', founder_price_at = ${now - 86400000}`);
-  ids.live = mkUser('live@suite.local', `business_country = 'AR', plan_status = 'active', mp_preapproval_id = 'pre_live_1', mp_base_amount = 324000, mp_mult = 1`);
+  ids.live = mkUser('live@suite.local', `business_country = 'AR', plan_status = 'active', mp_preapproval_id = 'pre_live_1', mp_base_amount = 100000, mp_mult = 1`);
   ids.livestripe = mkUser('livestripe@suite.local', `business_country = 'US', plan_status = 'active', stripe_subscription_id = 'sub_live_1'`);
   fs.writeFileSync(path.join(DATA, 'ids.json'), JSON.stringify(ids));
   console.log('SEED ok', JSON.stringify(ids));
@@ -172,7 +172,7 @@ if (process.env.PRECIO_C_SYNC === '1') {
   (async () => {
     const out = [];
     const t = (cond, label, extra) => out.push({ cond: !!cond, label, extra: extra == null ? '' : String(extra) });
-    let mpAmount = 324000, calls = 0, puts = 0;
+    let mpAmount = 100000, calls = 0, puts = 0;
     globalThis.fetch = async (url, opts = {}) => {
       const u = String(url);
       if (!u.startsWith('https://api.mercadopago.com')) throw new Error('red no esperada en el hijo: ' + u);
@@ -185,7 +185,7 @@ if (process.env.PRECIO_C_SYNC === '1') {
     process.env.MP_ACCESS_TOKEN = '<redacted>' + '1234567890';
     const db = require('./db');
     const bs = require('./billing-sync');
-    const r = db.prepare("INSERT INTO users (email, password_hash, plan_status, lang, mp_preapproval_id, mp_base_amount, mp_mult, precio_especial, precio_especial_moneda) VALUES ('sync@c.local', 'x', 'active', 'es', 'pre_x', 324000, 1, 200000, 'ARS')").run();
+    const r = db.prepare("INSERT INTO users (email, password_hash, plan_status, lang, mp_preapproval_id, mp_base_amount, mp_mult, precio_especial, precio_especial_moneda) VALUES ('sync@c.local', 'x', 'active', 'es', 'pre_x', 100000, 1, 200000, 'ARS')").run();
     const uid = Number(r.lastInsertRowid);
     const r1 = await bs.reconcileUser(db, uid);
     t(r1.reason === 'precio-especial' && calls === 0, 'C6 · billing-sync NO toca el monto con especial activo (ni siquiera lee MP)', JSON.stringify(r1));
@@ -310,7 +310,7 @@ const HADM = { 'content-type': 'application/json' };
   const stubPath = path.join(dirB, 'mp-stub.js');
   const stubLog = path.join(dirB, 'mp-log.jsonl');
   const stubState = path.join(dirB, 'mp-state.json');
-  fs.writeFileSync(stubState, JSON.stringify({ failPut: false, subs: { pre_live_1: { status: 'authorized', amount: 324000 } } }));
+  fs.writeFileSync(stubState, JSON.stringify({ failPut: false, subs: { pre_live_1: { status: 'authorized', amount: 100000 } } }));
   fs.writeFileSync(stubPath, `
 const fs = require('fs');
 const origFetch = globalThis.fetch;
@@ -364,9 +364,9 @@ globalThis.fetch = async (url, opts = {}) => {
   try {
     // B1 · la ficha sin especial: el efectivo es el estándar.
     const f0 = await ficha(IDS.ar);
-    ok(f0.status === 200 && f0.body.precio && f0.body.precio.moneda === 'ARS' && f0.body.precio.estandar === 324000
-      && f0.body.precio.efectivo === 324000 && f0.body.precio.especial === null && f0.body.precio.pagando === false,
-      'B1 · ficha AR sin especial: moneda ARS, efectivo = estándar $324.000', f0.body && f0.body.precio);
+    ok(f0.status === 200 && f0.body.precio && f0.body.precio.moneda === 'ARS' && f0.body.precio.estandar === 100000
+      && f0.body.precio.efectivo === 100000 && f0.body.precio.especial === null && f0.body.precio.pagando === false,
+      'B1 · ficha AR sin especial: moneda ARS, efectivo = estándar $100.000', f0.body && f0.body.precio);
     // B2 · sin token admin no hay puerta.
     const sinTok = await j(B.base, `/api/admin/conserje/precio-especial?user_id=${IDS.ar}`);
     ok(sinTok.status === 403, 'B2 · sin token admin, la puerta del precio especial no abre (403)', sinTok.status);
@@ -400,8 +400,8 @@ globalThis.fetch = async (url, opts = {}) => {
       const dbR = new DatabaseSync(path.join(dataB, 'posta.db'), { readOnly: true });
       const row = dbR.prepare('SELECT mp_base_amount, mp_mult FROM users WHERE id = ?').get(IDS.ar);
       dbR.close();
-      ok(row && Number(row.mp_base_amount) === 324000 && Number(row.mp_mult) === 1,
-        'B5b · la base guardada para conciliar es la SIN especial ($324.000 × 1): quitar el especial restaura solo', row);
+      ok(row && Number(row.mp_base_amount) === 100000 && Number(row.mp_mult) === 1,
+        'B5b · la base guardada para conciliar es la SIN especial ($100.000 × 1): quitar el especial restaura solo', row);
     }
     // B6 · validaciones con error humano.
     const v0 = await fijar(IDS.ar, { monto: 0 });
@@ -444,13 +444,13 @@ globalThis.fetch = async (url, opts = {}) => {
       && leerState().subs.pre_live_1.amount === 250000,
       'B9 · negocio YA pagando en MP: fijar el especial mueve la suscripción viva a $250.000 (PUT + relectura)', { sync: fL1.body && fL1.body.sync, puts: putsL.length });
     const fL2 = await fijar(IDS.live, { quitar: true });
-    ok(fL2.body.sync === 'aplicado' && leerState().subs.pre_live_1.amount === 324000 && fL2.body.precio.efectivo === 324000,
-      'B9b · quitar el especial a la suscripción viva: vuelve a $324.000 en MP en el acto', { sync: fL2.body && fL2.body.sync });
+    ok(fL2.body.sync === 'aplicado' && leerState().subs.pre_live_1.amount === 100000 && fL2.body.precio.efectivo === 100000,
+      'B9b · quitar el especial a la suscripción viva: vuelve a $100.000 en MP en el acto', { sync: fL2.body && fL2.body.sync });
     // B10 · suscripción MP viva que RECHAZA el cambio: queda pendiente, sin prometer.
     const stF = leerState(); stF.failPut = true; escribirState(stF);
     const fL3 = await fijar(IDS.live, { monto: 260000 });
     ok(fL3.body.sync === 'pendiente' && fL3.body.precio.sync === 'pendiente' && fL3.body.precio.pagando === true
-      && leerState().subs.pre_live_1.amount === 324000,
+      && leerState().subs.pre_live_1.amount === 100000,
       'B10 · si MP rechaza el PUT, el especial queda PENDIENTE (la ficha lo dice; el monto vivo no se movió)', fL3.body && { sync: fL3.body.sync });
     const stF2 = leerState(); stF2.failPut = false; escribirState(stF2);
     await fijar(IDS.live, { quitar: true });
@@ -464,14 +464,14 @@ globalThis.fetch = async (url, opts = {}) => {
     const ckPl = await loginCookie(B.base, 'plain@suite.local');
     const plPl = await j(B.base, '/api/billing/plans?country=AR&unico=1', { headers: { cookie: ckPl } });
     const planPl = plPl.body && plPl.body.plans && plPl.body.plans[0];
-    ok(planPl && planPl.price === 324000 && !planPl.precio_especial, 'B12a · control sin especial: plans sigue en $324.000, sin marca', plPl.body && plPl.body.plans);
+    ok(planPl && planPl.price === 100000 && !planPl.precio_especial, 'B12a · control sin especial: plans sigue en $100.000, sin marca', plPl.body && plPl.body.plans);
     const subPl = await j(B.base, '/api/billing/subscribe', {
       method: 'POST', headers: { 'content-type': 'application/json', cookie: ckPl },
       body: JSON.stringify({ plan: 'posty', country: 'AR', payer_email: 'plain@suite.local', agente: 'posty' }),
     });
     const postsPl = leerStub().filter((c) => c.method === 'POST' && c.url.endsWith('/preapproval'));
     const bodyPl = postsPl.length ? postsPl[postsPl.length - 1].body : null;
-    ok(subPl.status === 200 && bodyPl && bodyPl.auto_recurring.transaction_amount === 324000,
+    ok(subPl.status === 200 && bodyPl && bodyPl.auto_recurring.transaction_amount === 100000,
       'B12b · control sin especial: el subscribe cobra el estándar, como siempre', bodyPl);
     // B13 · vecinas: la vista del cliente y los descuentos siguen sanos.
     const vista = await j(B.base, `/api/admin/conserje/vista/cliente${ADM}&user_id=${IDS.ar}`);
@@ -482,7 +482,7 @@ globalThis.fetch = async (url, opts = {}) => {
     await fijar(IDS.ar, { quitar: true });
     const plAr2 = await j(B.base, '/api/billing/plans?country=AR&unico=1', { headers: { cookie: ckAr } });
     const planAr2 = plAr2.body && plAr2.body.plans && plAr2.body.plans[0];
-    ok(planAr2 && planAr2.price === 324000 && !planAr2.precio_especial, 'B14 · sin especial, el AR vuelve a ver $324.000', plAr2.body && plAr2.body.plans);
+    ok(planAr2 && planAr2.price === 100000 && !planAr2.precio_especial, 'B14 · sin especial, el AR vuelve a ver $100.000', plAr2.body && plAr2.body.plans);
   } finally { await matarBoot(B.child, PORT_B); }
 
   // ---------- §C · Módulos directos (Stripe falso + billing-sync) ----------

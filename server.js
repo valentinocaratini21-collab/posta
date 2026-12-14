@@ -33688,7 +33688,7 @@ app.get('/api/billing/plans', (req, res) => {
   // para los deep links con agente/nivel de los otros poderes.
   if (req.query.unico === '1') {
     // (LOTE PRECIO-ARS 2026-11-18) El plan único sale del país:
-    // getPlanUnico(AR) = $324.000 ARS fijos (PRECIO_ARS_FIJO, única
+    // getPlanUnico(AR) = $100.000 ARS fijos (PRECIO_ARS_FIJO, única
     // fuente: la misma cifra que cobra Mercado Pago); todos los demás
     // países, USD 199 por Stripe, como siempre.
     const unico = getPlanUnico(country);
@@ -33923,7 +33923,7 @@ app.post('/api/billing/subscribe', requireAuth, async (req, res) => {
   // tasa USD→ARS no está decidida y no se inventa). Sin esta guarda,
   // contratoTier lo degradaba a 'esencial' y MP cobraba el tier en ARS.
   // (LOTE PRECIO-ARS 2026-11-18) La tasa se decidió: ARGENTINA paga el
-  // único EN PESOS por este mismo riel — $324.000 fijos (PRECIO_ARS_FIJO
+  // único EN PESOS por este mismo riel — $100.000 fijos (PRECIO_ARS_FIJO
   // vía getPlanUnico('AR'), la misma cifra que muestra la vidriera). El
   // resto de los países sigue SOLO por Stripe en USD 199, con el mismo
   // error de siempre.
@@ -33945,7 +33945,7 @@ app.post('/api/billing/subscribe', requireAuth, async (req, res) => {
   const plans = getPlans(['AR', 'UY'].includes(mpCountry) ? mpCountry : 'AR');
   const planId = contratoTier(planIdRaw);
   // (LOTE PRECIO-ARS) Único AR: el plan sale de getPlanUnico('AR') —
-  // id 'posty', $324.000 ARS — y NO del catálogo de tiers.
+  // id 'posty', $100.000 ARS — y NO del catálogo de tiers.
   const plan = esUnico ? getPlanUnico('AR') : plans[planId];
   if (!plan) return res.status(400).json({ error: 'Plan inválido' });
   if (!mp.mpConfigured()) {
@@ -52859,7 +52859,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1553';
+const BUILD_ID = '20261105-v1554';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

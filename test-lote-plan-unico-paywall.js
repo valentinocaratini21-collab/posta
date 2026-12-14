@@ -253,7 +253,7 @@ const cookieDe = (headers) => {
     const pSin = await apiH('', 'GET', '/api/billing/plans?country=AR');
     ok(pSin.status === 200 && pSin.data.plans.length === 3, 'H1 sin unico: el catálogo de 3 tiers sigue (facturación interna)', pSin.data && pSin.data.plans.length);
     const pAr = await apiH('', 'GET', '/api/billing/plans?country=AR&unico=1');
-    ok(pAr.status === 200 && pAr.data.plans.length === 1 && pAr.data.plans[0].id === 'posty' && pAr.data.plans[0].price === 324000 && pAr.data.plans[0].currency === 'ARS' && pAr.data.plans[0].price_label === '$324.000' && pAr.data.currency === 'ARS' && pAr.data.rail === 'mercadopago', 'H2 AR ?unico=1: un solo plan, ARS 324.000 por MP (LOTE PRECIO-ARS)', pAr.data && pAr.data.plans);
+    ok(pAr.status === 200 && pAr.data.plans.length === 1 && pAr.data.plans[0].id === 'posty' && pAr.data.plans[0].price === 100000 && pAr.data.plans[0].currency === 'ARS' && pAr.data.plans[0].price_label === '$100.000' && pAr.data.currency === 'ARS' && pAr.data.rail === 'mercadopago', 'H2 AR ?unico=1: un solo plan, ARS 100.000 por MP (LOTE PRECIO-ARS)', pAr.data && pAr.data.plans);
     const pUs = await apiH('', 'GET', '/api/billing/plans?country=US&unico=1');
     ok(pUs.status === 200 && pUs.data.plans.length === 1 && pUs.data.plans[0].price === 199, 'H3 US ?unico=1: un solo plan, USD 199');
 

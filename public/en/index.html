@@ -2443,7 +2443,7 @@ try { window.addEventListener('pagehide', () => { try { if (_TQ.length && naviga
    localStorage ('posta-pais') y viaja a /en/prueba como ?pais=. */
 /* (LOTE PRECIO-ARS 2026-11-18) The selector is a list of COUNTRIES:
    «Eurozone» becomes Spain. Argentina shows and charges the single plan
-   IN PESOS: a fixed $324.000/month via Mercado Pago (the figure lives
+   IN PESOS: a fixed $100.000/month founder price via Mercado Pago (owner decision 2026-12-14) (the figure lives
    server-side, PRECIO_ARS_FIJO; this page only paints the API's reply). */
 var PZ_PAISES_EN = ['US', 'AR', 'BR', 'MX', 'CL', 'CO', 'PE', 'UY', 'GB', 'ES'];
 var PZ_META_EN = {
@@ -2509,7 +2509,7 @@ function pzApplyEN(c, cfg) {
     LP_CALC_PERDAY = pzDiaEN(esc);
     if (typeof lpCalcUpdate === 'function') lpCalcUpdate();
     // (LOTE PRECIO-ARS) The founder line follows the country: pesos for
-    // AR (keep $324.000 forever), US$199 everywhere else.
+    // AR (keep $100.000 forever), US$199 everywhere else.
     var fe = document.querySelector('.pc-founder');
     if (fe) fe.innerHTML = '⭐ <b style="color:#0A1E33">Founder price</b> for the first 50 clients: join now and keep ' + (esc.currency === 'ARS' ? pzFmtEN(esc) : 'US$199') + ' forever.';
   }

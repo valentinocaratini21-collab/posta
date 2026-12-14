@@ -1,10 +1,10 @@
 /* LOTE PRECIO-ARS — decisiones de Valentino 2026-11-18 22:38–22:41:
    (1) el selector de países cambia la bandera de Europa por la de España
        (el selector es una lista de países; España es el mercado europeo);
-   (2) Argentina muestra y cobra el plan único EN PESOS: ARS $324.000/mes
-       FIJOS (eligió fijo sobre indexado al MEP; USD 199 × MEP 1.629 del
-       2026-11-18 ≈ 324.131 → 324.000), por Mercado Pago. El resto de los
-       países queda byte-idéntico: USD 199 por Stripe.
+   (2) Argentina muestra y cobra el plan único EN PESOS, precio fijo por
+       Mercado Pago. Re-pineado por LOTE PRECIO-AR-100K (decisión de
+       Valentino 2026-12-14): ARS $100.000/mes precio fundador. El resto
+       de los países queda byte-idéntico: USD 199 por Stripe.
    Pines:
    §S estáticos — la constante única en config/plans.js y sus consumidores;
       el selector EU→ES en las 4 superficies (landing ES/EN, meta del
@@ -12,7 +12,7 @@
       se contradice: nunca US$199 junto a la tarjeta en pesos).
    §B boot real del servidor del árbol (DATA_DIR temporal, MP interceptado
       por un stub de red que registra el body): la API sirve el plan AR en
-      pesos y el subscribe de MP cobra EXACTAMENTE 324000 ARS — el mismo
+      pesos y el subscribe de MP cobra EXACTAMENTE 100000 ARS — el mismo
       número que la vidriera muestra, leído de la misma constante.
    Control: contra la base prístina la suite falla exactamente en los pines
    del lote (los invariantes — PLAN_UNICO USD, tiers AR/US/UY — pasan). */
@@ -36,9 +36,9 @@ const en = fs.readFileSync(path.join(ROOT, 'public/en/index.html'), 'utf8');
 const chunk = fs.readFileSync(path.join(ROOT, 'public/chunk-ajustes.js'), 'utf8');
 
 /* ---------- §S1 · la constante y el plan por país (config/plans.js) ---------- */
-t('S1 PRECIO_ARS_FIJO exportado = 324000', plans.PRECIO_ARS_FIJO === 324000, plans.PRECIO_ARS_FIJO);
+t('S1 PRECIO_ARS_FIJO exportado = 100000', plans.PRECIO_ARS_FIJO === 100000, plans.PRECIO_ARS_FIJO);
 const unicoAR = typeof plans.getPlanUnico === 'function' ? plans.getPlanUnico('AR') : {};
-t('S2 único AR: id posty, 324000 ARS', unicoAR.id === 'posty' && unicoAR.price === 324000 && unicoAR.currency === 'ARS', unicoAR);
+t('S2 único AR: id posty, 100000 ARS', unicoAR.id === 'posty' && unicoAR.price === 100000 && unicoAR.currency === 'ARS', unicoAR);
 t('S2b único AR: es el plan completo (features/tagline del único USD)',
   unicoAR.name === 'Posty' && unicoAR.tagline === plans.PLAN_UNICO.tagline
   && JSON.stringify(unicoAR.features) === JSON.stringify(plans.PLAN_UNICO.features));
@@ -47,7 +47,7 @@ for (const c of ['US', 'ES', 'BR', 'MX', 'UY', 'GB']) {
   t(`S3 único ${c}: USD 199 intacto`, u.price === 199 && u.currency === 'USD', u);
 }
 t('S4 PLAN_UNICO sin tocar: 199 USD', plans.PLAN_UNICO.price === 199 && plans.PLAN_UNICO.currency === 'USD');
-t('S5 formatPrice(único AR) = «$324.000» (lo que muestra la vidriera)', plans.formatPrice(unicoAR) === '$324.000', plans.formatPrice(unicoAR));
+t('S5 formatPrice(único AR) = «$100.000» (lo que muestra la vidriera)', plans.formatPrice(unicoAR) === '$100.000', plans.formatPrice(unicoAR));
 t('S5b formatPrice(único USD) = «$199»', plans.formatPrice(plans.PLAN_UNICO) === '$199', plans.formatPrice(plans.PLAN_UNICO));
 t('S6 catálogos internos intactos: AR esencial 199999 ARS · US 199/299/399 · UY 4990 · EU 179 EUR',
   plans.getPlans('AR').esencial.price === 199999 && plans.getPlans('US').esencial.price === 199
@@ -179,12 +179,12 @@ globalThis.fetch = async (url, opts = {}) => {
 
     const pAr = await apiH('', 'GET', '/api/billing/plans?country=AR&unico=1');
     const planAr = pAr.data && pAr.data.plans && pAr.data.plans[0];
-    t('B1 AR ?unico=1: UN plan, 324000 ARS, label $324.000, riel MP, moneda ARS',
-      pAr.status === 200 && pAr.data.plans.length === 1 && planAr.id === 'posty' && planAr.price === 324000
-      && planAr.currency === 'ARS' && planAr.price_label === '$324.000' && pAr.data.currency === 'ARS'
+    t('B1 AR ?unico=1: UN plan, 100000 ARS, label $100.000, riel MP, moneda ARS',
+      pAr.status === 200 && pAr.data.plans.length === 1 && planAr.id === 'posty' && planAr.price === 100000
+      && planAr.currency === 'ARS' && planAr.price_label === '$100.000' && pAr.data.currency === 'ARS'
       && pAr.data.rail === 'mercadopago', pAr.data);
-    t('B1b AR: el ancla habla en pesos (cm $1.000.000 intacto, desde = $324.000)',
-      pAr.data.anchor && pAr.data.anchor.cm === 'desde $1.000.000 por mes' && pAr.data.anchor.desde === '$324.000', pAr.data && pAr.data.anchor);
+    t('B1b AR: el ancla habla en pesos (cm $1.000.000 intacto, desde = $100.000)',
+      pAr.data.anchor && pAr.data.anchor.cm === 'desde $1.000.000 por mes' && pAr.data.anchor.desde === '$100.000', pAr.data && pAr.data.anchor);
     const codes = (pAr.data.countries || []).map((c) => c.code);
     const metaEsSrv = (pAr.data.countries || []).find((c) => c.code === 'ES');
     t('B1c la API sirve el selector con España y sin Europa',
@@ -214,8 +214,8 @@ globalThis.fetch = async (url, opts = {}) => {
     t('B8 subscribe único AR: 200 con init_point de MP', sub.status === 200 && String(sub.data && sub.data.init_point || '').includes('mp.stub'), sub.data);
     const calls = leerStub().filter((c) => c.method === 'POST' && c.url.endsWith('/preapproval'));
     const body = calls.length ? calls[calls.length - 1].body : null;
-    t('B9 EL COBRO: MP recibe transaction_amount 324000 ARS (el mismo número de la vidriera)',
-      !!body && body.auto_recurring && body.auto_recurring.transaction_amount === 324000
+    t('B9 EL COBRO: MP recibe transaction_amount 100000 ARS (el mismo número de la vidriera)',
+      !!body && body.auto_recurring && body.auto_recurring.transaction_amount === 100000
       && body.auto_recurring.currency_id === 'ARS', body);
     t('B9b la referencia identifica el plan único: <userId>:posty:posty',
       !!body && body.external_reference === `${uid}:posty:posty`, body && body.external_reference);
@@ -224,11 +224,11 @@ globalThis.fetch = async (url, opts = {}) => {
       const { DatabaseSync } = require('node:sqlite');
       const db = new DatabaseSync(path.join(TMP, 'posta.db'), { readOnly: true });
       const row = db.prepare('SELECT mp_base_amount, mp_preapproval_id FROM users WHERE id = ?').get(uid);
-      dbOk = !!row && Number(row.mp_base_amount) === 324000 && row.mp_preapproval_id === 'pre_stub_123';
+      dbOk = !!row && Number(row.mp_base_amount) === 100000 && row.mp_preapproval_id === 'pre_stub_123';
       dbExtra = row;
       db.close();
     } catch (e) { dbExtra = e.message; }
-    t('B10 la base guarda la base fundador en pesos: mp_base_amount = 324000', dbOk, dbExtra);
+    t('B10 la base guarda la base fundador en pesos: mp_base_amount = 100000', dbOk, dbExtra);
 
     // Usuario 2: el único fuera de AR sigue rechazado en MP; el tier AR sigue cobrando su precio.
     const rr2 = await fetch(`${BASE}/api/auth/register`, {

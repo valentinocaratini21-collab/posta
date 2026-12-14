@@ -1795,7 +1795,7 @@ function bindSettings() {
       // para TODOS los países (incluidos AR/UY, cuyo riel por país es MP
       // para los tiers): no hay precio en moneda local del plan único.
       // (LOTE PRECIO-ARS 2026-11-18) Ya lo hay para Argentina: el único
-      // AR va por Mercado Pago en pesos ($324.000 fijos, PRECIO_ARS_FIJO
+      // AR va por Mercado Pago en pesos ($100.000 fijos, PRECIO_ARS_FIJO
       // en el servidor); el resto del mundo sigue por Stripe en USD.
       const pzUnico = !pzDl.agente;
       const isStripe = pzUnico ? pzPayCountry !== 'AR' : PZ_PAY_STRIPE.includes(pzPayCountry);

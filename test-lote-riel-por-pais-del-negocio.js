@@ -144,7 +144,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
     ok(chk3.status === 400 && String(chk3.json && chk3.json.error || '').includes('not configured'), 'C9 · sin país persistido + stripe/checkout → comportamiento actual intacto');
 
     const plAR = await req('GET', '/api/billing/plans?unico=1&country=AR', null, uAR.cookie);
-    ok(plAR.json && plAR.json.plans && plAR.json.plans[0] && plAR.json.plans[0].price === 324000 && plAR.json.plans[0].currency === 'ARS', 'C10 · el plan único AR se muestra en pesos ($324.000 ARS)');
+    ok(plAR.json && plAR.json.plans && plAR.json.plans[0] && plAR.json.plans[0].price === 100000 && plAR.json.plans[0].currency === 'ARS', 'C10 · el plan único AR se muestra en pesos ($100.000 ARS)');
     const plUS = await req('GET', '/api/billing/plans?unico=1&country=US', null, uUS.cookie);
     ok(plUS.json && plUS.json.plans && plUS.json.plans[0] && plUS.json.plans[0].price === 199 && plUS.json.plans[0].currency === 'USD', 'C11 · el plan único US se muestra en USD 199');
 

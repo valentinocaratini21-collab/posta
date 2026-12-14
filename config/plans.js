@@ -247,16 +247,18 @@ const PLAN_UNICO = {
 };
 
 // (LOTE PRECIO-ARS, decisión de Valentino 2026-11-18) ARGENTINA paga el
-// plan único EN PESOS, por Mercado Pago: ARS $324.000/mes FIJOS (eligió
-// precio fijo sobre indexado al MEP; USD 199 × MEP 1.629 del 2026-11-18
-// ≈ 324.131, redondeado a 324.000). PRECIO_ARS_FIJO es la ÚNICA fuente del
-// número: la vidriera lo muestra desde getPlanUnico('AR') (vía
-// /api/billing/plans?unico=1) y el checkout de Mercado Pago cobra ese
-// mismo plan — display y cobro no pueden divergir. El fundador AR conserva
-// estos $324.000 para siempre (su founder_price se congela desde
-// mp_base_amount, como cualquier alta MP). Todos los demás países siguen
-// en USD 199 por Stripe, sin cambios.
-const PRECIO_ARS_FIJO = 324000;
+// plan único EN PESOS, por Mercado Pago, precio fijo (no indexado).
+// (LOTE PRECIO-AR-100K, decisión de Valentino 2026-12-14: «muy pocos
+// negocios medianos pueden pagar 200usd») el fijo baja a ARS
+// $100.000/mes PRECIO FUNDADOR: quienes entren ahora conservan los
+// $100.000 para siempre (su founder_price se congela desde
+// mp_base_amount, como cualquier alta MP); quienes ya contrataron
+// conservan el precio que contrataron. PRECIO_ARS_FIJO es la ÚNICA
+// fuente del número: la vidriera lo muestra desde getPlanUnico('AR')
+// (vía /api/billing/plans?unico=1) y el checkout de Mercado Pago cobra
+// ese mismo plan — display y cobro no pueden divergir. Todos los demás
+// países siguen en USD 199 por Stripe, sin cambios.
+const PRECIO_ARS_FIJO = 100000;
 const PLAN_UNICO_AR = { ...PLAN_UNICO, price: PRECIO_ARS_FIJO, currency: 'ARS' };
 function getPlanUnico(country) {
   return country === 'AR' ? { ...PLAN_UNICO_AR } : { ...PLAN_UNICO };

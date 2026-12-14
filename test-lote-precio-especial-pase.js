@@ -122,7 +122,7 @@ const hoyK = fmt.format(new Date(now)), manK = fmt.format(new Date(now + DIA));
 const iso = (k) => k + 'T22:00:00.000Z';
 // La casa (12), como en producción.
 usuario(12, 'dueno@posty.test', 'trial', { nombre: 'Posty', ig: 'posty.communitymanager', started: now - 40 * DIA, ends: now - 37 * DIA });
-// 401 · cliente pago argentino: cobra en pesos, estándar $324.000.
+// 401 · cliente pago argentino: cobra en pesos, estándar $100.000.
 usuario(401, 'pago@suite.test', 'active', { nombre: 'Café del Pase', ig: 'cafedelpase', pais: 'AR', rubro: 'Cafetería' });
 post(401, { status: 'published', caption: 'El flat white de hoy', pub: iso(hoyK) });
 post(401, { status: 'scheduled', caption: 'La torta de mañana', sched: iso(manK) });
@@ -212,8 +212,8 @@ function buscarPuerto() {
     await irACuenta('Café del Pase', 401);
     const box401 = page.locator('#pzStage .precio-box');
     const txt401 = await box401.textContent();
-    ok(/Paga/.test(txt401) && txt401.includes('$324.000') && txt401.includes('precio estándar'),
-      'B6 · la caja de 401 muestra su precio efectivo: $324.000, precio estándar', txt401.slice(0, 120));
+    ok(/Paga/.test(txt401) && txt401.includes('$100.000') && txt401.includes('precio estándar'),
+      'B6 · la caja de 401 muestra su precio efectivo: $100.000, precio estándar', txt401.slice(0, 120));
     ok(await box401.isVisible(), 'B7 · la caja se VE en la tarjeta (sin tocar nada)');
     await page.waitForSelector('#pzStage .pz-more-toggle', { timeout: 15000 }).catch(() => {});
     const diagB8 = await page.evaluate(() => {

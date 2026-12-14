@@ -42,7 +42,7 @@ ok(APP.includes("ME.plan_status === 'active' || ME.es_casa || ME.space_kind === 
 ok(APP.includes('¿Ya lo tenés claro?') && APP.includes('Already sure?'), 'A10 · la puerta secundaria ES+EN («¿Ya lo tenés claro?»)');
 ok(APP.includes('Empezar mi prueba') && APP.includes('Start my trial'), 'A11 · el hero es la prueba ES+EN');
 ok(APP.includes('Activar mi plan') && APP.includes('Activate my plan'), 'A12 · el botón de la puerta ES+EN');
-ok(APP.includes("if (pais === 'AR') return en ? '$324,000 ARS/mo · Mercado Pago' : '$324.000/mes · Mercado Pago';"), 'A13 · precio verdad AR: $324.000 por Mercado Pago');
+ok(APP.includes("if (pais === 'AR') return en ? '$100,000 ARS/mo · Mercado Pago' : '$100.000/mes · Mercado Pago';"), 'A13 · precio verdad AR: $100.000 por Mercado Pago');
 ok(APP.includes("ME.space_discount) ? 'USD 159' : 'USD 199'"), 'A14 · precio verdad resto: USD 199 (159 con descuento de espacio)');
 ok(APP.includes('bGo.onclick = () => { pzOnbPayCerrar(); try { pzPagarAhora(); } catch (e) {} };'), 'A15 · la puerta llama al checkout de siempre (pzPagarAhora)');
 { // sin preselección: la hoja no trae ningún input ni estado elegido
@@ -62,8 +62,8 @@ console.log('\n— B. VM: el precio sale del riel (país del negocio) —');
     vm.runInContext(m[0] + '\nthis.__f = pzOnbPayPrecioTxt;', ctx);
     return ctx.__f;
   };
-  ok(mk('AR', { lang: 'es' })(false) === '$324.000/mes · Mercado Pago', 'B2 · AR en español: $324.000/mes · Mercado Pago');
-  ok(mk('AR', { lang: 'en' })(true) === '$324,000 ARS/mo · Mercado Pago', 'B3 · AR en inglés: $324,000 ARS/mo · Mercado Pago');
+  ok(mk('AR', { lang: 'es' })(false) === '$100.000/mes · Mercado Pago', 'B2 · AR en español: $100.000/mes · Mercado Pago');
+  ok(mk('AR', { lang: 'en' })(true) === '$100,000 ARS/mo · Mercado Pago', 'B3 · AR en inglés: $100,000 ARS/mo · Mercado Pago');
   ok(mk('US', { lang: 'en' })(true) === 'USD 199/mo · card', 'B4 · US: USD 199/mo · card');
   ok(mk('UY', { lang: 'es' })(false) === 'USD 199/mes · tarjeta', 'B5 · UY (no AR): USD 199/mes · tarjeta');
   ok(mk('US', { lang: 'en', space_discount: 1 })(true) === 'USD 159/mo · card', 'B6 · con space_discount: USD 159');
@@ -147,7 +147,7 @@ console.log('\n— B. VM: el precio sale del riel (país del negocio) —');
       });
       ok(/Tu prueba ya arrancó/.test(arma), 'D1 · la hoja ES se muestra al armarla', arma.slice(0, 80));
       ok(/Empezar mi prueba/.test(arma) && /¿Ya lo tenés claro\?/.test(arma) && /Activar mi plan/.test(arma), 'D2 · la hoja ES trae prueba + puerta');
-      ok(/\$324\.000\/mes · Mercado Pago/.test(arma), 'D3 · precio AR verdad en la puerta', arma.slice(-90));
+      ok(/\$100\.000\/mes · Mercado Pago/.test(arma), 'D3 · precio AR verdad en la puerta', arma.slice(-90));
       await page.screenshot({ path: path.join(QA, 'hoja-onboarding-es.png') });
       await page.click('#pzOnbPayStart');
       await page.waitForTimeout(300);

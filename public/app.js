@@ -3668,7 +3668,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1553';
+const PZ_BUILD = '20261105-v1554';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4779,7 +4779,7 @@ const catCustom = v => (catKnown(v) || v === 'otro' || !v) ? '' : v;
 // paywall cobre con el mismo país y riel.
 // (LOTE PRECIO-ARS 2026-11-18) El selector es una lista de PAÍSES: la
 // opción «Eurozona» pasa a ser España. Y Argentina muestra y cobra el
-// plan único EN PESOS: $324.000/mes fijos por Mercado Pago (la cifra
+// plan único EN PESOS: $100.000/mes fijos por Mercado Pago (precio fundador, decisión 2026-12-14) (la cifra
 // vive en el servidor, PRECIO_ARS_FIJO; acá solo se pinta lo que la
 // API devuelve para el país elegido).
 const PZ_PAISES = ['US', 'AR', 'BR', 'MX', 'CL', 'CO', 'PE', 'UY', 'GB', 'ES'];
@@ -4925,7 +4925,7 @@ async function switchPlansCountry(c) {
         : ('Posty arranca en <b>' + ((planes[0] ? planes[0].price_label : '')) + '</b>.');
     }
     // (LOTE PRECIO-ARS) La línea fundador sigue al país: en pesos para
-    // AR (conservan los $324.000 para siempre), US$199 en el resto.
+    // AR (conservan los $100.000 para siempre), US$199 en el resto.
     const founderEl = document.querySelector('#planes .pc-founder');
     if (founderEl && planes[0]) {
       founderEl.innerHTML = '⭐ <b style="color:#0A1E33">Precio fundador</b> para los primeros 50 clientes: los que entren ahora conservan los ' + (planes[0].currency === 'ARS' ? planes[0].price_label : 'US$199') + ' para siempre.';
@@ -8265,7 +8265,7 @@ function landingView(cfg) {
   const lpHorasMes = Math.round(6 * 4.33);
   const lpPlanLabel = (lpEsencial && lpEsencial.price_label) || 'USD 199';
   // (LOTE PRECIO-ARS) La línea fundador habla la moneda del país: el
-  // price_label del plan para AR ($324.000), US$199 en el resto.
+  // price_label del plan para AR ($100.000), US$199 en el resto.
   const lpFounderAmt = (lpEsencial && lpEsencial.currency === 'ARS' && lpEsencial.price_label) ? lpEsencial.price_label : 'US$199';
   const lpPerDay = lpEsencial ? Math.round(Number(lpEsencial.price || 0) / 30) : 7;
   const lpPerDaySym = lpEsencial ? pzSimbolo(lpEsencial) : 'USD ';
@@ -10619,7 +10619,7 @@ function landingView(cfg) {
       <div class="fpx-detalle">Hoy un negocio paga AR$ 1.000.000 por mes solo por que le manejen las redes. Por un 50% más: redes todos los días + fotos + publicidad + web.</div>
     </div>
     <a class="fpx-cta" href="/prueba">Empezá con tu semana gratis →</a>
-    <p class="fpx-nota">Sin permanencia forzosa: si algún día querés bajar del pack, seguís solo con Posty (AR$ 324.000/mes). El servicio se hace en persona: solo tomamos 10 negocios en CABA.</p>
+    <p class="fpx-nota">Sin permanencia forzosa: si algún día querés bajar del pack, seguís solo con Posty (AR$ 100.000/mes). El servicio se hace en persona: solo tomamos 10 negocios en CABA.</p>
   </div></div>
   <div class="section" id="planes"><div class="wrap">
     <h2>Dos planes. Una misma idea: tu Instagram, todos los días.</h2>
@@ -35192,7 +35192,7 @@ function pzOnbPayKey() {
 }
 function pzOnbPayPrecioTxt(en) {
   const pais = (typeof pzPagarPais === 'function') ? pzPagarPais() : '';
-  if (pais === 'AR') return en ? '$324,000 ARS/mo · Mercado Pago' : '$324.000/mes · Mercado Pago';
+  if (pais === 'AR') return en ? '$100,000 ARS/mo · Mercado Pago' : '$100.000/mes · Mercado Pago';
   const precio = (typeof ME !== 'undefined' && ME && ME.space_discount) ? 'USD 159' : 'USD 199';
   return en ? precio + '/mo · card' : precio + '/mes · tarjeta';
 }

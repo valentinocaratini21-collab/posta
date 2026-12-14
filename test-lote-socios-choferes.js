@@ -12,14 +12,14 @@
 //  · Alta con cookie (POST /api/auth/register) → users.ref_socio='FERNANDO'.
 //  · Alta sin nada → ref_socio vacío. Alta con ref desconocido → vacío.
 //  · Panel del socio: token de FERNANDO muestra SOLO sus clientes; el
-//    cliente AR con 2 meses pagos muestra 2 meses y comisión $162.000 c/u
-//    (50% de $324.000); totales pendiente = $324.000; token inválido → 404.
+//    cliente AR con 2 meses pagos muestra 2 meses y comisión $50.000 c/u
+//    (50% de $100.000); totales pendiente = $100.000; token inválido → 404.
 //  · El panel NO filtra emails de clientes.
 //  · Admin: GET /api/admin/socios lista a FERNANDO con su cliente y
 //    totales; POST /api/admin/socios crea 'Marta' → código MARTA; otro
 //    'Fernando' → FERNANDO2 (regla de códigos del dueño).
 //  · POST /api/admin/socios/pago marca un mes cobrado → el total cobrado
-//    del panel pasa a $162.000 y el pendiente baja a $162.000.
+//    del panel pasa a $50.000 y el pendiente baja a $50.000.
 //  · /api/version → BUILD 20261105-v1478.
 // Uso: node test-lote-socios-choferes.js   (puerto: SOCIOS_PORT, def. 35993)
 const assert = require('assert');
@@ -116,8 +116,8 @@ function cookieDe(r, nombre) {
     const uMalo = db.prepare('SELECT ref_socio FROM users WHERE email = ?').get('ref.malo@example.com');
     ok('socio desconocido no se atribuye', !!uMalo && !uMalo.ref_socio, uMalo);
 
-    // ---------- Cliente AR que paga 2 meses ($324.000 c/u vía MP) ----------
-    db.prepare("UPDATE users SET plan = 'posty', plan_status = 'active', mp_preapproval_id = 'mp-test-1', mp_base_amount = 324000 WHERE id = ?").run(uFer.id);
+    // ---------- Cliente AR que paga 2 meses ($100.000 c/u vía MP) ----------
+    db.prepare("UPDATE users SET plan = 'posty', plan_status = 'active', mp_preapproval_id = 'mp-test-1', mp_base_amount = 100000 WHERE id = ?").run(uFer.id);
     db.prepare("INSERT INTO profiles (user_id, business_name, ig_username) VALUES (?, 'Panadería Sol', 'panaderia.sol') ON CONFLICT(user_id) DO UPDATE SET business_name = excluded.business_name, ig_username = excluded.ig_username").run(uFer.id);
     db.prepare("INSERT INTO events (user_id, name, props, created_at) VALUES (?, 'payment_ok', ?, '2026-11-03 10:00:00')").run(uFer.id, JSON.stringify({ plan: 'posty' }));
     db.prepare("INSERT INTO events (user_id, name, props, created_at) VALUES (?, 'payment_ok', ?, '2026-11-03 18:00:00')").run(uFer.id, JSON.stringify({ plan: 'posty' })); // mismo mes: cuenta una vez
@@ -133,8 +133,8 @@ function cookieDe(r, nombre) {
     ok('panel muestra @panaderia.sol', html.includes('@panaderia.sol'), null);
     ok('panel muestra estado Activo', html.includes('Activo'), null);
     ok('panel muestra los 2 meses (noviembre y diciembre)', html.includes('noviembre 2026') && html.includes('diciembre 2026'), null);
-    ok('comisión por mes = $162.000 (50% de $324.000)', (html.match(/\$162\.000/g) || []).length >= 2, null);
-    ok('total pendiente = $324.000', html.includes('$324.000'), null);
+    ok('comisión por mes = $50.000 (50% de $100.000)', (html.match(/\$50\.000/g) || []).length >= 2, null);
+    ok('total pendiente = $100.000', html.includes('$100.000'), null);
     ok('panel NO filtra el email del cliente', !html.includes('cliente.fer@example.com'), null);
     ok('panel muestra su link /prueba?ref=FERNANDO (la entrada impresa)', html.includes('/prueba?ref=FERNANDO'), null);
 
@@ -148,7 +148,7 @@ function cookieDe(r, nombre) {
     const fer = (admJ.socios || []).find((s) => s.socio.codigo === 'FERNANDO');
     ok('admin lista a FERNANDO', !!fer, admJ);
     ok('admin: 1 cliente atribuido', !!fer && fer.clientes.length === 1, fer && fer.clientes.length);
-    ok('admin: totales ARS pendiente 324000', !!fer && fer.totales.ARS && fer.totales.ARS.pendiente === 324000, fer && fer.totales);
+    ok('admin: totales ARS pendiente 100000', !!fer && fer.totales.ARS && fer.totales.ARS.pendiente === 100000, fer && fer.totales);
     ok('admin: panel_url con token', !!fer && fer.panel_url.includes('/socios/'), fer && fer.panel_url);
 
     // Alta de socios nuevos: regla de códigos por nombre
@@ -173,7 +173,7 @@ function cookieDe(r, nombre) {
     ok('tras el pago: chip cobrado presente', html2.includes('cobrado'), null);
     const adm2 = await (await fetch(base + '/api/admin/socios?token=test-admin')).json();
     const fer2 = (adm2.socios || []).find((s) => s.socio.codigo === 'FERNANDO');
-    ok('totales: cobrado 162000 / pendiente 162000', !!fer2 && fer2.totales.ARS.cobrado === 162000 && fer2.totales.ARS.pendiente === 162000, fer2 && fer2.totales);
+    ok('totales: cobrado 50000 / pendiente 50000', !!fer2 && fer2.totales.ARS.cobrado === 50000 && fer2.totales.ARS.pendiente === 50000, fer2 && fer2.totales);
 
     db.close();
   } finally {
