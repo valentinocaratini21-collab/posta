@@ -176,7 +176,10 @@ async function main() {
     const rHouse = await scheduler.publishSinglePost(db2, dupHouse, { house: true });
     check('SCHEDULER · la cuenta de la casa (opts.house) también frena', !!rHouse && rHouse.blocked === 'integridad', JSON.stringify(rHouse));
 
-    const sanoB = mkPost(db2, { img: '/media/sched-sana.jpg', status: 'scheduled', at: '2026-11-21 00:00:00', caption: 'sana' });
+    // (PUERTA-COLA-CAPTION · M361) La fixture sana lleva un caption que pasa
+    // captionPasses: 'sana' (4 caracteres) ahora lo frena la puerta de
+    // caption en publishSinglePost, como debe.
+    const sanoB = mkPost(db2, { img: '/media/sched-sana.jpg', status: 'scheduled', at: '2026-11-21 00:00:00', caption: 'Medialunas recién horneadas, como cada mañana.\nPasá por el local y llevate las tuyas para el desayuno.' });
     const rSano = await scheduler.publishSinglePost(db2, sanoB);
     const rowSano = db2.prepare('SELECT status FROM posts WHERE id = ?').get(sanoB.id);
     check('SCHEDULER · el posteo sano SÍ sale (sin fricción)', !!rSano && !rSano.blocked && rowSano.status === 'published', JSON.stringify({ r: rSano, st: rowSano.status }));

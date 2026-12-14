@@ -2472,6 +2472,14 @@ function captionPassesEn(caption, input) {
   if (/\b(we reply to your (dms|messages) for you|sales on autopilot|customers come on their own|we sell for you|we charge for you)\b/.test(low)) {
     return { ok: false, reason: 'invented Posty feature or result promise' };
   }
+  // (PUERTA-COLA-CAPTION · M361, 2026-12-14) Espejo EN de FEATURE-DE-POSTY:
+  // el 898 de la casa («Posty answers your Instagram comments the way you
+  // would», programado 15/12) pasaba esta puerta entero mientras su gemelo
+  // ES 897 era rechazado — paridad ES/EN de la misma promesa inventada.
+  if (/\bposty\b[^.\n]{0,80}\b(answers|replies|handles|responds)\b[^.\n]{0,50}\b(dms?|messages?|comments?)\b/.test(low)
+    || /\bposty\b[^.\n]{0,60}\b(sells|charges)\b/.test(low)) {
+    return { ok: false, reason: 'invented Posty feature: Posty builds and schedules with the client approval; it does not answer DMs or comments as the owner, sell or charge for them' };
+  }
   // Grounding léxico (misma vara que el gate ES): ADN con sustancia y el
   // caption no menciona NADA concreto → genérico.
   if (dna) {

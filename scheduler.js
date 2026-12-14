@@ -87,6 +87,73 @@ function getSettings(db, userId) {
   return db.prepare('SELECT * FROM settings WHERE user_id = ?').get(userId);
 }
 
+// (PUERTA-COLA-CAPTION · M361, mejora continua 14/12) PUERTA FINAL DE
+// CAPTION antes de publicar, en el unico punto por el que pasan TODAS
+// las rutas (cola del scheduler, manual publish-now, chat, carril rapido,
+// operador, dogfood de la casa): el caption se re-consulta contra
+// captionPasses/captionPassesEn (+ hashtagsPass) con el contexto de la
+// cuenta. Rechazado = NO se publica: la fila vuelve a borrador con
+// needs_review=1 y el motivo en error, y queda el evento
+// schedule_lint_failed con el id (listado por id, como pide M361).
+// Fixtures: 881 (salio rechazado el 11/12), 888 (programado rechazado
+// el 12/12), 893 (programado rechazado el 13/12) — los tres en cuentas
+// de la casa que el lint al programar eximia por fundador. Stories no
+// se miden con la vara de posteo. source='trial' conserva la politica
+// de correctivo-1 (se registra, no se retiene, salvo idioma). Ante un
+// error interno del chequeo se sigue como antes (fail-open, igual que
+// integridad): la puerta frena ante el rechazo probado, no ante su
+// propio fallo.
+function captionGateBeforePublish(db, post) {
+  try {
+    const fila = db.prepare('SELECT * FROM posts WHERE id = ?').get(post.id);
+    if (!fila) return null;
+    if (String(fila.media_type || '') === 'story') return null;
+    const caption = String(fila.caption || '');
+    if (!caption.trim()) return null;
+    const gen = require('./generator');
+    let dna = null;
+    try { dna = require('./client-digest').getDigest(db, fila.user_id); } catch (e) {}
+    let lang = 'es';
+    if (dna && (dna.post_lang === 'en' || dna.post_lang === 'es')) lang = dna.post_lang;
+    else {
+      try {
+        const u = db.prepare('SELECT lang FROM users WHERE id = ?').get(fila.user_id);
+        if (u && u.lang === 'en') lang = 'en';
+      } catch (e) {}
+    }
+    let prof = {};
+    try { prof = db.prepare('SELECT business_name, ig_username, category FROM profiles WHERE user_id = ?').get(fila.user_id) || {}; } catch (e) {}
+    let prevCaptions = [];
+    try {
+      prevCaptions = db.prepare(`SELECT caption FROM posts WHERE user_id = ? AND id != ? AND COALESCE(caption, '') != ''
+        AND status IN ('draft', 'scheduled') AND COALESCE(week_key, '') = COALESCE(?, '')
+        ORDER BY id DESC LIMIT 12`).all(fila.user_id, fila.id, fila.week_key || '').map((r) => r.caption);
+    } catch (e) {}
+    const gateFn = lang === 'en' ? gen.captionPassesEn : gen.captionPasses;
+    const chk = gateFn(caption, { business: prof.business_name || '', dna, ig_username: prof.ig_username || '', prevCaptions, lang });
+    let failReason = '';
+    let langFail = false;
+    if (chk && !chk.ok) { failReason = String(chk.reason || 'caption no pasa el gate'); langFail = !!chk.langFail; }
+    if (!failReason && typeof gen.hashtagsPass === 'function' && String(fila.hashtags || '').trim()) {
+      try {
+        const hp = gen.hashtagsPass(fila.hashtags, { business: prof.business_name || '', category: prof.category || '', caption });
+        if (hp && !hp.ok) failReason = String(hp.reason || 'hashtags no pasan el gate');
+      } catch (e) {}
+    }
+    if (!failReason) return null;
+    if (String(fila.source || '') === 'trial' && !langFail) {
+      schedEvent(db, fila.user_id, 'schedule_lint_failed', { post_id: fila.id, reason: failReason.slice(0, 300), trial_sin_retencion: 1, puerta: 'publish' });
+      console.log(`[caption-gate] post ${fila.id} (user ${fila.user_id}): NO pasa la puerta pero es de la PRUEBA: se registra y sigue. Motivo: ${failReason}`);
+      return null;
+    }
+    db.prepare(`UPDATE posts SET status = 'draft', scheduled_at = NULL, needs_review = 1, error = ? WHERE id = ?`)
+      .run('caption_gate: ' + failReason.slice(0, 300), fila.id);
+    schedEvent(db, fila.user_id, 'schedule_lint_failed', { post_id: fila.id, reason: failReason.slice(0, 300), puerta: 'publish' });
+    console.log(`[caption-gate] post ${fila.id} (user ${fila.user_id}): NO se publica, caption rechazado por la puerta. Motivo: ${failReason}`);
+    return { blocked: 'caption_gate', motivo: failReason, post_id: fila.id };
+  } catch (e) { console.error('[caption-gate] chequeo previo:', e && e.message); return null; }
+}
+
 async function publishSinglePost(db, post, opts = {}) {
   // (PUSH-PUBLICADO-DIARIO · 5/11) Idempotencia durable: si la fila ya
   // está 'published', este posteo ya salió y ya se avisó — no se vuelve
@@ -123,6 +190,10 @@ async function publishSinglePost(db, post, opts = {}) {
       }
     }
   } catch (e) { console.error('[integridad] chequeo previo:', e && e.message); }
+  // (PUERTA-COLA-CAPTION · M361) Puerta de caption: ningun camino
+  // publica un texto que captionPasses rechaza, incluida la casa.
+  const captionGate = captionGateBeforePublish(db, post);
+  if (captionGate) return captionGate;
   // Red de seguridad FINAL: ningún camino (endpoint, chat, scheduler, links de
   // aprobación) puede publicar si la prueba del usuario venció. El posteo se
   // pausa con mensaje amable en vez de publicarse gratis. Excepción: dogfood
@@ -2837,4 +2908,4 @@ async function postyWeeklyDigest(db) {
   }
 }
 
-module.exports = { startScheduler, processDuePosts, processApprovalNotifications, publishSinglePost, autopilotPreNotify, sweepOverduePosts: publishWatchdog.sweep, sendWeeklyReminders, sendContentNudges, sendTrialAbandonEmails, sendTrialExpiryEmails, sendTrialCloseNotices, sendFirstPublishEmails, sendWeeklyReports, syncAllComments, refreshBestHours, refreshContentLearnings, refreshIgComments, syncStoriesDna, postyNudgesDaily, postyWeeklyDigest, activationNudge, firstPublishNudge, celebrateWinsChat, sendMorningPostPush: require('./morning-post-push').sendMorningPostPush };
+module.exports = { startScheduler, processDuePosts, captionGateBeforePublish, processApprovalNotifications, publishSinglePost, autopilotPreNotify, sweepOverduePosts: publishWatchdog.sweep, sendWeeklyReminders, sendContentNudges, sendTrialAbandonEmails, sendTrialExpiryEmails, sendTrialCloseNotices, sendFirstPublishEmails, sendWeeklyReports, syncAllComments, refreshBestHours, refreshContentLearnings, refreshIgComments, syncStoriesDna, postyNudgesDaily, postyWeeklyDigest, activationNudge, firstPublishNudge, celebrateWinsChat, sendMorningPostPush: require('./morning-post-push').sendMorningPostPush };

@@ -13543,11 +13543,17 @@ app.post('/api/admin/posts/:id/edit-caption', requireAdminToken, (req, res) => {
   if (body.confirm !== true) {
     return res.json({ ok: true, dry_run: true, id: post.id, user_id: post.user_id, status: post.status, scheduled_at: post.scheduled_at, caption_actual: actual, caption_nuevo: nuevo, cambiaria });
   }
+  let captionGate = null;
   if (cambiaria) {
     db.prepare(`UPDATE posts SET caption = ? WHERE id = ?`).run(nuevo, post.id);
     console.log(`[admin] edit-caption: post ${post.id} (usuario ${post.user_id}, sale ${post.scheduled_at || 'sin fecha'}) caption ${actual.length}→${nuevo.length} chars`);
+    // (PUERTA-COLA-CAPTION · M361) Editar el caption de un programado
+    // re-consulta la puerta: una edicion no puede meter un texto
+    // rechazado en un slot ya armado (si no pasa, queda retenido).
+    try { captionGate = scheduleLintForPost(post.user_id, post.id); } catch (e) { /* el lint nunca rompe la ruta */ }
   }
-  res.json({ ok: true, id: post.id, user_id: post.user_id, status: post.status, scheduled_at: post.scheduled_at, caption: nuevo, cambiado: cambiaria, ya_correcto: !cambiaria });
+  const frescoEdit = db.prepare('SELECT needs_review FROM posts WHERE id = ?').get(post.id) || {};
+  res.json({ ok: true, id: post.id, user_id: post.user_id, status: post.status, scheduled_at: post.scheduled_at, caption: nuevo, cambiado: cambiaria, ya_correcto: !cambiaria, caption_gate: captionGate, needs_review: frescoEdit.needs_review ? 1 : 0 });
 });
 
 // POST /api/admin/posts/:id/schedule?token=ADMIN_TOKEN  body {scheduled_at}
@@ -13595,8 +13601,15 @@ app.post('/api/admin/posts/:id/schedule', requireAdminToken, (req, res) => {
   const movido = post.status === 'scheduled' && post.scheduled_at !== iso;
   db.prepare(`UPDATE posts SET scheduled_at = ?, status = 'scheduled', error = '', notified = 0, user_stopped = 0, frenada = 0, week_key = ? WHERE id = ?`)
     .run(iso, weekKey, post.id);
-  console.log(`[admin] schedule: post ${post.id} (usuario ${post.user_id}) ${post.status} ${post.scheduled_at || 'sin fecha'} → scheduled ${iso}`);
-  res.json({ ok: true, id: post.id, user_id: post.user_id, status: 'scheduled', scheduled_at: iso, week_key: weekKey, needs_review: post.needs_review ? 1 : 0, movido, ya_programado: post.status === 'scheduled' && !movido });
+  // (PUERTA-COLA-CAPTION · M361) La ruta admin/cola de programar consulta
+  // captionPasses como todas: si el caption no pasa, queda retenido
+  // (needs_review=1, el scheduler no lo publica) y la respuesta lo dice
+  // con el motivo — antes esta ruta programaba sin mirar el texto.
+  let captionGate = null;
+  try { captionGate = scheduleLintForPost(post.user_id, post.id); } catch (e) { /* el lint nunca rompe la ruta */ }
+  const fresco = db.prepare('SELECT needs_review FROM posts WHERE id = ?').get(post.id) || {};
+  console.log(`[admin] schedule: post ${post.id} (usuario ${post.user_id}) ${post.status} ${post.scheduled_at || 'sin fecha'} → scheduled ${iso}${captionGate && !captionGate.ok ? ' RETENIDO por caption: ' + captionGate.reason : ''}`);
+  res.json({ ok: true, id: post.id, user_id: post.user_id, status: 'scheduled', scheduled_at: iso, week_key: weekKey, needs_review: fresco.needs_review ? 1 : 0, movido, ya_programado: post.status === 'scheduled' && !movido, caption_gate: captionGate, held: !!(captionGate && !captionGate.ok && fresco.needs_review) });
 });
 
 // POST /api/admin/posts/:id/set-image?token=ADMIN_TOKEN  body {from_post_id}
@@ -24407,10 +24420,13 @@ app.post('/api/admin/posts/cargar-pieza', requireAdminToken, express.json(), (re
     // mecanismo de siempre (asegurarCoverDeVideo); la fila que se lee
     // abajo ya la lleva.
     if (mt === 'video' && !coverPath) { try { asegurarCoverDeVideo({ id: newId, media_type: 'video', image_path: imagePath, cover_path: '' }); } catch (e) {} }
-    // (v198-A) El mismo lint que la creación por sesión al nacer
-    // programado: si el caption no pasa el gate, marca needs_review
-    // (el fundador es exento, como en todo el sistema). Nunca rompe.
-    try { scheduleLintForPost(uid, newId); } catch (e) { /* el lint nunca frena la carga */ }
+    // (v198-A + PUERTA-COLA-CAPTION M361) El mismo lint que la creación
+    // por sesión al nacer programado: si el caption no pasa el gate,
+    // marca needs_review y el scheduler lo retiene — SIN exencion del
+    // fundador ni de sus espacios (las fixtures 881/888/893 entraron
+    // por esta ruta). El veredicto viaja en la respuesta. Nunca rompe.
+    let captionGate = null;
+    try { captionGate = scheduleLintForPost(uid, newId); } catch (e) { /* el lint nunca frena la carga */ }
     // Cierre del pedido contra el posteo creado, en la misma operación.
     let pedidoOut = null;
     if (ped) {
@@ -24432,7 +24448,7 @@ app.post('/api/admin/posts/cargar-pieza', requireAdminToken, express.json(), (re
     } catch (e) { /* fail-open, como la proyección */ }
     const post = db.prepare('SELECT id, user_id, image_path, caption, hashtags, scheduled_at, status, media_type, source, needs_review, cover_path FROM posts WHERE id = ?').get(newId);
     console.log(`[admin] cargar-pieza: post ${newId} (usuario ${uid}) programado para ${scheduledAt} desde asset ${asset.id}${ped ? ` · pedido-subir ${ped.id} cerrado contra el posteo` : ''}`);
-    return res.json({ ok: true, id: newId, post, integridad, ...(pedidoOut ? { pedido: pedidoOut } : {}) });
+    return res.json({ ok: true, id: newId, post, integridad, caption_gate: captionGate, held: !!(captionGate && !captionGate.ok && post.needs_review), ...(pedidoOut ? { pedido: pedidoOut } : {}) });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String((e && e.message) || e).slice(0, 200) });
   }
@@ -24547,35 +24563,30 @@ app.post('/api/posts', requireAuth, requireTrialValid, (req, res) => {
 // no pasa, el posteo queda programado PERO marcado needs_review=1 (la marca
 // del sistema: invisible para el cliente, primero en la cola de revisión) y
 // el tick de publicación lo retiene hasta que la marca se libera. Evento
-// schedule_lint_failed con el motivo real. Fundador: exento, como en el
-// resto del sistema (week/ensure libera sus marcas). Nunca rompe el flujo
+// schedule_lint_failed con el motivo real. Fundador y espacios: SIN
+// exencion desde PUERTA-COLA-CAPTION (M361). Nunca rompe el flujo
 // que lo llama: ante cualquier error interno, el posteo sigue como estaba.
 function scheduleLintForPost(uid, postId) {
   try {
     if (!uid || !postId || typeof captionPasses !== 'function') return null;
-    const post = db.prepare('SELECT id, caption, hashtags, week_key, source FROM posts WHERE id = ? AND user_id = ?').get(postId, uid);
+    const post = db.prepare('SELECT id, caption, hashtags, week_key, source, media_type FROM posts WHERE id = ? AND user_id = ?').get(postId, uid);
     if (!post) return null;
     const caption = String(post.caption || '');
     if (!caption.trim()) return { ok: true }; // sin caption no hay copy que lintear
-    let founder = false;
-    try { founder = !!(costs.isFounderEmail && costs.isFounderEmail(uid)); } catch (e) {}
-    // (LOTE ESPACIO-FUNDADOR · 24/11) La exención del fundador alcanza a
-    // sus ESPACIOS: un espacio es una fila users propia con email interno
-    // (espacio+<login>+…@posta.interno), así que isFounderEmail lo dejaba
-    // afuera y este lint retenía (needs_review=1) las piezas a mano de la
-    // vidriera EN — invisibles en su Inicio, que declaraba «Today's post
-    // is being built» con el posteo del día cargado (post 761, clase
-    // prohibida del 15/11). El espacio es la cuenta principal a todos los
-    // efectos: si su login es fundador, la exención es la misma.
-    if (!founder) {
-      try {
-        const infoEsp = pzEspacioInfo(uid);
-        if (infoEsp && Number(infoEsp.login) && Number(infoEsp.login) !== Number(uid)) {
-          founder = !!(costs.isFounderEmail && costs.isFounderEmail(Number(infoEsp.login)));
-        }
-      } catch (e) {}
-    }
-    if (founder) return { ok: true, founder: true };
+    // (PUERTA-COLA-CAPTION · M361) La puerta es de POSTEOS: el caption de
+    // una story (3-4 palabras, repost del dia) no se mide con la vara de
+    // posteo — rechazarlo por corto retendria toda story legitima.
+    if (String(post.media_type || '') === 'story') return { ok: true, story: true };
+    // (PUERTA-COLA-CAPTION · M361, mejora continua 14/12) SIN EXENCION:
+    // el fundador y sus espacios (12/138/161) pasan por la misma puerta
+    // que un cliente. La exencion anterior era el hueco exacto de las
+    // fixtures: 881 salio rechazado el 11/12, 888 quedo programado
+    // rechazado el 12/12 y 893 el 13/12, todos en cuentas de la casa
+    // que el lint ni miraba. Rechazado = needs_review=1 (el scheduler
+    // lo retiene) + evento schedule_lint_failed con el id: queda
+    // listado, no sale. La unica excepcion que queda es source='trial'
+    // sin retencion (correctivo-1, visibilidad de la prueba; el idioma
+    // si retiene), registrada abajo con su evento.
     const prof = getProfile(uid) || {};
     const dna = digestForUser(uid);
     let prevCaptions = [];
@@ -52859,7 +52870,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1554';
+const BUILD_ID = '20261105-v1555';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
