@@ -1066,6 +1066,20 @@ function captionPasses(caption, input) {
   if (!/[«»"\u201c\u201d]/.test(c) && !/:\s*que\b/.test(low) && !/\b(?:volvio|volvieron|repitio|repitieron|encargo de nuevo|pidio de nuevo|se llevo otro|se llevo otra)\b/.test(low) && !captionOpenIsGarbled(c, (input && input.business) || '') && /(?:\blo que (?:nos )?(?:dijo|conto|cuenta|dice|escribio|mando)\b|\b(?:clienta|cliente|compradora|comprador|vecina|vecino)\b[^.\n]{0,40}\b(?:dijo|conto|escribio|mando|comento)\b|\b(?:dijo|conto|escribio|mando)\b[^.\n]{0,40}\b(?:clienta|cliente|compradora|comprador|vecina|vecino)\b)/.test(low)) {
     return { ok: false, reason: 'testimonio sin cita (TESTIMONIO-SIN-CITA): el caption anuncia lo que dijo una clienta pero no trae ninguna cita textual ni nombre — un testimonio sin comillas es humo de folleto; traé la frase real entre comillas o abrí con el hecho concreto del producto' };
   }
+  // PRIMEROS-EN-PROBARLO (Juli, 2026-12-15 — id real 905, cuenta 161
+  // La Vita, programado 2026-12-16 00:00Z): la fórmula h17 salió
+  // «Nuevo en La Vita é Bella: Aceites de oliva Extra Virgen, y fuimos
+  // los primeros en probarlo» — el {tema} es el rótulo genérico de la
+  // categoría en plural y el pronombre de la fórmula («probarlo») no
+  // concuerda: ningún dueño anuncia como novedad su categoría entera
+  // ni dice que fue el primero en probar «los aceites». Pasaba esta
+  // puerta entera (ok=true contra HEAD v1556) y el lint. La fórmula
+  // solo vale con un producto concreto singular («la edición
+  // ilustrada de Rayuela, y fuimos los primeros en probarla» — control
+  // que sigue pasando); con tema plural/rótulo, se abre con el hecho.
+  if (/:\s*[A-ZÁÉÍÓÚ][a-záéíóúñ]+s\b[^.\n]*\bfuimos los primeros en probarlo\b/.test(c)) {
+    return { ok: false, reason: 'empalme de fórmula (PRIMEROS-EN-PROBARLO): «fuimos los primeros en probarlo» cosido a un rótulo genérico en plural no concuerda ni anuncia una novedad real — nombrá el producto concreto singular o abrí con el hecho (qué es, de dónde viene, cuánto sale)' };
+  }
   // FILTRACIÓN DEL FUNDAMENTO (Juli, 2026-11-06 — id 555 real, cuenta 85
   // guest, creado 2026-11-06 01:03, scheduled HOY 22:00Z): el caption trae
   // pegado el bloque interno del brief — "Tal como pediste: Producto

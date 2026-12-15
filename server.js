@@ -38068,7 +38068,7 @@ async function conceptShotGenerateInner({ uid, idea, tipo, intent = null, headli
       if (!fq) {
         db.prepare('INSERT INTO qa_audit (passed, result, image_path) VALUES (?, ?, ?)').run(null, JSON.stringify({ qa_unavailable: true, qa_gate_attempts: gate.attempts, qa_gate_outcome: gate.outcome, qa_gate_final_path: gate.path }), auditPath);
       } else {
-        const rowQa = { ...fq, qa_gate_attempts: gate.attempts, qa_gate_outcome: gate.outcome, qa_gate_failed_checks: gate.failedChecks, qa_gate_final_path: gate.path };
+        const rowQa = { ...fq, qa_gate_attempts: gate.attempts, qa_gate_outcome: gate.outcome, qa_gate_failed_checks: (gate.failedChecks && gate.failedChecks.length) ? gate.failedChecks : qaGate.qaGateFailedChecks(fq), qa_gate_final_path: gate.path }; // GATE-SIN-FALSE (M367): la fila nunca sale con failed_checks vacío si la primera evaluación trajo un false
         db.prepare('INSERT INTO qa_audit (passed, result, image_path) VALUES (?, ?, ?)').run(qaGate.qaGatePassed(fq) ? 1 : 0, JSON.stringify(rowQa).slice(0, 4000), auditPath);
       }
       try { console.log(('[qa-gate] outcome=' + gate.outcome + ' attempts=' + gate.attempts + ' ' + JSON.stringify({ first: fq ? { texto: fq.texto_ok, colores: fq.colores_ok, claims: fq.claims_ok, mobile: fq.mobile_ok, marca: fq.brand_ok, anatomia: fq.anatomia_ok, headline_clear: fq.headline_clear, headline_complete: fq.headline_complete, headline_empty_space_ok: fq.headline_empty_space_ok } : null, failed: gate.failedChecks, reason: gate.reason })).slice(0, 600)); } catch (e) {}
@@ -52921,7 +52921,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1556';
+const BUILD_ID = '20261105-v1557';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

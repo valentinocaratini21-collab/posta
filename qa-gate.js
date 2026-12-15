@@ -97,14 +97,31 @@ const FIX_LINES = {
   no_posty_face: 'the Posty mascot (small blue robot face) must never appear in a client post — remove any robot mascot or platform face from the image',
 };
 
+// GATE-SIN-FALSE (M367, 2026-12-15 — fixture 641 y las 16 históricas
+// entregadas con sub-checks en false y qa_gate_failed_checks vacío):
+// cualquier sub-check booleano en false bloquea, esté o no en
+// GATE_CHECKS. Un check nuevo que el juez devuelva (p. ej.
+// fidelidad_ok) decide el pase aunque nadie lo haya sumado a la lista:
+// 'delivered' con un false adentro es un bug del gate, no un pase.
+function qaGateExtraFailedChecks(qa) {
+  if (!qa || typeof qa !== 'object') return [];
+  const known = new Set(GATE_CHECKS.map(([field]) => field));
+  const out = [];
+  for (const field of Object.keys(qa)) {
+    if (known.has(field)) continue;
+    if (qa[field] !== false) continue;
+    if (/_ok$/.test(field) || field === 'no_posty_face' || /^headline_/.test(field)) out.push(field);
+  }
+  return out;
+}
+
 function qaGatePassed(qa) {
   if (!qa || typeof qa !== 'object') return false;
-  // Única fuente de verdad: GATE_CHECKS (los 13). Si un check nuevo se
-  // agrega a la lista, pasa a decidir el pase sin tocar esta función.
+  // Única fuente de verdad: GATE_CHECKS (los 13) + todo *_ok en false.
   for (const [field] of GATE_CHECKS) {
     if (qa[field] === false) return false;
   }
-  return true;
+  return qaGateExtraFailedChecks(qa).length === 0;
 }
 
 // Todos los checks en false, en orden fijo (el de GATE_CHECKS). null →
@@ -115,6 +132,8 @@ function qaGateFailedChecks(qa) {
   for (const [field, name] of GATE_CHECKS) {
     if (qa[field] === false) out.push(name);
   }
+  // GATE-SIN-FALSE: failedChecks nunca sale vacío con un false adentro.
+  for (const field of qaGateExtraFailedChecks(qa)) out.push(field);
   return out;
 }
 
@@ -184,6 +203,19 @@ async function runQaGate({ basePrompt, initialAbs, initialPub, maxAttempts, eval
   let qa = null;
   let attempts = 0;
   let headline = undefined; // último titular aplicado por retext (si lo hubo)
+  // ANTI-DEGRADACIÓN DE MARCA (M367, regla de Mora 645/646: el loop de
+  // corrección borró la etiqueta legible y entregó sin marca): si una
+  // candidata auditada tenía client_logo_ok=true (marca legible) y una
+  // regenerada lo pierde (false), la sin-marca NUNCA es el path final:
+  // se conserva la auditada con marca (a bandeja si no pasó la vara).
+  let brandOkCandidate = null; // { abs, pub } con client_logo_ok===true
+  const bandejaResult = (path, attempts, failedChecks, reason, qaNow) => {
+    if (brandOkCandidate && qaNow && qaNow.client_logo_ok === false && brandOkCandidate.pub !== path) {
+      const fc = failedChecks.includes('client_logo_ok') ? failedChecks : [...failedChecks, 'client_logo_ok'];
+      return { outcome: 'bandeja', path: brandOkCandidate.pub, attempts, failedChecks: fc, reason: `${reason} — regeneración degradó la marca (client_logo_ok): se conserva la candidata auditada con marca legible`, firstQa, finalPrompt, headline };
+    }
+    return { outcome: 'bandeja', path, attempts, failedChecks, reason, firstQa, finalPrompt, headline };
+  };
   while (true) {
     attempts++;
     try {
@@ -192,6 +224,7 @@ async function runQaGate({ basePrompt, initialAbs, initialPub, maxAttempts, eval
       qa = null; // evaluar que lanza = sin veredicto (fail-closed)
     }
     if (attempts === 1) firstQa = qa;
+    if (qa && qa.client_logo_ok === true && !brandOkCandidate) brandOkCandidate = { abs, pub };
     if (qaGatePassed(qa)) {
       return { outcome: 'delivered', path: pub, attempts, failedChecks: [], reason: '', firstQa, finalPrompt, headline };
     }
@@ -223,7 +256,7 @@ async function runQaGate({ basePrompt, initialAbs, initialPub, maxAttempts, eval
         // El cap de intentos acota la cadena de fallbacks.
         if (attempts >= cap) {
           try { if (retain) await retain(abs, reason); } catch (e) {}
-          return { outcome: 'bandeja', path: pub, attempts, failedChecks, reason, firstQa, finalPrompt, headline };
+          return bandejaResult(pub, attempts, failedChecks, reason, qa);
         }
         continue;
       }
@@ -232,7 +265,7 @@ async function runQaGate({ basePrompt, initialAbs, initialPub, maxAttempts, eval
         // llevaría el mismo titular roto (566). Bandeja con los checks
         // poblados, sin quemar generaciones.
         try { if (retain) await retain(abs, reason); } catch (e) {}
-        return { outcome: 'bandeja', path: pub, attempts, failedChecks, reason, firstQa, finalPrompt, headline };
+        return bandejaResult(pub, attempts, failedChecks, reason, qa);
       }
       // Sin adaptador retext, o con { regenerate: true } (texto horneado
       // sin titular compuesto): la imagen nueva puede salir limpia — cae
@@ -240,7 +273,7 @@ async function runQaGate({ basePrompt, initialAbs, initialPub, maxAttempts, eval
     }
     if (attempts >= cap) {
       try { if (retain) await retain(abs, reason); } catch (e) {}
-      return { outcome: 'bandeja', path: pub, attempts, failedChecks, reason, firstQa, finalPrompt, headline };
+      return bandejaResult(pub, attempts, failedChecks, reason, qa);
     }
     const corrPrompt = qaGateCorrectionPrompt(basePrompt, qa);
     const b64 = await generate(corrPrompt); // si lanza, propaga
@@ -259,6 +292,7 @@ module.exports = {
   AUDIT_ONLY_CHECKS,
   qaGatePassed,
   qaGateFailedChecks,
+  qaGateExtraFailedChecks,
   qaGateFixesFor,
   qaGateCorrectionPrompt,
   qaGateReason,

@@ -319,6 +319,11 @@ function hookFits(hook, { tema, negocio, hasPrice, lang } = {}) {
     if (en
       ? (/\b(the|a|an)\s+$/i.test(pre) && /^(the|a|an)\s/i.test(t))
       : (/\b(el|la|los|las|El|La|Los|Las)\s+$/.test(pre) && /^(el|la|los|las|un|una)\s/i.test(t))) return false;
+    // PRIMEROS-EN-PROBARLO (Juli, 2026-12-15 — id real 905): h17 solo
+    // encaja con tema singular concreto; un rótulo plural capitalizado
+    // («Aceites de oliva Extra Virgen») rompe la concordancia de
+    // «probarlo» y anuncia la categoría como novedad.
+    if (hook.formula.includes('fuimos los primeros en probarlo') && /^[A-ZÁÉÍÓÚ][a-záéíóúñ]+s\b/.test(t)) return false;
     const biz = String(negocio || '').trim().toLowerCase();
     if (biz && t.toLowerCase().includes(biz)) return false;
   }
