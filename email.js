@@ -1069,6 +1069,34 @@ function firstPublishNudgeEmail(user, baseUrl) {
   return sendEmail({ to: user.email, subject, html, text, from: FOUNDER_FROM });
 }
 
+// FUNDAMENTO-NACIMIENTO (M371) — email T1-b de rescate: el alta
+// quedó sin Instagram/fundamento y sin primer posteo; se pide el @
+// o la web respondiendo este email, antes de que la prueba venza
+// en silencio (162 vencía hoy con 0 posteos). Un solo paso.
+function fundamentoRescateEmailEn(user, baseUrl) {
+  const cta = `${baseUrl}/#/app/inicio`;
+  const subject = 'Your first post is waiting on one thing';
+  const body = 'You created your Posty account but we still cannot build your first post: we need your Instagram handle or your website to study your real product. Reply to this email with your @ or your link and we take it from there — your trial posts are on us.';
+  const paras = ['Hi, I\'m Valentino, founder of Posty.', body, `Or connect it here: ${cta}`];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hi, I'm Valentino, founder of Posty.</p>
+    <p style="${LETTER_P}">${body}</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Connect my Instagram')}</p>`, 'en');
+  return sendEmail({ to: user.email, subject, html, text: letterText(paras, 'en'), from: FOUNDER_FROM });
+}
+function fundamentoRescateEmail(user, baseUrl) {
+  if (user && user.lang === 'en') return fundamentoRescateEmailEn(user, baseUrl);
+  const cta = `${baseUrl}/#/app/inicio`;
+  const subject = 'Tu primer posteo espera una sola cosa';
+  const body = 'Creaste tu cuenta de Posty pero todavía no podemos armar tu primer posteo: necesitamos tu Instagram o tu web para estudiar tu producto real. Respondé este email con tu @ o tu link y nosotros nos ocupamos del resto — los posteos de tu prueba van por nuestra cuenta.';
+  const paras = ['Hola, soy Valentino, fundador de Posty.', body, `O conectalo acá: ${cta}`];
+  const html = emailFounderShell(`
+    <p style="${LETTER_P}">Hola, soy Valentino, fundador de Posty.</p>
+    <p style="${LETTER_P}">${body}</p>
+    <p style="${LETTER_P}">${letterLinkHtml(cta, 'Conectar mi Instagram')}</p>`);
+  return sendEmail({ to: user.email, subject, html, text: letterText(paras, 'es'), from: FOUNDER_FROM });
+}
+
 function ventyCodeEmail(email, link, lang) {
   // Venty es otro producto y conserva su voz (minúsculas, directa); el
   // estándar v1430 le aplica la cáscara: carta sin banner, sin firma del
@@ -1271,4 +1299,4 @@ function trialClosedEmail(user, baseUrl) {
   return sendEmail({ to: user.email, subject, html: emailFounderShell(inner), text, from: FOUNDER_FROM });
 }
 
-module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, primerPosteoListoEmail, semanaListaEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail };
+module.exports = { emailConfigured, sendEmail, setSendLogger, emailShell, emailFaceHeader, emailFounderHeader, emailFounderShell, founderSignLine, FOUNDER_FROM, weeklyReminderEmail, draftsNudgeEmail, buildDraftsNudgeEmail, emptyWeekEmail, publishedEmail, weeklyReportEmail, trialAbandonEmail, trialPostReadyEmail, trialRecuerdaEmail, primerPosteoListoEmail, semanaListaEmail, founderTouchEmail, founderTouchEmailEn, trialExpiryEmail, trialClosedEmail, magicLinkEmail, returnLinkEmail, returnNoticeEmail, ventyCodeEmail, firstPublishNudgeEmail, photoRitualEmail, fundamentoRescateEmail };

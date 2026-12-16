@@ -355,9 +355,13 @@ function claseDeCuenta(db, u, nowMs) {
     const conPlan = !!planDePrueba(db, u);
     const conPosts = conPlan ? true : safe(() => db.prepare(
       'SELECT COUNT(*) AS c FROM posts WHERE user_id = ?').get(uid), { c: 0 }).c > 0;
+    // FUNDAMENTO-NACIMIENTO (M371): sin plan ni posteos la cuenta
+    // era INVISIBLE (clase null) hasta vencer en silencio (162/163/
+    // 164). Ahora entra como rescate visible dentro de su ventana:
+    // se ve, se cuenta y el email T1-b la levanta antes de las 48 h.
     return (conPlan || conPosts)
       ? { clase: 'prueba_pendiente', pendiente_conexion: true }
-      : { clase: null };
+      : { clase: 'prueba_pendiente', pendiente_conexion: true, rescate: true };
   }
   const fin = finEfectivoPrueba(u, nowMs);
   if (!(fin > nowMs)) return { clase: null };
@@ -497,14 +501,14 @@ function filaRoster(db, u, opts, nowMs) {
     : claseInfo.clase === 'espacio' ? (claseInfo.espacio_kind === 'vidriera' ? 'Vidriera de la casa' : 'Espacio de la casa')
     : claseInfo.clase === 'pago' ? 'Cliente'
     : claseInfo.clase === 'prueba_corriendo' ? 'Prueba'
-    : claseInfo.clase === 'prueba_pendiente' ? 'Prueba · sin conectar'
+    : claseInfo.clase === 'prueba_pendiente' ? (claseInfo.rescate ? 'Rescate · sin fundamento' : 'Prueba · sin conectar')
     : claseInfo.clase === 'demo' ? 'Demo de la casa' : '';
   // La línea de estado: el hecho más urgente, en palabras llanas.
   let dot = 'grey', estado = '';
   if (etapa && etapa.clave === 'en_rojo') { dot = 'yellow'; estado = etapa.motivo || 'Necesita atención'; }
   else if (claseInfo.clase === 'prueba_pendiente') {
     dot = 'grey';
-    estado = plan ? 'Semana armada · esperando la conexión' : 'Esperando la conexión de Instagram';
+    estado = claseInfo.rescate ? 'Rescate: sin Instagram ni fundamento — email T1-b en curso' : (plan ? 'Semana armada · esperando la conexión' : 'Esperando la conexión de Instagram');
   }
   else if (pend.revision) { dot = 'yellow'; estado = pend.revision_manana ? 'Pieza de mañana para decidir' : 'Revisión pendiente'; }
   else if (pend.voz) { dot = 'yellow'; estado = 'Nota de voz por resolver'; }

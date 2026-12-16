@@ -3,7 +3,9 @@
 // contrato nuevo: el clon directo de una pieza ya publicada quedó
 // cerrado para TODAS las cuentas — la pieza extra nace solo del
 // generador inyectado (deps.generateExtraPiece) y sin generador la
-// jugada queda pendiente con motivo; sobre la cuenta propia la
+// promesa se retira (FUNDAMENTO-NACIMIENTO M371, 2026-12-16: propuesta
+// visible + prioridad, sin pending eterno ni promesa al cliente);
+// sobre la cuenta propia la
 // jugada no crea nada y la pieza queda propuesta (la cobertura del
 // escenario fundante vive en test-lote-freno-compensacion.js).
 // Reconstrucción de la suite original (47/47): cubre las 5 jugadas contra
@@ -150,14 +152,14 @@ insS.run(11, 1101, 'rejected', sqlAgo(1)); insS.run(11, 1101, 'rejected', sqlAgo
   ok(chatN(4, '%no necesito nada de vos%') === 1, 'sin material: mensaje de una línea en el chat');
 
   const iv5 = ivOf(5, 'culpa_nuestra');
-  ok(!!iv5 && iv5.execution_status === 'pendiente' && iv5.reason === 'pieza_extra_sin_generador', 'culpa nuestra: sin generador inyectado la jugada queda PENDIENTE (el clon de una publicada quedó cerrado)');
+  ok(!!iv5 && iv5.execution_status === 'ejecutada', 'culpa nuestra: sin generador la promesa se retira — ejecutada como propuesta, sin pending (M371)');
   ok(db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = 5').get().n === 2, 'culpa nuestra: NINGÚN clon creado (sus posteos son solo los sembrados)');
   const sf = db.prepare('SELECT next_retry_at FROM sweep_failures WHERE user_id = 5').get();
   ok(sf.next_retry_at <= new Date().toISOString().slice(0, 19).replace('T', ' '), 'culpa nuestra: la regeneración quedó con prioridad (reintento para ya)');
   ok(chatN(5, '%pieza extra%') === 0, 'culpa nuestra: sin pieza creada no se anuncia ninguna pieza extra');
 
   const iv55 = ivOf(55, 'culpa_nuestra');
-  ok(!!iv55 && iv55.execution_status === 'pendiente' && iv55.reason === 'pieza_extra_sin_generador', 'fail-closed: sin generador inyectado, la jugada queda pendiente con motivo (jamás ejecutada)');
+  ok(!!iv55 && iv55.execution_status === 'ejecutada', 'fail-closed: sin generador no se inventa pieza ni promesa — propuesta honesta (M371)');
   ok(db.prepare("SELECT COUNT(*) AS n FROM posts WHERE user_id = 55 AND status = 'draft'").get().n === 1, 'fail-closed: no se inventó ninguna pieza');
 
   const iv6 = ivOf(6, 'comercial');

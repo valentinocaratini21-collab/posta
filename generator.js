@@ -1077,6 +1077,17 @@ function captionPasses(caption, input) {
   // solo vale con un producto concreto singular («la edición
   // ilustrada de Rayuela, y fuimos los primeros en probarla» — control
   // que sigue pasando); con tema plural/rótulo, se abre con el hecho.
+  // PRECIO-FUNDADOR-SIN-MONTO (Juli, 2026-12-16 — id real 907,
+  // cuenta 12, sale 2026-12-17 00:00Z): «Un solo precio, precio
+  // fundador en Argentina: tu Instagram posteando todos los días…»
+  // anuncia el precio fundador y nunca dice cuánto sale — la
+  // versión EN espejo (908) sí trae «US$199». El lint había frenado
+  // la versión con $100.000 por precio no listado y la edición
+  // sacó el monto entero: quedó la promesa sin el número. Anunciar
+  // precio fundador / un solo precio exige el monto en el caption.
+  if (/\b(?:precio fundador|un solo precio)\b/.test(low) && !/(?:\$|usd|ars|pesos?)\s?[\d.,]+|\b[\d]{2,3}(?:[.,]\d{3})+\b/.test(low)) {
+    return { ok: false, reason: 'precio sin monto (PRECIO-FUNDADOR-SIN-MONTO): el caption anuncia «precio fundador / un solo precio» y nunca dice cuánto sale — el monto va en el texto o no se anuncia el precio' };
+  }
   if (/:\s*[A-ZÁÉÍÓÚ][a-záéíóúñ]+s\b[^.\n]*\bfuimos los primeros en probarlo\b/.test(c)) {
     return { ok: false, reason: 'empalme de fórmula (PRIMEROS-EN-PROBARLO): «fuimos los primeros en probarlo» cosido a un rótulo genérico en plural no concuerda ni anuncia una novedad real — nombrá el producto concreto singular o abrí con el hecho (qué es, de dónde viene, cuánto sale)' };
   }
@@ -2151,6 +2162,13 @@ function captionPassesEn(caption, input) {
   // brochure smoke; a real quote in quotation marks still passes.
   if (!/[«»"\u201c\u201d]/.test(c) && !/:\s*that\b/.test(low) && !/\b(?:came back|ordered again|booked again|brought a friend)\b/.test(low) && /(?:\bwhat (?:a |one |our )?(?:customer|client) (?:told|said|wrote)\b|\b(?:customer|client)\b[^.\n]{0,40}\b(?:told|said|wrote)\b|\b(?:told|said|wrote)\b[^.\n]{0,40}\b(?:customer|client)\b)/.test(low)) {
     return { ok: false, reason: 'testimonial without a quote (TESTIMONIAL-WITHOUT-QUOTE): the caption announces what a customer said but carries no quoted words and no name — bring the real quote in quotation marks or open with the concrete fact of the product' };
+  }
+  // FOUNDER-PRICE-WITHOUT-AMOUNT (Juli, 2026-12-16 — EN mirror of
+  // PRECIO-FUNDADOR-SIN-MONTO, id real 907 vs its EN twin 908):
+  // announcing a founder price / one simple price without the
+  // amount in the caption is a promise without the number.
+  if (/\b(?:founder price|one simple price)\b/.test(low) && !/(?:\$|usd|ars)\s?[\d.,]+|\b[\d]{2,3}(?:[.,]\d{3})+\b/.test(low)) {
+    return { ok: false, reason: 'price without amount (FOUNDER-PRICE-WITHOUT-AMOUNT): the caption announces a founder price / one simple price and never says how much it costs — put the amount in the text or do not announce the price' };
   }
   if (SPANISH_LEAK_RE.test(c)) return { ok: false, reason: 'spanish leak: an English caption cannot carry Spanish wording or voseo' };
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) La puerta deja de ser solo

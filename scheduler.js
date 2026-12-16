@@ -194,6 +194,22 @@ async function publishSinglePost(db, post, opts = {}) {
   // publica un texto que captionPasses rechaza, incluida la casa.
   const captionGate = captionGateBeforePublish(db, post);
   if (captionGate) return captionGate;
+  // (FUNDAMENTO-NACIMIENTO · M371) Puerta de nacimiento: el PRIMER
+  // posteo no sale antes de 1 h del alta ni desde fundamento vacío,
+  // por ningún camino (cola, manual, chat, express, wow) y también
+  // la story que lo anticipa (id 914 salió antes que su posteo 913).
+  // Con un publicado encima no aplica. Fail-open ante error propio.
+  try {
+    const fn = require('./fundamento-nacimiento');
+    const est = fn.estadoNacimiento(db, post.user_id, Date.now());
+    if (est.freno) {
+      db.prepare(`UPDATE posts SET status = 'draft', scheduled_at = NULL, needs_review = 1, error = ? WHERE id = ?`)
+        .run('fundamento_nacimiento: ' + est.freno.motivo.slice(0, 300), post.id);
+      schedEvent(db, post.user_id, 'fundamento_nacimiento_freno', { post_id: post.id, codigo: est.freno.codigo, clase: est.clase });
+      console.log(`[fundamento-nacimiento] post ${post.id} (user ${post.user_id}) retenido: ${est.freno.codigo}`);
+      return { blocked: 'fundamento_nacimiento', motivo: est.freno.motivo, post_id: post.id };
+    }
+  } catch (e) { console.error('[fundamento-nacimiento] chequeo previo:', e && e.message); }
   // Red de seguridad FINAL: ningún camino (endpoint, chat, scheduler, links de
   // aprobación) puede publicar si la prueba del usuario venció. El posteo se
   // pausa con mensaje amable en vez de publicarse gratis. Excepción: dogfood
@@ -1113,6 +1129,29 @@ function startScheduler(db) {
     console.log('[posta] Nudge de contenido por email: todos los días 10:30 (Buenos Aires)');
   } catch (e) {
     console.error('[nudges] no se pudo programar:', e.message);
+  }
+  // (FUNDAMENTO-NACIMIENTO · M371) Rescate T1-b horario: alta real
+  // sin IG/fundamento y sin publicados recibe UN email pidiendo su
+  // @ o su web entre las 2 h y las 48 h (catch-up único hasta 7
+  // días para las que ya quedaron en silencio: 162/163/164).
+  try {
+    cron.schedule('25 * * * *', () => {
+      try {
+        const fn = require('./fundamento-nacimiento');
+        const base = (process.env.BASE_URL || 'https://postycommunitymanager.com').replace(/\/$/, '');
+        fn.barridoRescate(db, {
+          send: async (r) => {
+            const em = require('./email');
+            if (!em.emailConfigured || !em.emailConfigured()) return false;
+            const res = await em.fundamentoRescateEmail({ email: r.email, lang: r.lang, name: r.business_name || '' }, base);
+            return !!(res && (res.ok !== false));
+          },
+        }).catch((e) => console.error('[fundamento-rescate]', e.message));
+      } catch (e) { console.error('[fundamento-rescate] no se pudo cargar:', e.message); }
+    }, { timezone: 'America/Argentina/Buenos_Aires' });
+    console.log('[posta] Rescate de nacimiento T1-b: cada hora (Buenos Aires)');
+  } catch (e) {
+    console.error('[fundamento-rescate] no se pudo programar:', e.message);
   }
   // Nudge proactivo de activación día 2: todos los días 11:00 (Buenos Aires).
   // Si a las ~48h el usuario no completó el paso de mayor impacto, Posty le

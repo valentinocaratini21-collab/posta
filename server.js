@@ -131,7 +131,8 @@ const { analyzeGooglePlaces } = require('./google-places');
 const { renderVideo, ffmpegAvailable } = require('./video');
 const { postyLevel, LEVEL_UP_MSGS } = require('./posty-level'); // 🧠 Niveles de conocimiento de Posty
 const { PLANS, PLAN_UNICO, getPlanUnico, TRIAL_PLAN, getPlan, getPlans, formatPrice, PLAN_ANCHOR, SELECTOR_COUNTRIES, COUNTRY_META, getRail, PODERES, PODER_NOMBRE, completoPrice, teamPrice, contratoTier } = require('./config/plans');
-const LA = require('./launch-analytics'); // (v322) analytics de lanzamiento: época, tablero, termómetro, alertas, carta
+const LA = require('./launch-analytics');
+const fundamentoNacimiento = require('./fundamento-nacimiento'); // FUNDAMENTO-NACIMIENTO (M371): predicado de nacimiento, clase al nacer, zona por país // (v322) analytics de lanzamiento: época, tablero, termómetro, alertas, carta
 const metaDeauth = require('./meta-deauthorize'); // (Frente 4b) Deauthorize callback de Meta: baja lógica IG + evento durable
 const holaInbox = require('./hola-inbox'); // (Frente 4b) Lector SOLO LECTURA de respuestas a hola@ (Carta/toque), clasificador por reglas
 // Plan del usuario (para techo mensual de IA y límites diarios por plan).
@@ -3774,7 +3775,7 @@ function primerIngresoTrasImportacion(uid) {
 }
 
 app.post('/api/auth/register', (req, res) => {
-  const { email, password, ref, trial_ig, utm, lang, terms_accepted } = req.body || {};
+  const { email, password, ref, trial_ig, utm, lang, terms_accepted, country } = req.body || {};
   // (v399 · paridad) El alta desde la superficie EN nace lang='en' y sus
   // errores salen en ese idioma; sin lang, el ES histórico exacto.
   const regEn = lang === 'en';
@@ -3843,8 +3844,16 @@ app.post('/api/auth/register', (req, res) => {
         setTimeout(() => { autoArmWeek(uidNew, 'signup').catch(() => {}); }, 5000);
       }
     } catch (e) { console.error('[posta] importTrialWeek:', e.message); }
+    // FUNDAMENTO-NACIMIENTO (M371): país declarado al nacer manda
+    // la zona (nunca el idioma); clasificación real/test en el
+    // evento de nacimiento para que el churn no infle con test.
+    try {
+      const paisAlta = persistBusinessCountry(newUserId, country);
+      const zonaAlta = fundamentoNacimiento.zonaDePais(paisAlta || country);
+      if (zonaAlta) db.prepare('INSERT OR IGNORE INTO settings (user_id, timezone, ig_page_id) VALUES (?, ?, ?)').run(newUserId, zonaAlta, '');
+    } catch (e) {}
     track(newUserId, 'registered');
-    evTrack(newUserId, 'account_created', {});
+    evTrack(newUserId, 'account_created', { clase: fundamentoNacimiento.claseAlNacer({ email }) });
     // Sesión regenerada al crear la cuenta (anti fijación de sesión).
     // (Frente 5) Token por dispositivo: este navegador guarda la cuenta
     // (email + token; la contraseña NUNCA) para "Continuar como" de un toque.
@@ -13167,7 +13176,15 @@ app.get('/api/admin/growth', requireAdminToken, (req, res) => {
       // (M184: la lista de churn — y su alerta med — excluye cuentas de
       // test/internas/invitadas, lista M166. Un trial vencido real sigue
       // entrando: no es test.)
-      out.churn = (churn || []).filter((c) => !LA.isTestAccountUser(c)).map(c => ({
+      // FUNDAMENTO-NACIMIENTO (M371): el churn cuenta clientes
+      // reales — fuera test (dominios medidos 16/12), la casa y
+      // los espacios del dueño (clase al nacer).
+      out.churn = (churn || []).filter((c) => {
+        if (LA.isTestAccountUser(c)) return false;
+        try { if (esCuentaPropia(c.id)) return false; } catch (e) {}
+        try { if (db.prepare('SELECT 1 AS x FROM login_spaces WHERE space_user_id = ? LIMIT 1').get(c.id)) return false; } catch (e) {}
+        return true;
+      }).map(c => ({
         email: c.email, plan: c.plan || 'trial', status: c.plan_status,
         days_since_signup: Math.floor((Date.now() - new Date((c.created_at || '').replace(' ', 'T') + 'Z').getTime()) / 864e5),
         last_pub: c.last_pub || null, last_act: c.last_act || null,
@@ -25975,6 +25992,14 @@ async function ensureTodayPost(uid, tz, now) {
         const q = quotaFor(uid, 'image');
         if (q && q.left <= 0) return { ok: false, reason: 'plan_limit' };
       } catch (e) { /* sin cupo legible: sigue el pipeline — es el cupo de plan de los clientes reales; la población de prueba ya frenó arriba en la marca (CORTE-ASEGURADOR) */ }
+      // FUNDAMENTO-NACIMIENTO (M371): el asegurador del día no
+      // genera el primer posteo antes de 1 h del alta ni desde
+      // fundamento vacío (el hueco de ensureTodayPost: el gate
+      // no_dna vivía solo en generateWeekDrafts y en el endpoint).
+      try {
+        const estNac = fundamentoNacimiento.estadoNacimiento(db, uid, Date.now());
+        if (estNac.freno) return { ok: false, reason: estNac.freno.codigo };
+      } catch (e) { /* fail-open: el freno es ante el vacío probado */ }
       const idea = ideaDiariaSintetica(uid, hoy);
       if (!idea) return { ok: false, reason: 'no_idea' };
       let gen = null;
@@ -27903,7 +27928,17 @@ async function generateWeekDrafts(uid, { weekKey, tag, quiet }) {
     const dna = readDna(uid);
     const descOk = (profile.description || '').trim().length >= 20;
     const dnaOk = (dna.producto_estrella || '').trim().length >= 3;
-    if (!descOk && !dnaOk) { console.log(`[pipeline:${tag}] usuario ${uid}: sin ADN mínimo, no se genera a ciegas`); return { ok: false, reason: 'no_dna' }; }
+    // FUNDAMENTO-NACIMIENTO (M371): además del ADN mínimo, la
+    // semana no se genera desde fundamento vacío completo
+    // (rubro otro + sin descripción + sin objetivo + sin producto
+    // en ADN/digest) — predicado único de fundamento-nacimiento.
+    let fundVacio = false;
+    try {
+      let digestNac = null;
+      try { digestNac = clientDigest.getStoredDigest(db, uid); } catch (e) {}
+      fundVacio = fundamentoNacimiento.fundamentoVacioDe({ profile, dna, digest: digestNac });
+    } catch (e) {}
+    if ((!descOk && !dnaOk) || fundVacio) { console.log(`[pipeline:${tag}] usuario ${uid}: sin ADN mínimo, no se genera a ciegas`); return { ok: false, reason: 'no_dna' }; }
     const key = openaiKeyFor(uid);
     // Resiliencia (2026-10-05): si la generación de ideas tira (IA caída,
     // saldo 0, input inesperado), NO propagar la excepción al sweep: devolver
@@ -31213,9 +31248,19 @@ app.post('/api/spaces/create', requireAuth, (req, res) => {
     const trialEnds = Date.now() + TRIAL_DAYS * 24 * 3600 * 1000;
     const info = db.prepare("INSERT INTO users (email, password_hash, is_guest, lang, email_verified, autopilot_enabled, trial_ends_at, trial_started_at, created_at) VALUES (?, ?, 0, ?, 1, 1, ?, 0, datetime('now'))").run(email, hash, lang, trialEnds);
     const newId = Number(info.lastInsertRowid);
-    db.prepare('INSERT INTO profiles (user_id, business_name, ig_username, category, ig_connected, profile_name) VALUES (?, ?, ?, ?, 0, ?)').run(newId, business, handle, 'otro', business);
-    try { db.prepare('INSERT INTO settings (user_id, timezone, ig_page_id) VALUES (?, ?, ?)').run(newId, lang === 'en' ? 'America/New_York' : 'America/Asuncion', ''); } catch (e) {}
+    // FUNDAMENTO-NACIMIENTO (M371): el espacio nace con el rubro
+    // declarado si vino, y la zona del PAÍS (o heredada del login),
+    // nunca por idioma — el hueco que dejó a 161 en otro+NY.
+    const catEspacio = String(b.category || '').trim().slice(0, 60) || 'otro';
+    db.prepare('INSERT INTO profiles (user_id, business_name, ig_username, category, ig_connected, profile_name) VALUES (?, ?, ?, ?, 0, ?)').run(newId, business, handle, catEspacio, business);
+    try {
+      const paisEspacio = persistBusinessCountry(newId, b.country) || businessCountryDe(loginId);
+      if (paisEspacio) persistBusinessCountry(newId, paisEspacio);
+      const zonaEspacio = fundamentoNacimiento.zonaDePais(paisEspacio) || userTz(loginId);
+      db.prepare('INSERT INTO settings (user_id, timezone, ig_page_id) VALUES (?, ?, ?)').run(newId, zonaEspacio, '');
+    } catch (e) {}
     db.prepare("INSERT OR IGNORE INTO login_spaces (login_user_id, space_user_id, kind, created_at) VALUES (?, ?, 'negocio', datetime('now'))").run(loginId, newId);
+    try { evTrack(newId, 'account_created', { clase: 'espacio' }); } catch (e) {}
     req.session.userId = newId;
     req.session.loginUserId = loginId;
     try {
@@ -31255,9 +31300,16 @@ app.post('/api/admin/spaces/create', requireAdminToken, (req, res) => {
     const hash = bcrypt.hashSync(Math.random().toString(36).slice(2) + String(Date.now()), 10);
     const info = db.prepare("INSERT INTO users (email, password_hash, plan, plan_status, is_guest, lang, email_verified, created_at) VALUES (?, ?, 'posty', 'active', 0, ?, 1, datetime('now'))").run(email, hash, lang);
     const newId = Number(info.lastInsertRowid);
-    db.prepare('INSERT INTO profiles (user_id, business_name, ig_username, category, ig_connected, profile_name) VALUES (?, ?, ?, ?, 0, ?)').run(newId, business, handle, 'otro', String(b.profile_name || business));
-    try { db.prepare('INSERT INTO settings (user_id, timezone, ig_page_id) VALUES (?, ?, ?)').run(newId, lang === 'en' ? 'America/New_York' : 'America/Asuncion', ''); } catch (e) {}
+    const catEspacioAdm = String(b.category || '').trim().slice(0, 60) || 'otro';
+    db.prepare('INSERT INTO profiles (user_id, business_name, ig_username, category, ig_connected, profile_name) VALUES (?, ?, ?, ?, 0, ?)').run(newId, business, handle, catEspacioAdm, String(b.profile_name || business));
+    try {
+      const paisEspacioAdm = persistBusinessCountry(newId, b.country) || businessCountryDe(loginId);
+      if (paisEspacioAdm) persistBusinessCountry(newId, paisEspacioAdm);
+      const zonaEspacioAdm = fundamentoNacimiento.zonaDePais(paisEspacioAdm) || userTz(loginId);
+      db.prepare('INSERT INTO settings (user_id, timezone, ig_page_id) VALUES (?, ?, ?)').run(newId, zonaEspacioAdm, '');
+    } catch (e) {}
     db.prepare("INSERT OR IGNORE INTO login_spaces (login_user_id, space_user_id, kind, created_at) VALUES (?, ?, ?, datetime('now'))").run(loginId, newId, kind);
+    try { evTrack(newId, 'account_created', { clase: 'espacio' }); } catch (e) {}
     res.json({ ok: true, space_user_id: newId, spaces: pzEspaciosDe(loginId, loginId) });
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
@@ -52921,7 +52973,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1557';
+const BUILD_ID = '20261105-v1558';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

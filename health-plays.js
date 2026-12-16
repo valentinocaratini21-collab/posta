@@ -393,7 +393,17 @@ async function playCulpaNuestra(db, user, ctx) {
   // queda pendiente con motivo — fail-closed, jamás ejecutada a medias
   // con un clon.
   if (!(ctx.deps && typeof ctx.deps.generateExtraPiece === 'function')) {
-    return { executed: false, reason: 'pieza_extra_sin_generador' };
+    // FUNDAMENTO-NACIMIENTO (M371): sin generador inyectado la
+    // promesa se retira — mismo trato honesto que la cuenta
+    // frenada (propuesta visible + prioridad ya cumplida), sin
+    // evento health_play_pending reintentando cada 6 h ni chat al
+    // cliente prometiendo una pieza que nadie genera (161, 14-16/12).
+    setEffect(db, uid, 'pieza_extra_propuesta', wk, {
+      cause: 'culpa_nuestra', via: 'sin_generador', estado: 'propuesta_mano_humana',
+      source_post_id: src ? src.id : null,
+      referencia: src ? String(src.caption || '').slice(0, 120) : '',
+    });
+    return { executed: true, detail: `prioridad de regeneración (${prioritized} reintento(s) adelantados) · pieza extra NO creada (sin generador): queda propuesta para la mano humana, sin promesa al cliente` };
   }
   const r = await ctx.deps.generateExtraPiece(db, user, src);
   if (!r || !r.ok) return { executed: false, reason: 'pieza_extra_no_generada: ' + ((r && r.reason) || 'sin_motivo') };
