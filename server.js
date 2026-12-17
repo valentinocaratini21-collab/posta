@@ -24338,6 +24338,18 @@ app.get('/api/posts', requireAuth, (req, res) => {
       }
     }
   } catch (e) { /* la portada nunca frena la agenda */ }
+  // (LOTE PROGRAMADO-PUBLICABLE) La app no confirma «sale» sin las
+  // cuatro patas: cada programado viaja con su estado publicable en
+  // vivo (conexión/gate/horario/sin error) para pintar honesto.
+  try {
+    const pubMod = require('./publicable');
+    for (const r of rows) {
+      if (r && r.status === 'scheduled') {
+        const est = pubMod.estadoPublicable(db, r);
+        r.publicable = est.publicable; r.publicable_faltan = est.faltan;
+      }
+    }
+  } catch (e) {}
   res.json(rows);
 });
 
@@ -31864,6 +31876,12 @@ app.get('/api/ig/callback', async (req, res) => {
     } catch (e) { console.error('[ig] client-brief:', e.message); }
     track(req.session.userId, 'ig_connected');
     evTrack(req.session.userId, 'ig_connect', {});
+    // (LOTE PROGRAMADO-PUBLICABLE) Al conectar, el posteo del día
+    // retenido/fallido por conexión sale solo, sin otro toque.
+    try {
+      require('./publicable').republicarAlConectar(db, req.session.userId, publishSinglePost)
+        .catch((e) => console.error('[publicable] republicar al conectar:', e.message));
+    } catch (e) {}
     delete req.session.igAttemptAt; // conectado: no más banner pendiente
     delete req.session.igInterruptedAt; // (CORRECTIVO-6) conectado: la señal se apaga
     // (LOTE CONEXIÓN POST-WOW) Si el toque nació en la pantalla del
@@ -31945,11 +31963,14 @@ app.get('/api/ig/sync', requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/ig/disconnect', requireAuth, (req, res) => {
+app.post('/api/ig/disconnect', requireAuth, async (req, res) => {
   // Guardamos cuál IG estaba conectado: si después conecta otro distinto, se detecta
   // el cambio y se reinician marca + posteos pendientes (eran de otro negocio).
   db.prepare(`UPDATE settings SET last_ig_user_id=ig_user_id, ig_user_id='', ig_page_id='', ig_access_token='' WHERE user_id=?`).run(req.session.userId);
   db.prepare(`UPDATE profiles SET ig_connected=0 WHERE user_id=?`).run(req.session.userId);
+  // (LOTE PROGRAMADO-PUBLICABLE) Telemetría: toda desconexión deja
+  // evento con origen; con posteo de hoy, alerta inmediata.
+  try { await require('./publicable').registrarDesconexion(db, req.session.userId, 'manual_ajustes'); } catch (e) {}
   // (LOTE DESCONEXION-CRUZADA) La conexión publicitaria NO se toca:
   // cada conexión se desconecta por su propio endpoint (la de Ads,
   // POST /api/ads/disconnect, acá abajo). Antes esta desconexión
@@ -33184,6 +33205,7 @@ app.post('/api/data-deletion', express.urlencoded({ extended: false }), (req, re
       db.prepare('DELETE FROM assets WHERE user_id = ?').run(uid);
       db.prepare(`UPDATE settings SET ig_user_id='', ig_page_id='', ig_access_token='' WHERE user_id=?`).run(uid);
       db.prepare('UPDATE profiles SET ig_username=NULL, ig_connected=0 WHERE user_id=?').run(uid);
+      try { require('./publicable').registrarDesconexion(db, uid, 'data_deletion'); } catch (e) {}
     }
   } catch (e) {
     // El borrado falló: NO confirmar 'done' — 500 para que Meta reintente.
@@ -52973,7 +52995,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1558';
+const BUILD_ID = '20261105-v1559';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

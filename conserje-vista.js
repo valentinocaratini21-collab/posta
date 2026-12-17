@@ -1631,6 +1631,26 @@ function alertasDe(db, u, tz, nowMs) {
   if (tokenCaido) {
     out.push({ tipo: 'conexion', tono: 'rojo', texto: 'La conexión de Instagram está caída: hasta que se reconecte, sus posteos no salen.' });
   }
+  // (LOTE PROGRAMADO-PUBLICABLE · caso Marian 165) Desconectado sin
+  // token_warning + posteo de hoy programado = ROJO, nunca verde:
+  // programado no es publicable sin conexión sana.
+  if (!tokenCaido) {
+    try {
+      const pub = require('./publicable');
+      const cx = pub.conexionSana(db, uid);
+      if (!cx.demo && !cx.sana) {
+        const hoyK2 = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
+        const prog = safe(() => db.prepare(
+          `SELECT id, scheduled_at FROM posts WHERE user_id = ? AND status = 'scheduled' ORDER BY scheduled_at ASC LIMIT 5`).all(uid), []);
+        const deHoy = prog.find((p) => {
+          const t = toMs(p.scheduled_at);
+          return Number.isFinite(t) && safe(() => dayKeyInTz(new Date(t), tz), '') === hoyK2;
+        });
+        if (deHoy) out.push({ tipo: 'conexion', tono: 'rojo', post_id: Number(deHoy.id),
+          texto: 'Posteo de hoy programado pero Instagram no está conectado: no va a salir hasta que conecte.' });
+      }
+    } catch (e) {}
+  }
   if (!tokenCaido) {
     const hoyK = safe(() => dayKeyInTz(new Date(nowMs), tz), '');
     const desde = hoyK ? shiftDayKey(hoyK, -1) : '';
@@ -3064,7 +3084,9 @@ function paseCliente(db, userId, opts) {
     : { s: 'warn', t: 'Instagram sin conectar', d: 'La cuenta todavía no conectó su Instagram' });
   const hoyEst = telefono.hoy.estado;
   if (hoyEst === 'publicado') salud.push({ s: 'ok', t: 'Posteo de hoy publicado', d: 'Salió ' + telefono.hoy.hora + ' sin fallas' });
-  else if (hoyEst === 'programado') salud.push({ s: 'ok', t: 'Posteo de hoy programado', d: 'Sale ' + telefono.hoy.hora });
+  else if (hoyEst === 'programado') salud.push(fila.ig_connected
+    ? { s: 'ok', t: 'Posteo de hoy programado', d: 'Sale ' + telefono.hoy.hora }
+    : { s: 'warn', t: 'Posteo de hoy sin conexión', d: 'Programado pero Instagram no está conectado: no sale hasta que conecte' });
   else if (hoyEst === 'fallido') salud.push({ s: 'warn', t: 'El posteo de hoy no salió', d: 'Hay que rehacerlo' });
   // (LOTE CONSERJE-PRUEBA-COMPLETA) Sin posteo hoy pero sin deuda:
   // la prueba ya salió completa — no es un hueco, es el cierre.

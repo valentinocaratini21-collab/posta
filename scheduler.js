@@ -271,6 +271,26 @@ async function publishSinglePost(db, post, opts = {}) {
       post.__guardAttempt = true;
     } catch (e) { console.error('[publish-guard]', e.message); }
   }
+  // (LOTE PROGRAMADO-PUBLICABLE · 16/12 «No puede pasar nunca mas»)
+  // Sin conexión sana NO se quema el intento ni se falla en silencio:
+  // el posteo queda programado/retenido con la causa, aviso previo al
+  // cliente y al operador, y al reconectar sale solo
+  // (publicable.republicarAlConectar). Caso Marian 165: falló 19:15
+  // sin que nadie supiera que la conexión estaba caída.
+  if (!demoMode) {
+    try {
+      const pub = require('./publicable');
+      const cx = pub.conexionSana(db, post.user_id);
+      if (!cx.sana) {
+        db.prepare(`UPDATE posts SET status = 'scheduled', error = ? WHERE id = ?`)
+          .run('conexion: ' + cx.motivo, post.id);
+        schedEvent(db, post.user_id, 'post_retenido_conexion', { post_id: post.id, motivo: cx.motivo });
+        await pub.avisarConexion(db, post, { motivo: cx.motivo, origen: 'hora_de_salida' });
+        console.log(`[publicable] Post #${post.id} retenido: conexión no sana (${cx.motivo}), aviso previo enviado`);
+        return { blocked: 'conexion', motivo: cx.motivo, post_id: post.id };
+      }
+    } catch (e) { console.error('[publicable] chequeo conexión:', e && e.message); }
+  }
   let publishWasDemo = demoMode;
   db.prepare(`UPDATE posts SET status = 'publishing', error = '' WHERE id = ?`).run(post.id);
   try {
@@ -406,13 +426,17 @@ async function publishSinglePost(db, post, opts = {}) {
       }
     } catch (e) { console.error('[posta] signal auto:', e.message); }
     console.log(`[posta] Post #${post.id} publicado${result.demo ? ' (demo)' : ''}`);
+    if (!result.demo && !require('./publicable').celebracionPermitida(result, post)) {
+      schedEvent(db, post.user_id, 'published_sin_permalink', { post_id: post.id, media_type: post.media_type || '', media_id: result.mediaId || '' });
+      console.log(`[publicable] Post #${post.id} publicado SIN permalink verificado: sin celebración (caso story 914)`);
+    }
     // (MAGIA POST-PAGO · ítem 2) Primer posteo de la semana paga: se
     // celebra UNA sola vez por cuenta, por un solo canal (push si lo
     // habilitó, si no mensaje en el chat). La marca durable va ANTES
     // de avisar (adentro de celebrateFirstPaidPost). No toca el
     // autopiloto ni el aviso «ya salió» existente.
     try {
-      if (!result.demo) magiaMod.celebrateFirstPaidPost(db, { ...post, ig_permalink: result.permalink || post.ig_permalink || '' });
+      if (require('./publicable').celebracionPermitida(result, post)) magiaMod.celebrateFirstPaidPost(db, { ...post, ig_permalink: result.permalink || post.ig_permalink || '' });
     } catch (e) { console.error('[magia-postpago] celebración:', e.message); }
     // Aviso "ya salió" (EMAIL): solo cuando importa — primer posteo (hito) o publicación
     // automática (el usuario no respondió al aviso de aprobación). Si lo aprobó
@@ -429,11 +453,11 @@ async function publishSinglePost(db, post, opts = {}) {
     // (su cuerpo es el permalink, y una historia no tiene): una historia
     // publicada NO dispara el email de posteo — su aviso es la push de
     // historia de más abajo.
-    const notifyPublished = (isFirstPost || wasAuto) && !result.demo && !isStory;
+    const notifyPublished = (isFirstPost || wasAuto) && !result.demo && !isStory && require('./publicable').celebracionPermitida(result, post);
     // (PUSH-PUBLICADO-DIARIO · 5/11, Valentino: la push llega CADA DÍA
     // cuando sale el posteo, para verlo primero.) La push ya NO comparte
     // el gate del email: sale en cada publicación real.
-    const notifyPushPublished = !result.demo;
+    const notifyPushPublished = require('./publicable').celebracionPermitida(result, post);
     try {
       if (notifyPublished) {
         const u = db.prepare('SELECT email, name, lang, COALESCE(email_opt_out,0) AS oo FROM users WHERE id = ?').get(post.user_id);
@@ -550,7 +574,7 @@ async function publishSinglePost(db, post, opts = {}) {
     // La URL del permalink va en texto plano (el chat no renderiza links cliqueables).
     // Es naturalmente idempotente: este bloque corre una sola vez, al publicar.
     try {
-      if (!result.demo) {
+      if (require('./publicable').celebracionPermitida(result, post)) {
         const fiesta = isFirstPost
           ? 'tu primer posteo con posty ya está vivo! 🎉 esto funciona de verdad 💪 [celebrate]'
           : 'ya está en tu instagram! 🎉 [celebrate]';
@@ -578,6 +602,7 @@ async function publishSinglePost(db, post, opts = {}) {
         if (cls === 'denied') {
           if (/\b190\b|OAuthException/i.test(msg)) {
             try { db.prepare(`UPDATE settings SET ig_token_warning = 1 WHERE user_id = ?`).run(post.user_id); } catch (e2) {}
+            try { await require('./publicable').registrarDesconexion(db, post.user_id, 'token_invalido'); } catch (e2) {}
           }
           publishGuard.denyPost(db, post, 'meta_denied', msg);
           schedEvent(db, post.user_id, 'post_failed', {
@@ -595,6 +620,7 @@ async function publishSinglePost(db, post, opts = {}) {
     // perfil seguía figurando conectado y el aviso vivía solo en Ajustes).
     if (/\b190\b|OAuthException|access token|token.*(expir|invalid|revoked)/i.test(msg)) {
       try { db.prepare(`UPDATE settings SET ig_token_warning = 1 WHERE user_id = ?`).run(post.user_id); } catch (e2) {}
+      try { await require('./publicable').registrarDesconexion(db, post.user_id, 'token_invalido'); } catch (e2) {}
     }
     // (v198-A) Evento persistente con la causa real (ver schedEvent arriba).
     schedEvent(db, post.user_id, 'post_failed', {
@@ -802,6 +828,9 @@ function startScheduler(db) {
   cron.schedule('* * * * *', () => {
     processDuePosts(db);
     processApprovalNotifications(db).catch((e) => console.error('[notif]', e.message));
+    // (LOTE PROGRAMADO-PUBLICABLE) Aviso ANTES de la hora: programado
+    // sin conexión sana avisa al cliente y al operador (1/posteo/día).
+    require('./publicable').barridoConexion(db).catch((e) => console.error('[publicable] barrido:', e.message));
     // Aviso pre-autopiloto (2026-10-02): push 30 min antes de publicar solo.
     autopilotPreNotify(db).catch((e) => console.error('[autopilot-notify]', e.message));
     // (LOTE CONSERJE-REVISION · 7/11) Cierre de la noche: a las 00:00
