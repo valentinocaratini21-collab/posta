@@ -944,6 +944,21 @@ function hashtagsPass(hashtags, input) {
     .map((t) => t.slice(1).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
   if (!tags.length) return { ok: true };
   const inp = input || {};
+  // (HASHTAGS-DUPLICADOS · Juli, 2026-12-17 — ids reales 881/888/893/
+  // 905 publicados y 928 programado hoy, cuenta 161 La Vita): el
+  // caption traía su propio bloque de hashtags pegado al final Y el
+  // campo hashtags venía poblado con otro set; al publicar, el
+  // scheduler une caption + hashtags y el posteo sale con 10 hashtags
+  // y repetidos (#AceiteDeOliva y #LaVitaEBella dos veces en el 928).
+  // Ninguna puerta lo veía: captionPasses mira el cuerpo,
+  // hashtagsPass miraba solo el campo. Firma angosta: bloque de >=2
+  // hashtags DENTRO del caption + campo poblado = rechazo; un hashtag
+  // suelto en la prosa («#Posty» en una frase) no es bloque y pasa, y
+  // caption con bloque pero campo vacío también pasa (id 713 real).
+  const captionTags = (String(inp.caption || '').match(/#[\p{L}\p{N}_]+/gu) || []);
+  if (captionTags.length >= 2) {
+    return { ok: false, reason: `hashtags duplicados (HASHTAGS-DUPLICADOS): el caption ya trae su bloque (${captionTags.join(' ')}) y el campo hashtags trae otro set — al publicar se unen y salen repetidos; dejá los hashtags SOLO en el campo y el caption limpio (id 928 real, cuenta 161)` };
+  }
   const ctx = [inp.business || '', inp.category || '', inp.rubro || '', inp.caption || '']
     .join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const skinHits = tags.filter((t) => HASHTAG_FAMILY_SKIN.includes(t));
