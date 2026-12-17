@@ -5806,7 +5806,7 @@ app.get('/api/auth/me', (req, res) => {
       trial_expired: trialExpired,
       trial_pending_connect: trialPendingConnect,
       notify_email: notifyEmail,
-      billing_provider: user.stripe_subscription_id ? 'stripe' : (user.mp_preapproval_id ? 'mp' : null), // (v285) qué riel cobra esta cuenta
+      billing_provider: user.stripe_subscription_id ? 'stripe' : (user.mp_preapproval_id ? 'mp' : (user.apple_original_transaction_id ? 'apple' : null)), // (v285) qué riel cobra esta cuenta
       business_country: businessCountryDe(user.id), // (LOTE RIEL-POR-PAIS-DEL-NEGOCIO) país DEL NEGOCIO persistido ('' = sin país conocido: el cliente cae al respaldo del aparato)
       ritmo_dias: ritmoDiasArrayDe(user.id), // (LOTE RITMO-DE-POSTEOS) días de posteo elegidos por el dueño (Lun..Dom; sin elección: los 7) — Inicio/Semana cuentan la semana contra ESTE total, nunca contra 7 fijo
       hora_posteo: horaPosteoTextoDe(user.id), // (LOTE HORA-DEL-NEGOCIO) la hora de salida vigente de la cuenta ('HH:00')
@@ -34583,6 +34583,58 @@ app.post('/api/billing/stripe/portal', requireAuth, async (req, res) => {
   }
 });
 
+// ---------- IAP Apple (LOTE IAP-APPLE v1560, guideline 3.1.1) ----------
+// Riel StoreKit 2 para la app iOS; web (Stripe/MP) sigue igual (3.1.3(b)).
+// Fail-closed: sin APPLE_IAP_ENABLED=1 en Railway, 503.
+const appleIap = require('./apple-iap');
+function appleHooks() {
+  return {
+    onActivado: (uid, d) => {
+      try { stampFounder(uid); } catch (e) {}
+      try { weekRedo.grantFirstWeekRedo(db, uid, mondayKeyOf(tzToday(userTz(uid)))); } catch (e) {}
+      try { magiaMod.markPaid(db, uid, 'activation'); } catch (e) {}
+      reactivatePausedPosts(uid);
+      track(uid, 'subscribed', d.plan);
+      evTrack(uid, 'payment_ok', { plan: d.plan, provider: 'apple' });
+    },
+    onCancelado: (uid) => { evTrack(uid, 'payment_failed', { provider: 'apple' }); },
+  };
+}
+app.get('/api/billing/apple/token', requireAuth, (req, res) => {
+  if (!appleIap.iapEnabled()) return res.status(503).json({ ok: false, error: 'iap_no_configurado' });
+  res.json({ ok: true, productId: appleIap.PRODUCT_ID, appAccountToken: appleIap.accountTokenPara(db, req.session.userId) });
+});
+app.post('/api/billing/apple/verify', requireAuth, (req, res) => {
+  if (!appleIap.iapEnabled()) return res.status(503).json({ ok: false, error: 'iap_no_configurado' });
+  try {
+    const tx = appleIap.verifyJws(req.body && req.body.signedTransaction);
+    const decision = appleIap.evaluarTransaccion(tx);
+    if (decision.appAccountToken) {
+      const esperado = appleIap.accountTokenPara(db, req.session.userId);
+      if (decision.appAccountToken.toLowerCase() !== esperado.toLowerCase())
+        return res.status(403).json({ ok: false, error: 'token_de_otra_cuenta' });
+    }
+    const r = appleIap.aplicarDecision(db, req.session.userId, decision, appleHooks());
+    res.status(r.ok ? 200 : 409).json(r);
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+app.post('/api/billing/apple/notifications', (req, res) => {
+  if (!appleIap.iapEnabled()) return res.status(503).json({ ok: false });
+  try {
+    const payload = appleIap.verifyJws(req.body && req.body.signedPayload);
+    const accion = appleIap.evaluarNotificacion(payload);
+    if (accion === 'ignorar') return res.json({ ok: true, ignored: true });
+    const tx = appleIap.verifyJws(payload.data.signedTransactionInfo);
+    const decision = appleIap.evaluarTransaccion(tx);
+    appleIap.ensureAppleColumns(db);
+    const u = db.prepare('SELECT id FROM users WHERE apple_original_transaction_id=?')
+      .get(String(tx.originalTransactionId || ''));
+    if (!u) return res.json({ ok: true, ignored: 'sin_cuenta' });
+    appleIap.aplicarDecision(db, u.id, { ...decision, accion }, appleHooks());
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+
 // ---------- Referidos ----------
 app.get('/api/referrals/mine', requireAuth, (req, res) => {
   const s = referralStats(req.session.userId);
@@ -52995,7 +53047,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1559';
+const BUILD_ID = '20261105-v1560';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

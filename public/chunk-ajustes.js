@@ -1780,7 +1780,20 @@ function bindSettings() {
           <div style="font-size:11.5px;color:var(--dim)">${enN ? 'Your current plan' : 'Tu plan actual'}</div>
           <div style="font-size:17.5px;font-weight:800">${esc(planName)}</div>
           <div style="font-size:12.5px;color:var(--dim);margin-top:4px">${estado}</div>
-        </div>`;
+        </div><div id="applePayZone"></div>`;
+        // (LOTE IAP-APPLE v1560) iOS nativo: paywall StoreKit en Mi plan
+        // (3.1.1). Ya activo por web: sin CTA duplicada (3.1.3(b)), solo
+        // restaurar/gestionar si el riel es Apple.
+        try {
+          if (typeof IS_IOS_NATIVE !== 'undefined' && IS_IOS_NATIVE && typeof applePaywallHTML === 'function') {
+            const az = document.getElementById('applePayZone');
+            if (az && !hasActive) { az.innerHTML = await applePaywallHTML(enN); appleBindPaywall(enN); }
+            else if (az && ME && ME.billing_provider === 'apple') {
+              az.innerHTML = `<p style="font-size:12.5px"><a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">${enN ? 'Manage subscription' : 'Gestionar suscripcion'}</a></p><button class="btn btn-soft btn-block" id="appleRestoreBtn">${enN ? 'Restore purchases' : 'Restaurar compras'}</button><div class="hint" id="applePayMsg"></div>`;
+              appleBindPaywall(enN);
+            }
+          }
+        } catch (e) {}
         return;
       }
       const billingData = await loadPlans(!pzDl.agente);

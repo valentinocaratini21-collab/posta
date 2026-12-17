@@ -3568,6 +3568,78 @@ const IS_NATIVE = (() => { try {
   return false;
 } catch (e) { return false; } })();
 
+// (LOTE IAP-APPLE v1560) Puente StoreKit 2: solo iOS nativo con plugin PostyIAP.
+// Android nativo sigue sin ventas hasta Play Billing; web no cambia.
+const IS_IOS_NATIVE = (() => { try {
+  return IS_NATIVE && window.Capacitor.getPlatform() === 'ios'
+    && !!(window.Capacitor.Plugins && window.Capacitor.Plugins.PostyIAP);
+} catch (e) { return false; } })();
+async function appleComprar() {
+  const IAP = window.Capacitor.Plugins.PostyIAP;
+  const t = await api.get('/api/billing/apple/token');
+  const r = await IAP.purchase({ productId: t.productId, appAccountToken: t.appAccountToken });
+  if (r.cancelled || r.pending) return r;
+  const v = await api.post('/api/billing/apple/verify', { signedTransaction: r.signedTransaction });
+  if (v && v.ok) await IAP.finishTransaction({ transactionId: r.transactionId });
+  return v;
+}
+async function appleRestaurar() {
+  const IAP = window.Capacitor.Plugins.PostyIAP;
+  const out = await IAP.restore();
+  const ents = (out && out.entitlements) || [];
+  for (const e of ents) await api.post('/api/billing/apple/verify', { signedTransaction: e.signedTransaction });
+  return ents.length;
+}
+async function applePrecio() {
+  const IAP = window.Capacitor.Plugins.PostyIAP;
+  const out = await IAP.getProducts({ productIds: ['com.postycommunitymanager.app.posty.monthly'] });
+  return ((out && out.products) || [])[0] || null;
+}
+// Tarjeta de compra iOS (3.1.1/3.1.2): precio de StoreKit, renovacion
+// automatica, restaurar, gestionar y links legales. Se pinta en Mi plan.
+async function applePaywallHTML(en) {
+  let prod = null;
+  try { prod = await applePrecio(); } catch (e) {}
+  const precio = prod && prod.displayPrice ? esc(prod.displayPrice) : '';
+  const periodo = en ? '/month' : '/mes';
+  return `<div class="card" style="border:2px solid var(--cel);margin-top:14px">
+    <h3 style="margin:0 0 4px">Posty</h3>
+    <p class="d" style="margin:0 0 10px">${en ? 'Your community manager: a post every day, done for you.' : 'Tu community manager: un posteo todos los dias, hecho por vos.'}</p>
+    ${precio ? `<div style="font-size:22px;font-weight:800">${precio}<span style="font-size:13px;color:var(--dim)">${periodo}</span></div>` : ''}
+    <p style="font-size:12px;color:var(--dim);line-height:1.5">${en ? 'Auto-renewable subscription. It renews automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel anytime in your App Store account.' : 'Suscripcion con renovacion automatica. Se renueva sola salvo que la canceles al menos 24 horas antes de que termine el periodo. Gestiona o cancela cuando quieras desde tu cuenta de App Store.'}</p>
+    <button class="btn btn-primary btn-block" id="appleBuyBtn">${en ? 'Subscribe' : 'Suscribirme'}${precio ? ' · ' + precio + periodo : ''}</button>
+    <button class="btn btn-soft btn-block" id="appleRestoreBtn" style="margin-top:8px">${en ? 'Restore purchases' : 'Restaurar compras'}</button>
+    <p style="font-size:12px;margin-top:10px"><a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">${en ? 'Manage subscription' : 'Gestionar suscripcion'}</a> · <a href="${en ? '/terms.html' : '/terminos.html'}" target="_blank" rel="noopener">${en ? 'Terms' : 'Terminos'}</a> · <a href="${en ? '/privacy.html' : '/privacidad.html'}" target="_blank" rel="noopener">${en ? 'Privacy' : 'Privacidad'}</a></p>
+    <div class="hint" id="applePayMsg"></div>
+  </div>`;
+}
+function appleBindPaywall(en) {
+  const msg = document.getElementById('applePayMsg');
+  const say = (t) => { if (msg) msg.textContent = t; };
+  const buy = document.getElementById('appleBuyBtn');
+  if (buy) buy.onclick = async () => {
+    buy.disabled = true;
+    try {
+      const r = await appleComprar();
+      if (r && r.ok) { say(en ? 'Subscription active. Welcome!' : 'Suscripcion activa. Bienvenido!'); try { await refreshSession(true); } catch (e) {} render(); }
+      else if (r && r.cancelled) say(en ? 'Purchase cancelled.' : 'Compra cancelada.');
+      else if (r && r.pending) say(en ? 'Purchase pending approval.' : 'Compra pendiente de aprobacion.');
+      else say(en ? 'Could not complete the purchase.' : 'No se pudo completar la compra.');
+    } catch (e) { say(en ? 'Could not complete the purchase.' : 'No se pudo completar la compra.'); }
+    buy.disabled = false;
+  };
+  const res = document.getElementById('appleRestoreBtn');
+  if (res) res.onclick = async () => {
+    res.disabled = true;
+    try {
+      const n = await appleRestaurar();
+      say(n ? (en ? 'Purchases restored.' : 'Compras restauradas.') : (en ? 'No purchases to restore.' : 'No hay compras para restaurar.'));
+      if (n) { try { await refreshSession(true); } catch (e) {} render(); }
+    } catch (e) { say(en ? 'Could not restore.' : 'No se pudo restaurar.'); }
+    res.disabled = false;
+  };
+}
+
 // ---------- Analytics propio: mide el uso para mejorar el producto ----------
 // Fire-and-forget: encola eventos y los manda en batch. JAMÁS rompe ni frena la UI.
 const AN_Q = [];
@@ -3668,7 +3740,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1559';
+const PZ_BUILD = '20261105-v1560';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -28889,7 +28961,7 @@ try {
   // En nativo (tiendas): sin modal de ventas → aviso neutro inline, sin CTA de pago.
   try {
     if (ME && ME.trial_expired && ME.plan_status === 'trial' && tab !== 'ajustes' && !sessionStorage.getItem('pz_exp_modal')) {
-      if (IS_NATIVE) showExpiredNoticeNative(); else showExpiredModal();
+      if (IS_IOS_NATIVE) { location.hash = '#/app/ajustes?plan=1'; } else if (IS_NATIVE) showExpiredNoticeNative(); else showExpiredModal();
     }
   } catch (e) {}
 }
@@ -29387,7 +29459,7 @@ document.addEventListener('visibilitychange', () => {
     try {
       if (ME && ME.trial_expired && ME.plan_status === 'trial' && !sessionStorage.getItem('pz_exp_modal')
         && String(location.hash || '').indexOf('ajustes') === -1) {
-        if (typeof IS_NATIVE !== 'undefined' && IS_NATIVE) showExpiredNoticeNative(); else showExpiredModal();
+        if (typeof IS_IOS_NATIVE !== 'undefined' && IS_IOS_NATIVE) { location.hash = '#/app/ajustes?plan=1'; } else if (typeof IS_NATIVE !== 'undefined' && IS_NATIVE) showExpiredNoticeNative(); else showExpiredModal();
       }
     } catch (e) {}
   }).catch(() => {});
