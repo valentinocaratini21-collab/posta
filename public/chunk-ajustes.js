@@ -1789,7 +1789,7 @@ function bindSettings() {
             const az = document.getElementById('applePayZone');
             if (az && !hasActive) { az.innerHTML = await applePaywallHTML(enN); appleBindPaywall(enN); }
             else if (az && ME && ME.billing_provider === 'apple') {
-              az.innerHTML = `<p style="font-size:12.5px"><a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">${enN ? 'Manage subscription' : 'Gestionar suscripcion'}</a></p><button class="btn btn-soft btn-block" id="appleRestoreBtn">${enN ? 'Restore purchases' : 'Restaurar compras'}</button><div class="hint" id="applePayMsg"></div>`;
+              az.innerHTML = `<p style="font-size:12.5px"><a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">${enN ? 'Manage subscription' : 'Gestionar suscripción'}</a></p><button class="btn btn-soft btn-block" id="appleRestoreBtn">${enN ? 'Restore purchases' : 'Restaurar compras'}</button><div class="hint" id="applePayMsg"></div>`;
               appleBindPaywall(enN);
             }
           }

@@ -6,7 +6,7 @@
 // Validación: el cliente manda la transacción firmada (JWS) de StoreKit 2.
 // Acá se verifica la cadena x5c contra Apple Root CA - G3 y la firma ES256,
 // sin depender de verifyReceipt (deprecado) ni de un tercero.
-// Fail-closed: sin APPLE_IAP_ENABLED=1, los endpoints responden 503.
+// Activo por defecto (la puerta real es la verificación JWS); APPLE_IAP_ENABLED=0 apaga.
 'use strict';
 const crypto = require('crypto');
 
@@ -16,7 +16,7 @@ const PLAN_ID = 'posty'; // PLAN_UNICO.id en config/plans.js
 // Apple Root CA - G3, SHA-256 fingerprint (publicado por Apple PKI).
 const APPLE_ROOT_G3_SHA256 = '63:34:3A:BF:B8:9A:6A:03:EB:B5:7E:9B:3F:5F:A7:BE:7C:4F:5C:75:6F:30:17:B3:A8:C4:88:C3:65:3E:91:79';
 
-function iapEnabled() { return process.env.APPLE_IAP_ENABLED === '1'; }
+function iapEnabled() { return process.env.APPLE_IAP_ENABLED !== '0'; }
 
 function b64url(buf) { return Buffer.from(buf).toString('base64url'); }
 function fromB64url(s) { return Buffer.from(String(s), 'base64url'); }

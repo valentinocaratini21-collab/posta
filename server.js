@@ -5755,7 +5755,7 @@ app.post('/api/welcome/seen', requireAuth, (req, res) => {
 });
 app.get('/api/auth/me', (req, res) => {
   if (!req.session.userId) return res.json({ user: null });
-  const user = db.prepare('SELECT id, email, created_at, plan, plan_status, mp_preapproval_id, mp_payer_email, stripe_customer_id, stripe_subscription_id, trial_ends_at, trial_extended_until, trial_started_at, email_verified, lang, founder_number, founder_public, founder_price, founder_currency, founder_plan, founder_price_at, bambooty_shell, is_guest, guest_ig, welcome_seen_at, ritmo_dias FROM users WHERE id = ?').get(req.session.userId);
+  const user = db.prepare('SELECT id, email, created_at, plan, plan_status, mp_preapproval_id, mp_payer_email, stripe_customer_id, stripe_subscription_id, trial_ends_at, trial_extended_until, trial_started_at, email_verified, lang, founder_number, founder_public, founder_price, founder_currency, founder_plan, founder_price_at, bambooty_shell, is_guest, guest_ig, welcome_seen_at, ritmo_dias, apple_original_transaction_id FROM users WHERE id = ?').get(req.session.userId);
   if (!user) return res.json({ user: null });
   // Sello de fundador (red de seguridad): cualquier alta paga real —MP, Stripe
   // o manual— recibe su número al primer /me, en orden, hasta 200.
@@ -34587,6 +34587,7 @@ app.post('/api/billing/stripe/portal', requireAuth, async (req, res) => {
 // Riel StoreKit 2 para la app iOS; web (Stripe/MP) sigue igual (3.1.3(b)).
 // Fail-closed: sin APPLE_IAP_ENABLED=1 en Railway, 503.
 const appleIap = require('./apple-iap');
+try { appleIap.ensureAppleColumns(db); } catch (e) { console.error('[apple-iap] columnas:', e.message); }
 function appleHooks() {
   return {
     onActivado: (uid, d) => {
@@ -34624,7 +34625,7 @@ app.post('/api/billing/apple/notifications', (req, res) => {
     const payload = appleIap.verifyJws(req.body && req.body.signedPayload);
     const accion = appleIap.evaluarNotificacion(payload);
     if (accion === 'ignorar') return res.json({ ok: true, ignored: true });
-    const tx = appleIap.verifyJws(payload.data.signedTransactionInfo);
+    const tx = appleIap.verifyJws(payload.data && payload.data.signedTransactionInfo);
     const decision = appleIap.evaluarTransaccion(tx);
     appleIap.ensureAppleColumns(db);
     const u = db.prepare('SELECT id FROM users WHERE apple_original_transaction_id=?')
@@ -53047,7 +53048,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1560';
+const BUILD_ID = '20261105-v1561';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {

@@ -3604,12 +3604,12 @@ async function applePaywallHTML(en) {
   const periodo = en ? '/month' : '/mes';
   return `<div class="card" style="border:2px solid var(--cel);margin-top:14px">
     <h3 style="margin:0 0 4px">Posty</h3>
-    <p class="d" style="margin:0 0 10px">${en ? 'Your community manager: a post every day, done for you.' : 'Tu community manager: un posteo todos los dias, hecho por vos.'}</p>
+    <p class="d" style="margin:0 0 10px">${en ? 'Your community manager: a post every day, done for you.' : 'Tu community manager: un posteo todos los días, hecho por vos.'}</p>
     ${precio ? `<div style="font-size:22px;font-weight:800">${precio}<span style="font-size:13px;color:var(--dim)">${periodo}</span></div>` : ''}
-    <p style="font-size:12px;color:var(--dim);line-height:1.5">${en ? 'Auto-renewable subscription. It renews automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel anytime in your App Store account.' : 'Suscripcion con renovacion automatica. Se renueva sola salvo que la canceles al menos 24 horas antes de que termine el periodo. Gestiona o cancela cuando quieras desde tu cuenta de App Store.'}</p>
+    <p style="font-size:12px;color:var(--dim);line-height:1.5">${en ? 'Auto-renewable subscription. It renews automatically unless cancelled at least 24 hours before the end of the period. Manage or cancel anytime in your App Store account.' : 'Suscripción con renovación automática. Se renueva sola salvo que la canceles al menos 24 horas antes de que termine el periodo. Gestioná o cancelá cuando quieras desde tu cuenta de App Store.'}</p>
     <button class="btn btn-primary btn-block" id="appleBuyBtn">${en ? 'Subscribe' : 'Suscribirme'}${precio ? ' · ' + precio + periodo : ''}</button>
     <button class="btn btn-soft btn-block" id="appleRestoreBtn" style="margin-top:8px">${en ? 'Restore purchases' : 'Restaurar compras'}</button>
-    <p style="font-size:12px;margin-top:10px"><a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">${en ? 'Manage subscription' : 'Gestionar suscripcion'}</a> · <a href="${en ? '/terms.html' : '/terminos.html'}" target="_blank" rel="noopener">${en ? 'Terms' : 'Terminos'}</a> · <a href="${en ? '/privacy.html' : '/privacidad.html'}" target="_blank" rel="noopener">${en ? 'Privacy' : 'Privacidad'}</a></p>
+    <p style="font-size:12px;margin-top:10px"><a href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener">${en ? 'Manage subscription' : 'Gestionar suscripción'}</a> · <a href="${en ? '/terms.html' : '/terminos.html'}" target="_blank" rel="noopener">${en ? 'Terms' : 'Términos'}</a> · <a href="${en ? '/privacy.html' : '/privacidad.html'}" target="_blank" rel="noopener">${en ? 'Privacy' : 'Privacidad'}</a></p>
     <div class="hint" id="applePayMsg"></div>
   </div>`;
 }
@@ -3621,9 +3621,9 @@ function appleBindPaywall(en) {
     buy.disabled = true;
     try {
       const r = await appleComprar();
-      if (r && r.ok) { say(en ? 'Subscription active. Welcome!' : 'Suscripcion activa. Bienvenido!'); try { await refreshSession(true); } catch (e) {} render(); }
+      if (r && r.ok) { say(en ? 'Subscription active. Welcome!' : 'Suscripción activa. ¡Bienvenido!'); try { await refreshSession(true); } catch (e) {} render(); }
       else if (r && r.cancelled) say(en ? 'Purchase cancelled.' : 'Compra cancelada.');
-      else if (r && r.pending) say(en ? 'Purchase pending approval.' : 'Compra pendiente de aprobacion.');
+      else if (r && r.pending) say(en ? 'Purchase pending approval.' : 'Compra pendiente de aprobación.');
       else say(en ? 'Could not complete the purchase.' : 'No se pudo completar la compra.');
     } catch (e) { say(en ? 'Could not complete the purchase.' : 'No se pudo completar la compra.'); }
     buy.disabled = false;
@@ -3740,7 +3740,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1560';
+const PZ_BUILD = '20261105-v1561';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
