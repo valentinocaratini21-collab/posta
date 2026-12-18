@@ -61,9 +61,10 @@ ok('control: superlativo CON dato concreto pasa', () => {
 console.log('== (c) Repetición intra-semana del dispositivo de apertura ==');
 const PREV_CUANTAS = '¿Cuántas veces te pasó que te quedaste sin ideas para tu Instagram? 🤔\n\nCon Posty eso no pasa más: escribinos por DM.';
 const OTRO_CUANTAS = '¿Cuántas veces te agarró una fecha importante sin nada preparado? 🎃\n\nCon Posty no pasa más: escribinos por DM y armamos tu semana.';
-ok('sin anterior, el "¿cuántas veces…" pasa (no es frase prohibida en sí)', () => {
+ok('sin anterior, el "¿cuántas veces…" AHORA cae por APERTURA-CUANTAS-VECES (v1563, 2026-12-18: la fórmula pasó a prohibida en sí — ids 930/935/937 en 24 h, dos cuentas)', () => {
   const chk = gen.captionPasses(OTRO_CUANTAS, IN);
-  assert.strictEqual(chk.ok, true, chk.reason);
+  assert.strictEqual(chk.ok, false);
+  assert.ok(/CUANTAS-VECES/i.test(chk.reason), chk.reason);
 });
 ok('con un anterior de la misma semana con el mismo dispositivo, se rechaza', () => {
   const chk = gen.captionPasses(OTRO_CUANTAS, { ...IN, prevCaptions: [PREV_CUANTAS] });
@@ -432,13 +433,13 @@ ok('control: «honesto» fuera del dispositivo (precio honesto) NO se rechaza po
 
 console.log('== (s) Peninsular: «deja» abriendo oración (id 554 real, 2026-11-05) ==');
 ok('id 554 real: «Deja de preocuparte…» se rechaza por peninsular', () => {
-  const cap = '¿Cuántas veces te pasó que no sabés qué postear en Instagram? 🤔\nDeja de preocuparte y dejame hacerlo por vos. \nProbá gratis por 3 días y armemos juntos un feed que brille. Mandame un DM y empecemos.';
+  const cap = 'Postear todos los días no debería sacarte tiempo. 🤔\nDeja de preocuparte y dejame hacerlo por vos. \nProbá gratis por 3 días y armemos juntos un feed que brille. Mandame un DM y empecemos.';
   const chk = gen.captionPasses(cap, { business: 'Posty', dna: null });
   assert.strictEqual(chk.ok, false);
   assert.ok(/peninsular/i.test(chk.reason), chk.reason);
 });
 ok('variante: «Deja» tras punto + emoji también se rechaza', () => {
-  const cap = '¿Cuántas veces te pasó que no sabés qué postear? 🤔\nEl feed no se arma solo. 🎂\nDeja que Posty lo haga por vos: diseños, textos y hashtags con tu estilo.\nMandame un DM y arrancamos hoy.';
+  const cap = 'Tu feed, listo todos los días. 🤔\nEl feed no se arma solo. 🎂\nDeja que Posty lo haga por vos: diseños, textos y hashtags con tu estilo.\nMandame un DM y arrancamos hoy.';
   const chk = gen.captionPasses(cap, { business: 'Posty', dna: null });
   assert.strictEqual(chk.ok, false);
   assert.ok(/peninsular/i.test(chk.reason), chk.reason);
@@ -450,7 +451,7 @@ ok('variante: «Deja» abriendo el caption también se rechaza', () => {
   assert.ok(/peninsular/i.test(chk.reason), chk.reason);
 });
 ok('control: la reescritura del 554 con «Dejá» pasa', () => {
-  const cap = '¿Cuántas veces te pasó que no sabés qué postear en Instagram? 🤔\nDejá de preocuparte y dejame hacerlo por vos.\nProbá gratis por 3 días y armemos juntos un feed que brille. Mandame un DM y arrancamos hoy.';
+  const cap = 'Postear todos los días no debería sacarte tiempo. 🤔\nDejá de preocuparte y dejame hacerlo por vos.\nProbá gratis por 3 días y armemos juntos un feed que brille. Mandame un DM y arrancamos hoy.';
   const chk = gen.captionPasses(cap, { business: 'Posty', dna: null });
   assert.strictEqual(chk.ok, true, chk.reason);
 });
@@ -501,7 +502,7 @@ ok('control: «el objetivo del día» no es el rótulo del brief', () => {
 
 console.log('== (u) Solución perfecta: corporativo de folleto (id 848 real, 2026-12-02) ==');
 ok('id 848 real: «tenemos la solución perfecta» se rechaza', () => {
-  const cap = '¿Cuántas veces te quedaste sin tiempo para el desayuno? ⏰\nEn Café Aroma tenemos la solución perfecta: nuestro combo para llevar a las oficinas. Medialunas recién horneadas y un café de especialidad que te despierta el día. \nPedí el tuyo por DM y hacé que tu mañana sea más rica.';
+  const cap = 'El desayuno, resuelto antes de salir. ⏰\nEn Café Aroma tenemos la solución perfecta: nuestro combo para llevar a las oficinas. Medialunas recién horneadas y un café de especialidad que te despierta el día. \nPedí el tuyo por DM y hacé que tu mañana sea más rica.';
   const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
   assert.strictEqual(chk.ok, false);
   assert.ok(/quemada|frase/i.test(chk.reason), chk.reason);
@@ -512,7 +513,7 @@ ok('variante: «una solución perfecta para vos» también se rechaza', () => {
   assert.strictEqual(chk.ok, false);
 });
 ok('control: la reescritura del 848 con el hecho concreto pasa', () => {
-  const cap = '¿Cuántas veces te quedaste sin tiempo para el desayuno? ⏰\nEn Café Aroma el combo para llevar sale listo en minutos: medialunas recién horneadas y un café de especialidad.\nPedí el tuyo por DM y pasá a buscarlo de camino a la oficina.';
+  const cap = 'El desayuno, resuelto antes de salir. ⏰\nEn Café Aroma el combo para llevar sale listo en minutos: medialunas recién horneadas y un café de especialidad.\nPedí el tuyo por DM y pasá a buscarlo de camino a la oficina.';
   const chk = gen.captionPasses(cap, { business: 'Café Aroma', dna: null });
   assert.strictEqual(chk.ok, true, chk.reason);
 });

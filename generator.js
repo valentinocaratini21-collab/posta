@@ -1373,6 +1373,27 @@ function captionPasses(caption, input) {
       return { ok: false, reason: 'apertura de fórmula «momento» (APERTURA-MOMENTO): «ese momento en el que…» / «el momento lindo es este» / «hay momentos…» abriendo es la misma plantilla en todos los negocios — abrí con el dato concreto de ESTE negocio (el producto, el dato, la escena), no con la fórmula' };
     }
   }
+  // APERTURA-CUANTAS-VECES (Juli, 2026-12-18 — ids reales 930/937, cuenta
+  // 150 Café Aroma, y 935, cuenta 12 casa ES): en menos de 24 h, tres
+  // captions de DOS cuentas distintas abrieron con la misma pregunta
+  // retórica de stock «¿Cuántas veces…?» («…llegaste a la oficina y el
+  // café no era lo que esperabas», «…te pasó de ver tu Instagram vacío»,
+  // «…te pasó que llegás a la oficina…»). Es stock histórico de la casa:
+  // el corpus suma 52 ids con la fórmula (71/482/485/521/554/580–588/
+  // 848 y la serie 493–541 del propio Café Aroma). Una apertura que se
+  // repite entre negocios que no se conocen es huella de plantilla,
+  // igual que «momento» (v1535): quien sigue a dos clientes de Posty la
+  // reconoce al instante. La puerta rechaza SOLO la apertura (primera
+  // línea) que arranca con «cuántas veces»: la fórmula en el cuerpo no
+  // se toca («¿Sabés cuántas veces escuchamos…?» en el desarrollo pasa)
+  // y las preguntas concretas de apertura («¿Ya probaste el brunch…?»)
+  // pasan.
+  {
+    const firstLineCv = low.split('\n')[0].replace(/^[^a-z0-9]+/, '');
+    if (/^cuantas veces\b/.test(firstLineCv)) {
+      return { ok: false, reason: 'apertura de fórmula «cuántas veces» (APERTURA-CUANTAS-VECES): «¿cuántas veces te pasó…?» / «¿cuántas veces llegaste…?» abriendo es la misma plantilla en todos los negocios (ids 930/935/937 en 24 h, dos cuentas) — abrí con el dato concreto de ESTE negocio (el producto, el dato, la escena), no con la pregunta de stock' };
+    }
+  }
   // Menciones @ inventadas (hallazgo revisión 2026-09-29, draft 74: "@clientefeliz"
   // como testimonio falso). Un @handle que no es la cuenta del negocio ni figura en
   // sus datos reales es un testimonio/mención inventada.
@@ -2239,6 +2260,19 @@ function captionPassesEn(caption, input) {
     const firstLineEn = low.split('\n')[0].replace(/^[^a-z0-9]+/, '');
     if (/^(that|the|this) moment\b/.test(firstLineEn) || /^there (is|are) (a )?(little |small |tiny |few )?moments?\b/.test(firstLineEn)) {
       return { ok: false, reason: 'moment opening formula (MOMENT-OPENING-EN): "that moment when…" / "the moment is this one" / "there are little moments…" opening is the same template across businesses — open with the concrete fact of THIS business (the named product, the fact only it has, the real scene), not with the formula' };
+    }
+  }
+  // HOW-MANY-TIMES-OPENING-EN (Juli, 2026-12-18 — espejo EN de
+  // APERTURA-CUANTAS-VECES): la puerta ES rechaza desde hoy la apertura
+  // de stock «¿Cuántas veces…?» (ids reales 930/935/937 en 24 h, dos
+  // cuentas; 52 ids históricos con la fórmula), pero esta puerta dejaba
+  // pasar su traducción literal «How many times have you…?». Se rechaza
+  // SOLO la apertura (primera línea): la fórmula en el cuerpo no se
+  // toca y las preguntas concretas de apertura pasan.
+  {
+    const firstLineHmt = low.split('\n')[0].replace(/^[^a-z0-9]+/, '');
+    if (/^how many times\b/.test(firstLineHmt)) {
+      return { ok: false, reason: 'stock opening formula (HOW-MANY-TIMES-OPENING-EN): "how many times have you…?" opening is the same template across businesses (ES ids 930/935/937 in 24h, two accounts) — open with the concrete fact of THIS business (the named product, the fact only it has, the real scene), not with the stock question' };
     }
   }
   // LIST-ANNOUNCED-EN (Juli, 2026-12-08 — espejo EN de LISTA-ANUNCIADA-
