@@ -33819,10 +33819,17 @@ app.get('/api/billing/plans', (req, res) => {
   // (PLAN ÚNICO, Valentino 2026-11-06) La vidriera sirve UN SOLO plan
   // (Posty, USD 199/mes) vía ?unico=1. (LOTE PLAN-ÚNICO-PAYWALL) La app
   // también: Mi plan, el paywall y el modal/banner de trial piden el plan
-  // único con el mismo parámetro. El catálogo de 3 tiers sin el parámetro
-  // queda SOLO como facturación interna (usuarios existentes, founder) y
-  // para los deep links con agente/nivel de los otros poderes.
-  if (req.query.unico === '1') {
+  // único con el mismo parámetro.
+  // (LOTE BILLING-PLAN-UNICO v1564, M381/M388, Juli 2026-12-19) El DEFAULT
+  // del endpoint pasa a ser el plan único: sin parámetro la respuesta es
+  // idéntica a ?unico=1 (verificado en vivo 18-19/12: el default servía los
+  // 3 planes muertos AR $199.999/$299.900/$399.900 contra la decisión de
+  // Valentino 2026-12-14, plan único AR $100.000 fundador / USD 199). El
+  // catálogo de 3 tiers queda SOLO como catálogo interno explícito vía
+  // ?tiers=1 (facturación interna de usuarios existentes/founder y deep
+  // links con agente/nivel de los otros poderes); ninguna vidriera lo
+  // recibe por omisión.
+  if (req.query.unico === '1' || req.query.tiers !== '1') {
     // (LOTE PRECIO-ARS 2026-11-18) El plan único sale del país:
     // getPlanUnico(AR) = $100.000 ARS fijos (PRECIO_ARS_FIJO, única
     // fuente: la misma cifra que cobra Mercado Pago); todos los demás
@@ -53048,7 +53055,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1563';
+const BUILD_ID = '20261105-v1564';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
