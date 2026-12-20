@@ -3740,7 +3740,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1564';
+const PZ_BUILD = '20261105-v1565';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4517,7 +4517,14 @@ function pzGuestAccountSheet(pending) {
         try { PZ_ONB_PAY_PENDING = true; } catch (e) {}
         const pend = PZ_GUEST_PENDING; PZ_GUEST_PENDING = null;
         if (pend) { try { await pend(); } catch (e) { /* el reintento falló: la acción queda para el próximo toque */ } }
-        pzGuestMaybeIgPrompt();
+        // (LOTE PRUEBA-SIN-SALIDA · 2026-12-20) El prompt de Instagram
+        // NO se abre acá: recién creada la cuenta, el modal duro tapaba
+        // la semana antes de que el dueño la viera — orden invertido
+        // (auditoría visual 20/12). Se deja la marca pendiente y lo
+        // dispara pzGuestMaybeIgPromptDeferred() cuando el Inicio ya
+        // pintó la semana: la conexión se pide en la pantalla del wow,
+        // con la semana a la vista (cuenta → semana → conectar).
+        try { sessionStorage.setItem('pz_ig_prompt_pending', '1'); } catch (e) {}
       };
     } catch (e) {
       goBtn.disabled = false; goBtn.textContent = en ? 'Send me the link' : 'Mandame el link';
@@ -4552,6 +4559,21 @@ function pzGuestMaybeIgPrompt() {
   if (later) later.onclick = pzGuestCloseIgPrompt;
   const conn = ov.querySelector('[data-ig-connect]');
   if (conn) conn.onclick = () => { pzGuestCloseIgPrompt(); try { igConnect(); } catch (e) { location.hash = '#/app/ajustes'; } };
+}
+// (LOTE PRUEBA-SIN-SALIDA · 2026-12-20) Disparo diferido del prompt de
+// Instagram: solo cuando la cuenta ya existe Y el Inicio ya pintó la
+// semana del dueño (la tira de la semana está en el DOM). Sin semana a
+// la vista no se pregunta nada: el orden es cuenta → semana → wow.
+function pzGuestMaybeIgPromptDeferred() {
+  try {
+    if (sessionStorage.getItem('pz_ig_prompt_pending') !== '1') return;
+    if (localStorage.getItem('pz_ig_prompt_done')) { sessionStorage.removeItem('pz_ig_prompt_pending'); return; }
+    if (typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_connected) { sessionStorage.removeItem('pz_ig_prompt_pending'); return; }
+    const iv = document.getElementById('inicioView');
+    if (!iv || !iv.querySelector('#pzHoyTira')) return; // la semana todavía no se ve
+    sessionStorage.removeItem('pz_ig_prompt_pending');
+    pzGuestMaybeIgPrompt();
+  } catch (e) {}
 }
 function pzGuestCloseIgPrompt() {
   try { localStorage.setItem('pz_ig_prompt_done', '1'); } catch (e) {}
@@ -4831,7 +4853,7 @@ const CATS = [
   ['ropa', 'shirt', 'Ropa'], ['gastronomia', 'utensils', 'Gastronomía'], ['cafeteria', 'cup', 'Cafetería'],
   ['belleza', 'lipstick', 'Belleza'], ['barberia', 'barber', 'Barbería'], ['fitness', 'dumbbell', 'Fitness'],
   ['salud', 'stethoscope', 'Salud'], ['mascotas', 'paw', 'Mascotas'], ['servicios', 'wrench', 'Servicios'],
-  ['educacion', 'book', 'Educación'], ['tecnologia', 'laptop', 'Tecnología'], ['hogar', 'home', 'Hogar y deco'],
+  ['educacion', 'book', 'Educación'], ['tecnologia', 'laptop', 'Tecnología'], ['hogar', 'home', 'Hogar y deco'], ['deco', 'deco', 'Muebles / Decoración'],
   ['inmobiliaria', 'building', 'Inmobiliaria'], ['eventos', 'gift', 'Eventos'], ['viajes', 'send', 'Viajes'],
   ['arte', 'palette', 'Arte y diseño'], ['otro', 'plus', 'Otro'],
 ];
@@ -12856,7 +12878,7 @@ function autopilotCardHTML(tag) {
   <div class="card card-hi-yl" id="autopilotCard-${t}">
     <h3>${pzIc('bolt', 20)} ${gzT('Armemos tu semana', "Let's build your week")}</h3>
     <p style="color:var(--mut);font-size:13px;line-height:1.6;margin-bottom:6px">${gzT('Textos, diseños y reels con tus fotos. Salen solos — y si algo no te gusta, lo frenás o lo cambiás en un toque.', "Texts, designs and reels with your photos. They go out on their own — and if you don't like something, you stop it or change it in one tap.")}</p>
-    <p style="font-size:11.5px;color:var(--dim);margin-bottom:16px">${gzT('Tu plan:', 'Your plan:')} <b>${esc(planTag)}</b> · ${ppw} ${gzT('posteos', 'posts')}${(ME && ME.reels_per_week) ? ` + ${ME.reels_per_week} reel${ME.reels_per_week > 1 ? gzT('es', 's') : ''} ${pzIc('reel', 13)}` : ''} ${gzT('por semana', 'per week')}${assetPhotos().length || assetVideos().length ? ` · ${pzIc('image', 13)} ${gzT('usamos tus fotos y videos', 'we use your photos and videos')}` : ''}${assetLogo() ? gzT(' · con tu logo', ' · with your logo') : ''}</p>
+    <p style="font-size:11.5px;color:var(--dim);margin-bottom:16px">${(ME && ME.is_trial) ? `${gzT('Tu prueba:', 'Your trial:')} <b>3 ${gzT('posteos gratis', 'free posts')}</b> · ${gzT('uno por día', 'one a day')}` : `${gzT('Tu plan:', 'Your plan:')} <b>${esc(planTag)}</b> · ${ppw} ${gzT('posteos', 'posts')}${(ME && ME.reels_per_week) ? ` + ${ME.reels_per_week} reel${ME.reels_per_week > 1 ? gzT('es', 's') : ''} ${pzIc('reel', 13)}` : ''} ${gzT('por semana', 'per week')}`}${assetPhotos().length || assetVideos().length ? ` · ${pzIc('image', 13)} ${gzT('usamos tus fotos y videos', 'we use your photos and videos')}` : ''}${assetLogo() ? gzT(' · con tu logo', ' · with your logo') : ''}</p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select id="apCount-${t}" style="background:var(--bg2);border:1px solid var(--line);border-radius:14px;color:var(--txt);font-size:16px;padding:12px 14px;font-family:inherit;font-weight:600">
         ${opts}
@@ -19204,7 +19226,7 @@ function weekCardHTML(d, o) {
 // tarjetas grandes lado a lado, flechas ‹ ›, cada tarjeta con su día.
 // La agenda compacta de v214 (grilla de 7 columnas + cofre #agVault +
 // panel #agSheet) quedó descartada por Valentino.
-function homeWeekHTML(posts, quota, generating, noDna, trialArming, weekState) {
+function homeWeekHTML(posts, quota, generating, noDna, trialArming, weekState, trialBlocked) {
   prefetchMedia(posts);
   const q = quota || {};
   const qTotal = Number(q.limit) || 0;
@@ -19228,10 +19250,21 @@ function homeWeekHTML(posts, quota, generating, noDna, trialArming, weekState) {
     // porque el no_dna se juzgaba antes de mirar su identidad.
     const enHw = (typeof ME !== 'undefined' && ME && ME.lang === 'en');
     const guestIgHw = (noDna && pzIsGuest() && typeof pzGuestIg === 'function') ? String(pzGuestIg() || '') : '';
+    // (LOTE PRUEBA-SIN-SALIDA · 2026-12-20) Bloqueo terminal de la
+    // prueba (línea a mano / rescate escalado o detenido): tarjeta
+    // honesta SIN spinner y sin clase hs-generating — ningún loop de
+    // refresh corre sobre este estado y el dueño no espera en una
+    // pantalla muerta. Va ANTES de la tarjeta de armado del invitado:
+    // un bloqueo declarado manda sobre el «se está armando».
+    if (trialBlocked) return `<div class="hs-card hs-nodna">
+      <div class="hs-ic">${pzIc('clock', 30)}</div>
+      <h3>${enHw ? 'Your week is being finished by hand' : 'Tu semana la está terminando el equipo'}</h3>
+      <p>${enHw ? 'It is not automatic this time: a person is finishing it with your real products. As soon as it is ready, it appears here complete — no need to wait on this screen.' : 'Esta vez no es automática: una persona la está terminando con tus productos reales. Apenas esté lista aparece acá completa — no hace falta que esperes en esta pantalla.'}</p>
+    </div>`;
     if (noDna && guestIgHw) return `<div class="hs-generating" id="hsGenerating">
     <div class="hs-gen-ava"><span class="pz-mg"><img src="ai-avatar.png" alt="Posty"></span></div>
     <b>${enHw ? 'Posty is building your week' : 'Posty está armando tu semana'} ${pzIc('sparkle', 16)}</b>
-    <p>${enHw ? 'Designs, captions and hashtags in your business style.<br>Your first post goes out tomorrow at 7:00 PM — as soon as it\'s ready, your whole week appears here at once' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Tu primer posteo sale mañana a las 19:00 — apenas esté lista, tu semana aparece acá completa'} ${pzIc('arrowDown', 14)}</p>
+    <p>${enHw ? 'Designs, captions and hashtags in your business style.<br>' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>'}${(typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_connected) ? (enHw ? 'Your first post goes out tomorrow at 7:00 PM' : 'Tu primer posteo sale mañana a las 19:00') : (enHw ? 'Your first post goes out at 7:00 PM as soon as you connect your Instagram' : 'Tu primer posteo sale a las 19:00 apenas conectes tu Instagram')}${enHw ? ' — as soon as it\'s ready, your whole week appears here at once' : ' — apenas esté lista, tu semana aparece acá completa'} ${pzIc('arrowDown', 14)}</p>
     <div class="hs-gen-dots"><i></i><i></i><i></i></div>
   </div>`;
     // (ONBOARDING-SIMPLE · 11/11 · ACT.4) Invitado sin @: el camino es el
@@ -19267,7 +19300,7 @@ function homeWeekHTML(posts, quota, generating, noDna, trialArming, weekState) {
     if (generating) return `<div class="hs-generating" id="hsGenerating">
     <div class="hs-gen-ava"><span class="pz-mg"><img src="ai-avatar.png" alt="Posty"></span></div>
     <b>${trialArming ? (enHw ? 'Posty is building your week' : 'Posty está armando tu semana') : (enHw ? "Posty is building today's post" : 'Posty está armando tu posteo de hoy')} ${pzIc('sparkle', 16)}</b>
-    <p>${trialArming ? (enHw ? 'Designs, captions and hashtags in your business style.<br>Your first post goes out tomorrow at 7:00 PM — as soon as it\'s ready, your whole week appears here at once' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Tu primer posteo sale mañana a las 19:00 — apenas esté lista, tu semana aparece acá completa') : (enHw ? 'Designs, captions and hashtags in your business style.<br>The pieces appear here as they are ready' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>Las piezas aparecen acá a medida que están listas')} ${pzIc('arrowDown', 14)}</p>
+    <p>${enHw ? 'Designs, captions and hashtags in your business style.<br>' : 'Diseños, textos y hashtags con la onda de tu negocio.<br>'}${(typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_connected) ? (enHw ? 'Your first post goes out tomorrow at 7:00 PM' : 'Tu primer posteo sale mañana a las 19:00') : (enHw ? 'Your first post goes out at 7:00 PM as soon as you connect your Instagram' : 'Tu primer posteo sale a las 19:00 apenas conectes tu Instagram')}${enHw ? ' — as soon as it\'s ready, your whole week appears here at once' : ' — apenas esté lista, tu semana aparece acá completa'} ${pzIc('arrowDown', 14)}</p>
     <div class="hs-gen-dots"><i></i><i></i><i></i></div>
     <button type="button" class="btn btn-ghost btn-sm" id="hsDiagBtn" style="margin-top:12px">${pzIc('search', 18)} ${enHw ? 'Why is it taking so long?' : '¿Por qué tarda tanto?'}</button>
     <div id="hsDiagOut" style="margin-top:10px;text-align:left"></div>
@@ -19335,7 +19368,7 @@ function homeWeekHTML(posts, quota, generating, noDna, trialArming, weekState) {
     <div class="hs-week-head"><b>Tu semana</b>${list.some(p => p.status === 'draft') ? `<button type="button" class="btn btn-primary btn-sm" id="hsAcceptAll">${pzIc('checkCircle', 18)} ${(typeof ME !== 'undefined' && ME && ME.lang === 'en') ? 'Accept all' : 'Aceptar todo'} <span class="accept-count">${list.filter(p => p.status === 'draft').length}</span></button>` : ''}</div>
     ${quotaLine}
     <div id="hs-report"></div>
-    ${generating ? `<div class="hs-completing">${pzIc('sparkle', 14)} ${trialArming ? ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? "I'm still building your week — your first post goes out tomorrow at 7:00 PM and as soon as it's ready your week appears here complete" : 'Estoy armando tu semana — tu primer posteo sale mañana a las 19:00 y apenas esté lista aparece acá completa') : 'Estoy armando tu posteo de hoy…'}</div>` : ''}
+    ${generating ? `<div class="hs-completing">${pzIc('sparkle', 14)} ${trialArming ? ((typeof ME !== 'undefined' && ME && ME.lang === 'en') ? "I'm still building your week — your first post goes out tomorrow at 7:00 PM and as soon as it's ready your week appears here complete" : ((typeof PROFILE !== 'undefined' && PROFILE && PROFILE.ig_connected) ? 'Estoy armando tu semana — tu primer posteo sale mañana a las 19:00 y apenas esté lista aparece acá completa' : 'Estoy armando tu semana — tu primer posteo sale a las 19:00 apenas conectes tu Instagram, y apenas esté lista aparece acá completa')) : 'Estoy armando tu posteo de hoy…'}</div>` : ''}
     ${staleHTML}
     <div class="hs-carousel">
       <div class="hs-week-list" id="hsWeekList">${cards}</div>
@@ -19741,9 +19774,9 @@ function pzScfKbBind() {
 // se mudó al saludo del chat (CHAT_NEXT_WEEK). Sin ningún posteo,
 // delega en homeWeekHTML: los estados de siempre (armando / sin ADN /
 // semana completa) quedan intactos.
-function schedFilterBlockHTML(all, quota, generating, noDna) {
+function schedFilterBlockHTML(all, quota, generating, noDna, trialBlocked) {
   const posts = Array.isArray(all) ? all : [];
-  if (!posts.length) return homeWeekHTML(posts, quota, generating, noDna);
+  if (!posts.length) return homeWeekHTML(posts, quota, generating, noDna, false, null, trialBlocked);
   const tz = (typeof SETTINGS !== 'undefined' && SETTINGS && SETTINGS.timezone) || 'America/Argentina/Buenos_Aires';
   prefetchMedia(posts);
   const pl = schedPlacements(posts, tz);
@@ -20065,13 +20098,19 @@ async function chatView() {
     // (LOTE LOGO-PRUEBA-REARME) trial_arming: la semana de la prueba
     // sigue en armado (piezas en el caché sin completar) — la home lo
     // muestra como armado en curso, nunca como semana final.
-    weekTrialArming = !!(er && er.trial_arming);
-    weekGenerating = !!(er && (er.generating || er.trial_arming));
+    const weekBlocked = !!(er && er.trial_blocked);
+    weekTrialArming = !weekBlocked && !!(er && er.trial_arming);
+    weekGenerating = !weekBlocked && !!(er && (er.generating || er.trial_arming));
     weekState = (er && er.week_state) || null;
     weekNoDna = !!(er && er.reason === 'no_dna' && !nDrafts && !nSched);
-    if ((er && (er.generating || er.trial_arming)) || posts.some(p => !p.image_path && p.status === 'draft')) {
+    PZ_CHAT_WEEK_BLOCKED = weekBlocked;
+    if (weekGenerating || posts.some(p => !p.image_path && p.status === 'draft')) {
       // Refrescar en 8s para mostrar las tarjetas cuando aparezcan.
-      pzScheduleRender(8000); // (LOTE L7) por el guardian: un solo timer pendiente a la vez
+      // (LOTE PRUEBA-SIN-SALIDA) mismo tope que la Agenda: sin tope el
+      // chat re-pintaba la semana para siempre ante un bloqueo.
+      let npoll = 0;
+      try { npoll = parseInt(sessionStorage.getItem('pz_sched_gen_polls') || '0', 10) || 0; sessionStorage.setItem('pz_sched_gen_polls', String(npoll + 1)); } catch (e) {}
+      if (npoll < 45) pzScheduleRender(8000); // (LOTE L7) por el guardian: un solo timer pendiente a la vez
     }
   } catch (e) {}
   // (LOTE C · CHAT-NUEVO) El chat va PRIMERO: encabezado propio con cara +
@@ -20086,7 +20125,7 @@ async function chatView() {
     ${chatCardHTML(true, true, true)}
     <div id="revMsg"></div>
     <div class="hs-chat-label"><b>${weekTrialArming ? 'Tu semana se está armando…' : (weekState === 'review' ? 'Tu semana está en la revisión final…' : 'Tu semana, lista.')}</b></div>
-    ${homeWeekHTML(posts, quota, weekGenerating, weekNoDna, weekTrialArming, weekState)}
+    ${homeWeekHTML(posts, quota, weekGenerating, weekNoDna, weekTrialArming, weekState, (typeof PZ_CHAT_WEEK_BLOCKED !== 'undefined' && PZ_CHAT_WEEK_BLOCKED))}
     <div id="albumCard"></div>
     ${nDrafts ? `<button class="btn btn-primary btn-block" id="btnActivateWeek" style="margin:4px 0 14px">${pzIc('bolt', 18)} Activar mi semana (${nDrafts})</button>` : ''}
   </div>`;
@@ -28996,6 +29035,8 @@ function showExpiredNoticeNative() {
    /api/billing/plans (el mismo de Mi plan); SIN nombre jamás se inventa:
    antes del flip el plan comprado todavía no figura en /me (ME.plan sigue
    siendo el de la prueba), así que el texto de espera va sin nombre. */
+let PZ_CHAT_WEEK_BLOCKED = false; // (LOTE PRUEBA-SIN-SALIDA) trial_blocked del último ensure del chat
+let PZ_INICIO_WEEK_BLOCKED = false; // (LOTE PRUEBA-SIN-SALIDA) trial_blocked del último ensure de Inicio
 let PZ_POSTPAY = null; // { checks: int, timer: id } mientras la bienvenida vive
 async function pzPostPayPlanName(planId, en) {
   if (!planId) return '';
@@ -29824,16 +29865,25 @@ async function scheduleView() {
   let weekGenerating = false;
   let weekTrialArming = false;
   let weekNoDna = false;
+  let weekBlocked = false;
   // 2026-10-14: ensure corre SIEMPRE, no solo con la semana vacía — si la
   // semana está parcial, el backend crea los posteos que faltan solo.
   try {
     const er = schedEr;
-    weekTrialArming = !!(er && er.trial_arming);
-    weekGenerating = !!(er && (er.generating || er.trial_arming));
+    weekBlocked = !!(er && er.trial_blocked);
+    weekTrialArming = !weekBlocked && !!(er && er.trial_arming);
+    weekGenerating = !weekBlocked && !!(er && (er.generating || er.trial_arming));
     weekNoDna = !!(er && er.reason === 'no_dna' && !drafts.length && !schedPosts.length);
-    if ((er && (er.generating || er.trial_arming)) || allPosts.some(p => !p.image_path && p.status === 'draft')) {
-      pzScheduleRender(8000); // (LOTE L7) por el guardian: un solo timer pendiente a la vez
-    }
+    // (LOTE PRUEBA-SIN-SALIDA · 2026-12-20) Tope duro al polling de la
+    // Agenda: 45 re-renders (~6 min) por sesión. Sin tope, un generating
+    // que nunca cierra volvía a pintar la vista entera para siempre,
+    // colapsando acordeones y dejando controles viejos (auditoría
+    // 20/12). Con trial_blocked el loop ni siquiera arranca.
+    if (weekGenerating || allPosts.some(p => !p.image_path && p.status === 'draft')) {
+      let npoll = 0;
+      try { npoll = parseInt(sessionStorage.getItem('pz_sched_gen_polls') || '0', 10) || 0; sessionStorage.setItem('pz_sched_gen_polls', String(npoll + 1)); } catch (e) {}
+      if (npoll < 45) pzScheduleRender(8000); // (LOTE L7) por el guardian: un solo timer pendiente a la vez
+    } else { try { sessionStorage.removeItem('pz_sched_gen_polls'); } catch (e) {} }
   } catch (e) {}
   // LOTE VELOCIDAD: cuota, first-redo y dogfood son independientes:
   // un solo viaje en paralelo en vez de tres en serie.
@@ -29963,7 +30013,7 @@ async function scheduleView() {
       } catch (e) {}
     }
   }
-  const homeWeekBlock = schedFilterBlockHTML(allPosts, quota, weekGenerating, weekNoDna);
+  const homeWeekBlock = schedFilterBlockHTML(allPosts, quota, weekGenerating, weekNoDna, weekBlocked);
   // v223: la grilla del feed ya NO es una sección debajo de los posteos:
   // es el cuarto modo del filtro de la agenda (Día·Semana·Mes·Feed) y
   // la pinta schedFilterBlockHTML adentro de homeWeekBlock.
@@ -35531,8 +35581,10 @@ async function inicioView() {
   } catch (e) {}
   try {
     const er = weekEr;
-    weekTrialArming = !!(er && er.trial_arming);
-    weekGenerating = !!(er && (er.generating || er.trial_arming));
+    const weekBlocked = !!(er && er.trial_blocked);
+    weekTrialArming = !weekBlocked && !!(er && er.trial_arming);
+    weekGenerating = !weekBlocked && !!(er && (er.generating || er.trial_arming));
+    PZ_INICIO_WEEK_BLOCKED = weekBlocked;
     weekState = (er && er.week_state) || null; // (v1514) estado veraz: 'review' = armada, en revisión final
     weekNoDna = !!(er && er.reason === 'no_dna' && !drafts.length && !schedPosts.length);
     if (PZ_HOY_ARMAR_MOTIVO === 'cuenta_propia') weekGenerating = false;
@@ -35729,7 +35781,7 @@ async function inicioView() {
     ? (displayTiles.length
       ? `<div class="hf-grid">${displayTiles.map((t, i) => homeTileHTML(t, i)).join('')}</div><div class="scf-vault" id="scfVault" hidden>${vaultCards.join('')}</div>`
       : `${tabEmptyHTML}<div class="scf-vault" id="scfVault" hidden>${vaultCards.join('')}</div>`)
-    : HF_VISITOR ? hfVisitorEmptyHTML(enHome) : homeWeekHTML(allPosts, quota, weekGenerating, weekNoDna, weekTrialArming, weekState);
+    : HF_VISITOR ? hfVisitorEmptyHTML(enHome) : homeWeekHTML(allPosts, quota, weekGenerating, weekNoDna, weekTrialArming, weekState, (typeof PZ_INICIO_WEEK_BLOCKED !== 'undefined' && PZ_INICIO_WEEK_BLOCKED));
   // (v440 · SOLO FEED) La barra ancha «Instagram sin conectar» (mz-igbar)
   // SALIÓ de Inicio: el estado de IG vive UNA sola vez, como píldora
   // compacta en el encabezado del perfil (igHeadChipHTML dentro de
@@ -36284,7 +36336,7 @@ async function feedView() {
     ? (displayTiles.length
       ? `<div class="hf-grid">${displayTiles.map((t, i) => homeTileHTML(t, i)).join('')}</div><div class="scf-vault" id="scfVault" hidden>${vaultCards.join('')}</div>`
       : `${tabEmptyHTML}<div class="scf-vault" id="scfVault" hidden>${vaultCards.join('')}</div>`)
-    : homeWeekHTML(allPosts, quota, !!(weekEr && (weekEr.generating || weekEr.trial_arming)), weekNoDna, !!(weekEr && weekEr.trial_arming), (weekEr && weekEr.week_state) || null);
+    : homeWeekHTML(allPosts, quota, !!(weekEr && (weekEr.generating || weekEr.trial_arming) && !weekEr.trial_blocked), weekNoDna, !!(weekEr && weekEr.trial_arming && !weekEr.trial_blocked), (weekEr && weekEr.week_state) || null, !!(weekEr && weekEr.trial_blocked));
   // Stats de cabecera — SOLO datos reales, con el origen etiquetado:
   // posteos = conteo real de Instagram (posts_count del perfil; sin
   // perfil, los publicados de la DB) · consultas de la semana = lo que
@@ -43090,6 +43142,7 @@ function bindInicio() {
   // (LOTE REDISEÑO R1 · HOY) Segmentador, mensaje→chat, tarjetas por
   // aprobar, hoja de subida, entrada al conserje.
   try { pzHoyBind(document.getElementById('inicioView')); } catch (e) {}
+  try { pzGuestMaybeIgPromptDeferred(); } catch (e) {}
   // (LOTE CARRUSEL-CON-DESLIZAR) El riel de respaldo se desliza nativo,
   // como en la vista Semana: ya no hay flechas que cablear.
   // Los posteos reales leídos (tiles sin tarjeta propia) abren el

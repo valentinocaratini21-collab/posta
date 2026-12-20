@@ -257,6 +257,14 @@ const TEXT_VOTES = [
   [/\bcl[ií]nic\w*\b/i, 'salud', '', 1, 'clínica'],
   [/\bmuebles?\b|\bmuebler[ií]a\b|\bcolchones\b|\bblanquer[ií]a\b|\bferreter[ií]a\b|\bherramientas\b|\bpinturer[ií]a\b|\bhome\s?goods\b|\bhome\s?decor\b|\bornaments?\b|\bcandles?\b|\bthrow pillows?\b|\bbedding\b|\btableware\b|\bfurniture\b/i, 'hogar', '', 2, 'hogar/muebles'],
   [/\binteriorismo\b|\bdise[ñn]o de interiores\b|\bdecoraci[oó]n de interiores\b|\bdeco\b/i, 'deco', '', 2, 'deco/interiorismo'],
+  // (LOTE PRUEBA-SIN-SALIDA · 2026-12-20) Muebles a medida / vestidores /
+  // placares / cocinas integrales: es DECO («Muebles / Decoración»), no
+  // «Servicios para el hogar» ni gastronomía. Sin esta regla, un negocio
+  // como «Cocinas, Vestidores & Muebles» (@deotrotiempo) nunca tenía a
+  // deco entre las candidatas de la pregunta de rubro y la opción más
+  // cercana que se le ofrecía era «Gastronomía / Restaurante» (por el
+  // voto débil de «cocina» en rubro-id:218).
+  [/\bvestidores?\b|\bplacares?\b|\bamoblamientos?\b|\bmuebles?\s+a\s+medida\b|\bcarpinter[ií]a\b|\bcocinas?\s+(a\s+medida|integrales?)\b|\bcocinas?\s+integrales?\b/i, 'deco', '', 3, 'muebles a medida'],
   // (LOTE RUBRO-50-50) Joyería en dos regex para que acumule: una joyería
   // real dice «jewelry» Y «ring/diamonds» en el mismo feed; un solo voto
   // de 2 no alcanzaba para separarse del ruido («morning coffee»).

@@ -25271,9 +25271,14 @@ app.post('/api/week/ensure', requireAuth, requireTrialValid, async (req, res) =>
     // cadena de rescate si la anterior se agotó o quedó en espera
     // (en segundo plano: esta respuesta no espera a la cadena).
     let trialArming = false;
-    try { trialArming = semanaPruebaPendientesDeUsuario(uid).pendientes > 0; } catch (e) {}
+    let trialBloqueo = null;
+    try {
+      const sp = semanaPruebaPendientesDeUsuario(uid);
+      if (sp.pendientes > 0 && sp.bloqueo) trialBloqueo = sp.bloqueo;
+      else trialArming = sp.pendientes > 0;
+    } catch (e) {}
     if (trialArming) { try { rearmarSemanaPruebaDeUsuario(uid).catch(() => {}); } catch (e) {} }
-    const conArmado = (obj) => (trialArming ? { ...obj, trial_arming: true } : obj);
+    const conArmado = (obj) => (trialArming ? { ...obj, trial_arming: true } : (trialBloqueo ? { ...obj, trial_blocked: true, trial_block_reason: trialBloqueo } : obj));
     // (LOTE PRIMER-INGRESO-PERFECTO · v1514) ESTADO VERAZ de la semana en
     // TODAS las respuestas: week_state ('generating' | 'review' |
     // 'ready') + review_pending — el cliente distingue «se está
@@ -37282,7 +37287,27 @@ function semanaPruebaPendientesDeUsuario(uid) {
     if (!payload || !Array.isArray(payload.posts)) return { ig, pendientes: 0 };
     let n = 0;
     for (const p of payload.posts) if (p && p.armando === true) n++;
-    return { ig, pendientes: n };
+    // (LOTE PRUEBA-SIN-SALIDA · 2026-12-20) BLOQUEO TERMINAL: piezas en
+    // armado que NINGUNA cadena puede completar ya — la semana es línea
+    // a mano (marca en base o cáscara puerta-sin-gasto), escaló con su
+    // firma, o TODAS las pendientes declaran rescate detenido/escalado.
+    // Contarlas como «en armado» a secas dejaba a /api/week/ensure
+    // declarando trial_arming para siempre y al cliente con el spinner
+    // eterno (caso @deotrotiempo 20/12: 3 piezas de cáscara, arming=3,
+    // generating=false, rescuing=false, sin salida honesta).
+    let bloqueo = null;
+    if (n > 0) {
+      if (payload.linea_mano === true || payload.puerta_sin_gasto === true) bloqueo = 'linea_mano';
+      if (!bloqueo) { try { if (lineaMano && lineaMano.marcaActiva(db, ig)) bloqueo = 'linea_mano'; } catch (e) {} }
+      if (!bloqueo && payload.escalacion) bloqueo = String(payload.escalacion.motivo || 'escalada');
+      if (!bloqueo) {
+        const pend = payload.posts.filter((p) => p && p.armando === true);
+        if (pend.length && pend.every((p) => p.rescate && (p.rescate.estado === 'escalado' || p.rescate.estado === 'detenido'))) {
+          bloqueo = String((pend[0].rescate && pend[0].rescate.motivo) || 'rescate_detenido');
+        }
+      }
+    }
+    return { ig, pendientes: n, bloqueo };
   } catch (e) { return { ig: '', pendientes: 0 }; }
 }
 const semanaResumidorEnVuelo = new Set();
@@ -53055,7 +53080,7 @@ function logGenError(where, err) {
 //   https://postycommunitymanager.com/api/version  →  {"build":"..."}.
 // Si después de subir muestra un BUILD_ID viejo, algún archivo se subió
 // duplicado (ej. "server 2.js" en vez de reemplazar "server.js").
-const BUILD_ID = '20261105-v1564';
+const BUILD_ID = '20261105-v1565';
 app.get('/api/health', (req, res) => res.json({ ok: true, app: 'posta', demoDefault: true }));
 app.get('/api/qa-audit', (req, res) => {
   try {
