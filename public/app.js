@@ -3740,7 +3740,7 @@ async function uploadAssetFile(file, kind) {
 // que el app.js?v= de los index. De PZ_BUILD derivan CHUNK_V (abajo) y la
 // guarda de versión (pzVersionGuard, tras loadChunk): una copia vieja ya no
 // puede quedar atrapada pidiendo chunks viejos ni corriendo plantilla vieja.
-const PZ_BUILD = '20261105-v1566';
+const PZ_BUILD = '20261105-v1567';
 
 // (LOTE VOLVER-SIN-TRABAR · 29/11) El regreso de segundo plano NUNCA
 // puede dejar la app dura. Reporte del dueño (iPhone, PWA instalada):
@@ -4933,7 +4933,7 @@ function planCardsHTML(plans) {
       ${pzPerDayHTML(p)}
       <p style="color:var(--mut);font-size:12.5px;margin-bottom:18px">${esc(p.tagline)}</p>
       <ul>${(p.features || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul>
-      <a class="btn ${p.highlighted ? 'btn-primary' : 'btn-soft'} btn-block" href="/prueba">Reservá tu lugar</a>
+      <a class="btn ${p.highlighted ? 'btn-primary' : 'btn-soft'} btn-block" href="/prueba">Reservá tu lugar</a><a class="btn btn-soft btn-block" style="margin-top:8px" href="#/app/inicio?pagar=1">¿Ya lo tenés decidido? Suscribirme ahora · ${esc(p.price_label)}/mes</a>
       <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px 0 0">🔒 <b>Nunca vemos tu contraseña.</b></p>
     </div>`).join('');
 }
@@ -10372,7 +10372,7 @@ function landingView(cfg) {
       <p class="lp-fila" style="width:100%;text-align:left;font-size:13.5px;font-weight:600;color:#41657F;margin:2px 0 0 4px">La prueba es gratis y sin tarjeta: ves tu semana armada antes de pagar.</p>
       <button class="btn btn-primary lp-hero-glass" type="submit">Quiero mi prueba gratis <svg class="wb-ic wb-ic-t" aria-hidden="true"><use href="#wb-go"/></svg></button>
     </form>
-    <p class="lp-noweb-row"><button type="button" class="lp-noweb" onclick="lpNoWeb(this)">No tengo web</button></p>
+    <p class="lp-noweb-row"><button type="button" class="lp-noweb" onclick="lpNoWeb(this)">No tengo web</button></p><p class="lp-pagar-row" style="text-align:center;margin:12px auto 0;max-width:560px"><a class="btn btn-soft" href="#/app/inicio?pagar=1" style="font-weight:800;padding:12px 22px">¿Ya lo tenés decidido? Suscribirme ahora →</a></p>
     
 <p class="lp-pass" style="text-align:center;font-size:15px;font-weight:800;color:#0A1E33;margin:14px auto 0;max-width:560px">🔒 Entrás con el login oficial de Meta: sin contraseña y sin tarjeta.</p>
     
