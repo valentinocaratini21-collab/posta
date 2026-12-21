@@ -7017,4 +7017,70 @@ async function generatePhotoMission(input, apiKey) {
   return templateMission();
 }
 
-module.exports = { generateContent, generateIdeas, generateCaptions, chatIdea, parseChatActionBlocks, parseCreateBlock, parseRedoBlock, chatReceiptLines, generatePhotoMission, suggestReply, suggestReplyDetailed, replyIntent, replyClass, replyVoiceFallback, replyVoiceGuard, REPLY_FORMULA_RE, foundationFacts, foundationBlock, foundationGaps, esPreguntaDeOferta, ofertaGap, generatePillars, performanceBrief, bestHoursLine, voiceExamples, HASHTAGS, BANNED_PHRASES, captionPasses, captionPassesEn, hashtagsPass, orphanPriceToken, doubleNameOpening, detectTextLang, langCheck, captionBodyKey, captionWeekClash, repairCaptionLength, mergeHookBlock, BANNED_PHRASES_EN, truncatedClosedQuestion, TIPO_LINES, tipoLine, TIPOS, CONCEPT_FAMILIES, applyPostyHook, titleBleed, makeHeadline, templateIdeas };
+
+// (STORY-GATE · Juli, 2026-12-21 — id real 938, cuenta 12 casa ES,
+// story publicada 2026-12-18: «¿cuántas veces te pasó de ver…»): la
+// puerta de posteos rechaza la apertura de stock desde v1563, pero el
+// lint al programar EXIMÍA a las stories por completo (eran «3-4
+// palabras, repost del día») y la fórmula salió igual por esa puerta.
+// La story no se mide con la vara de posteo (sin largo, sin bloques,
+// sin CTA: «Tu community manager, todos los días.» del id 941 es una
+// story sana), pero las FÓRMULAS quemadas y el empalme no tienen
+// exención por formato: una story ES un texto que el cliente publica.
+// Firma angosta: apertura «cuántas veces» / «how many times», apertura
+// «momento», empalme de apertura y frases quemadas — nada más.
+// Controles que siguen pasando: 941/934/909 ES y 942/910 EN (reposts
+// reales del día, verificados contra producción el 2026-12-21).
+function storyCaptionPasses(caption, input) {
+  const c = String(caption || '').trim();
+  if (!c) return { ok: true };
+  const inp = input || {};
+  const low = c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const first = low.replace(/^[^a-z0-9]+/, '');
+  if (inp.lang === 'en') {
+    if (/^how many times\b/.test(first)) {
+      return { ok: false, reason: 'apertura de fórmula en story (APERTURA-CUANTAS-VECES): «how many times have you…?» es la misma plantilla en todos los negocios también en stories (id 938 real, espejo ES) — la story abre con el hecho del día, no con la pregunta de stock' };
+    }
+    if (captionOpenIsGarbledEn(c)) {
+      return { ok: false, reason: 'empalme en story: la apertura cose dos fragmentos o deja una palabra colgante — una story se lee de un vistazo: una sola frase limpia' };
+    }
+    if (!/[.!?…]["']?$/.test(c)) {
+      const lastWordEn = (low.match(/[a-z]+(?!.*[a-z])/) || [''])[0];
+      if (['the', 'a', 'an', 'of', 'to', 'in', 'on', 'for', 'with', 'and', 'or', 'your', 'our', 'their'].includes(lastWordEn)) {
+        return { ok: false, reason: `cut-off fragment in a story: the line ends on "${lastWordEn}", mid-idea — a story is one complete line, with its closing punctuation` };
+      }
+    }
+    for (const p of BANNED_PHRASES_EN) {
+      if (low.includes(p)) return { ok: false, reason: `frase quemada en story: \"${p}\" — ni en 4 palabras va el folleto` };
+    }
+    return { ok: true };
+  }
+  if (/^cuantas veces\b/.test(first)) {
+    return { ok: false, reason: 'apertura de fórmula en story (APERTURA-CUANTAS-VECES): «¿cuántas veces te pasó…?» es la misma plantilla en todos los negocios también en stories (id 938 real, cuenta 12, publicada 2026-12-18 por la exención de stories del lint) — la story abre con el hecho del día, no con la pregunta de stock' };
+  }
+  if (/^(ese|el|hay) momentos?\b/.test(first)) {
+    return { ok: false, reason: 'apertura de fórmula «momento» en story (APERTURA-MOMENTO): la plantilla de «ese momento en el que…» no tiene exención por formato — la story abre con el hecho del día' };
+  }
+  if (captionOpenIsGarbled(c, inp.business || '')) {
+    return { ok: false, reason: 'empalme en story: la apertura cose dos fragmentos o deja una palabra colgante — una story se lee de un vistazo: una sola frase limpia' };
+  }
+  // FRAGMENTO-CORTADO: la story es UNA línea completa; si no cierra
+  // con puntuación y la última palabra es una palabra de enlace
+  // (de/la/el/en/con/que/nos…), es un fragmento cortado a mitad de
+  // idea, no una frase (id real 747: «Ninguno de estos 8 negocios
+  // nos»). Con cierre («…», «.», «!») la línea está completa por
+  // decisión de estilo y pasa; la última palabra con contenido
+  // también («This is how your month fills», id 936 EN).
+  if (!/[.!?…]["']?$/.test(c)) {
+    const lastWord = (low.match(/[a-záéíóúñü]+(?!.*[a-záéíóúñü])/) || [''])[0];
+    if (['de', 'la', 'el', 'los', 'las', 'un', 'una', 'en', 'con', 'para', 'por', 'y', 'o', 'que', 'tu', 'su', 'nos', 'te', 'se', 'del', 'al'].includes(lastWord)) {
+      return { ok: false, reason: `fragmento cortado en story: la línea termina en «${lastWord}», a mitad de idea — una story es una frase completa, con su cierre (id 747 real)` };
+    }
+  }
+  for (const p of BANNED_PHRASES) {
+    if (low.includes(p)) return { ok: false, reason: `frase quemada en story: \"${p}\" — ni en 4 palabras va el folleto` };
+  }
+  return { ok: true };
+}
+
+module.exports = { generateContent, generateIdeas, generateCaptions, chatIdea, parseChatActionBlocks, parseCreateBlock, parseRedoBlock, chatReceiptLines, generatePhotoMission, suggestReply, suggestReplyDetailed, replyIntent, replyClass, replyVoiceFallback, replyVoiceGuard, REPLY_FORMULA_RE, foundationFacts, foundationBlock, foundationGaps, esPreguntaDeOferta, ofertaGap, generatePillars, performanceBrief, bestHoursLine, voiceExamples, HASHTAGS, BANNED_PHRASES, captionPasses, captionPassesEn, storyCaptionPasses, hashtagsPass, orphanPriceToken, doubleNameOpening, detectTextLang, langCheck, captionBodyKey, captionWeekClash, repairCaptionLength, mergeHookBlock, BANNED_PHRASES_EN, truncatedClosedQuestion, TIPO_LINES, tipoLine, TIPOS, CONCEPT_FAMILIES, applyPostyHook, titleBleed, makeHeadline, templateIdeas };
