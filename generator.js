@@ -1812,6 +1812,13 @@ function captionPasses(caption, input) {
   // eso «deja» se matchea sobre el texto CON acentos
   // (sinEmojiMedioAcc): «dejá» ≠ «deja» ahí, y «me deja tranquilo»
   // sigue pasando porque no abre oración.
+  // PENINSULAR-BUSCA (Juli, 2026-12-22 — id 954 real, cuenta 161
+  // La Vita): «Busca siempre "Extra Virgen" y asegurate…» — el mismo
+  // imperativo peninsular con un tercer verbo, mezclado con voseo en
+  // la misma oración. Como «deja», se matchea sobre el texto CON
+  // acentos (sinEmojiMedioAcc): «buscá» ≠ «busca» ahí, y la tercera
+  // persona con sujeto («¿qué busca el cliente?») no abre oración y
+  // sigue pasando; el infinitivo («lo vas a buscar») tampoco.
   // PENINSULAR-EMOJI (Juli, 2026-11-01 — variante del id 505 real):
   // el regex viejo exigía [.!?¡¿]\s*elige, así que un emoji o salto
   // entre el signo y la palabra («¿…? 🎂\nElige entre…») lo cegaba
@@ -1824,8 +1831,8 @@ function captionPasses(caption, input) {
     const sinEmojiInicial = low.replace(/^[^\p{L}\p{N}]+/u, '');
     const sinEmojiMedio = sinEmojiInicial.replace(/([.!?¡¿])[^\p{L}\p{N}]+/gu, '$1 ');
     const sinEmojiMedioAcc = c.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, '').replace(/([.!?¡¿])[^\p{L}\p{N}]+/gu, '$1 ');
-    if (/(?:^|[.!?¡¿]\s*)elige[\s,;:]/.test(sinEmojiMedio) || /(?:^|[.!?¡¿]\s*)deja[\s,;:]/.test(sinEmojiMedioAcc) || /\baqui\s+(te|les|va|van)\b/.test(low)) {
-      return { ok: false, reason: 'peninsular (PENINSULAR): «elige» o «deja» abriendo oración o «aquí te/les/va/van» — en rioplatense es «elegí» / «dejá» / «acá»' };
+    if (/(?:^|[.!?¡¿]\s*)elige[\s,;:]/.test(sinEmojiMedio) || /(?:^|[.!?¡¿]\s*)deja[\s,;:]/.test(sinEmojiMedioAcc) || /(?:^|[.!?¡¿]\s*)busca[\s,;:]/.test(sinEmojiMedioAcc) || /\baqui\s+(te|les|va|van)\b/.test(low)) {
+      return { ok: false, reason: 'peninsular (PENINSULAR): «elige», «deja» o «busca» abriendo oración o «aquí te/les/va/van» — en rioplatense es «elegí» / «dejá» / «buscá» / «acá»' };
     }
   }
   // ===== Verificación contra datos del negocio (tanda D, casos 92-100) =====
