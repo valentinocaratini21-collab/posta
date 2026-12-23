@@ -1332,7 +1332,14 @@ function captionPasses(caption, input) {
       const escEs = ownNameEs.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       noKeywordBiz = noKeywordBiz.replace(new RegExp(escEs, 'gi'), 'biz');
     }
-    const ALLOW_CAPS = new Set(['IG', 'DM', 'OK', 'CTA', 'VIP']);
+    // GRITO-SIGLAS (Juli, 2026-12-23 — fixture real 958, cuenta 161):
+    // «CABA» es la sigla geográfica de la Ciudad Autónoma de Buenos
+    // Aires, no énfasis: el caption de envíos de La Vita («Zona 1 ·
+    // $24.000 — CABA, Buenos Aires, Santa Fe…») caía por «grito:
+    // "CABA"» en el lint al programar. Las siglas geográficas/
+    // administrativas asentadas se permiten como IG/DM; el énfasis
+    // en mayúsculas sobre palabras comunes sigue siendo grito.
+    const ALLOW_CAPS = new Set(['IG', 'DM', 'OK', 'CTA', 'VIP', 'CABA']);
     const capsWords = (noKeywordBiz.match(/[A-ZÁÉÍÓÚÑÜ]{3,}/g) || []).filter(w => !ALLOW_CAPS.has(w));
     if (capsWords.length >= 1) {
       return { ok: false, reason: `grito: "${capsWords[0]}" en mayúsculas para énfasis en el cuerpo — el énfasis lo tiene que dar la frase, no el formato (ni una sola palabra)` };
@@ -2528,7 +2535,9 @@ function captionPassesEn(caption, input) {
     const esc = ownName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     bodyForCaps = bodyForCaps.replace(new RegExp(esc, 'gi'), 'biz');
   }
-  const capsWords = bodyForCaps.split(/\s+/).map((w) => w.replace(/[^A-Za-z]/g, '')).filter((w) => /^[A-Z]{4,}$/.test(w) && !['INFO', 'PARTICIPO'].includes(w));
+  // GRITO-SIGLAS mirror (Juli, 2026-12-23): 'CABA' is the geographic
+  // acronym for Buenos Aires (real id 958, account 161) — not shouting.
+  const capsWords = bodyForCaps.split(/\s+/).map((w) => w.replace(/[^A-Za-z]/g, '')).filter((w) => /^[A-Z]{4,}$/.test(w) && !['INFO', 'PARTICIPO', 'CABA'].includes(w));
   if (capsWords.length) return { ok: false, reason: 'shouting: ALL-CAPS emphasis in the body' };
   // Menciones: solo la cuenta del propio negocio.
   const ownHandle = String((input && input.ig_username) || '').replace(/^@/, '').toLowerCase();
