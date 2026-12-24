@@ -1251,6 +1251,7 @@ function captionPasses(caption, input) {
         if (/^te preguntaste\b/.test(head)) return 'te-preguntaste';
         if (/^te imagina/.test(head)) return 'te-imaginas';
         if (/^sabias que\b/.test(head)) return 'sabias-que';
+        if (/^ese vacio\b/.test(head)) return 'ese-vacio';
         if (fl.includes('¿')) return 'q:' + words.slice(0, 3).join(' ');
         if (fl.includes('¡')) return 'e:' + words.slice(0, 3).join(' ');
         if (words.length >= 3) return 'h:' + words.slice(0, 3).join(' ');
@@ -1618,6 +1619,7 @@ function captionPasses(caption, input) {
         if (/^te preguntaste\b/.test(head)) return 'te-preguntaste';
         if (/^te imagina/.test(head)) return 'te-imaginas';
         if (/^sabias que\b/.test(head)) return 'sabias-que';
+        if (/^ese vacio\b/.test(head)) return 'ese-vacio';
         if (fl.includes('¿')) return 'q:' + words.slice(0, 3).join(' ');
         if (fl.includes('¡')) return 'e:' + words.slice(0, 3).join(' ');
         // Parte 62: la apertura DECLARATIVA también es un dispositivo —
