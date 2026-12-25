@@ -1150,6 +1150,30 @@ function captionPasses(caption, input) {
     const dn = doubleNameOpening(c, (input && input.business) || '');
     if (dn) return { ok: false, reason: `doble nombre al abrir: las dos primeras oraciones arrancan con «${dn}» — suena a robot que se presenta dos veces; fundí las dos en una sola oración (DOBLE-NOMBRE, ids 852/853 reales)` };
   }
+  // NOMBRE-CRUZADO (Juli, 2026-12-25 — ids reales 935/951/971/977,
+  // cuenta 12 de la casa): el material de «The Portrait Coffee
+  // Collection» se cruzó a la cuenta de la casa CUATRO veces en una
+  // semana y el 977 quedó SCHEDULED para el 27/12 abriendo «Con The
+  // Portrait Coffee Collection, Posty se encarga de postear…» —
+  // captionPasses lo dejaba pasar entero (ok=true verificado contra
+  // HEAD v1570). La construcción «Con <Nombre Propio de 2+ palabras>,»
+  // presenta a UN negocio como el autor del posteo: si ese nombre no
+  // es el negocio dueño de la cuenta (input.business) ni Posty, es
+  // material de otro cliente reciclado (la regla PRODUCTO-PROPIO del
+  // prompt ya lo prohíbe; esta es su puerta). Controles que siguen
+  // pasando: «Con Posty, …» (la casa se presenta a sí misma), «Con
+  // Café Aroma, …» cuando la cuenta ES Café Aroma (el nombre propio
+  // coincide con el negocio), y las construcciones sin nombre propio
+  // («Con tu producto real, …»).
+  {
+    const bizLow = String((input && input.business) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const mNC = c.match(/(?:^|[.!?…]\s+|\n\s*)Con ([A-ZÁÉÍÓÚÑ][\wáéíóúñ'&.-]*(?: [A-ZÁÉÍÓÚÑ][\wáéíóúñ'&.-]*){1,3}),/);
+    if (mNC) {
+      const nameLow = mNC[1].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      const esPropio = nameLow === 'posty' || (bizLow && (nameLow === bizLow || nameLow.startsWith(bizLow + ' ') || bizLow.startsWith(nameLow + ' ')));
+      if (!esPropio) return { ok: false, reason: `nombre cruzado (NOMBRE-CRUZADO): el caption presenta a «${mNC[1]}», que no es el negocio de esta cuenta — es material de otro cliente reciclado; el posteo habla del negocio dueño de la cuenta o de Posty, nunca de una marca ajena (ids 935/951/971/977 reales)` };
+    }
+  }
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) Espejo del chequeo EN, solo
   // cuando el llamador declara el idioma de la marca (input.lang ===
   // 'es': captionGateFor lo inyecta en todo el pipeline de generación
