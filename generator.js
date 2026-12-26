@@ -2246,6 +2246,19 @@ function captionPassesEn(caption, input) {
   if (/\b(?:founder price|one simple price)\b/.test(low) && !/(?:\$|usd|ars)\s?[\d.,]+|\b[\d]{2,3}(?:[.,]\d{3})+\b/.test(low)) {
     return { ok: false, reason: 'price without amount (FOUNDER-PRICE-WITHOUT-AMOUNT): the caption announces a founder price / one simple price and never says how much it costs — put the amount in the text or do not announce the price' };
   }
+  // CALQUE-VACIO (Juli, 2026-12-26 — real id 984, house EN account,
+  // scheduled 2026-12-27T00:00Z): "Don't let the empty take over your
+  // account" passed this door whole (ok=true against HEAD v1571). "The
+  // empty" used as a noun is a word-for-word calque of the Spanish
+  // «el vacío» — no native speaker says it; the English for it is "the
+  // emptiness" or, better, the concrete fact ("finding nothing there").
+  // Narrow signature: "the empty" followed by a verb (take/is/feels/
+  // grows…) or by closing punctuation/end. The adjective use still
+  // passes: "that empty spot" (real id 976), "the empty space/shelf/
+  // feed" (noun right after) are correct English and untouched.
+  if (/\bthe empty\b(?=\s+(?:take|takes|took|is|was|feels|seems|grows|wins|gets|sits|stares)\b|[.,\u2026\u2014-]|$)/m.test(low)) {
+    return { ok: false, reason: 'spanish calque (CALQUE-VACIO): "the empty" as a noun is word-for-word Spanish («el vacío») — a native speaker says "the emptiness" or names the fact ("finding nothing there"); rewrite the line in real English (real id 984)' };
+  }
   if (SPANISH_LEAK_RE.test(c)) return { ok: false, reason: 'spanish leak: an English caption cannot carry Spanish wording or voseo' };
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) La puerta deja de ser solo
   // una lista negativa: no alcanza con que el texto NO sea español —
