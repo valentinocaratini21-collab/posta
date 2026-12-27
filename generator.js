@@ -1868,6 +1868,31 @@ function captionPasses(caption, input) {
       return { ok: false, reason: 'peninsular (PENINSULAR): «elige», «deja» o «busca» abriendo oración o «aquí te/les/va/van» — en rioplatense es «elegí» / «dejá» / «buscá» / «acá»' };
     }
   }
+  // MERCHANDISE-LLEVALO (Juli, 2026-12-27 — id 989 real, cuenta 12,
+  // draft nacido hoy 00:31 ART): «Dejá que Posty se encargue de tu
+  // merchandise y llévalo a otro nivel» — DOS firmas en una línea que
+  // la puerta dejaba pasar enteras (el 989 solo caía por la frase
+  // quemada «a otro nivel»; sin esa frase, el núcleo pasaba ok=true,
+  // reproducido contra HEAD v1572): (a) ANGLICISMO-MERCHANDISE: el
+  // sustantivo inglés «merchandise» en un caption en español — ningún
+  // dueño rioplatense lo dice; son «tus productos» o «la mercadería»,
+  // y en la casa ni siquiera aplica (Posty no se encarga del
+  // merchandise de nadie: postea). Solo puerta ES: en inglés
+  // «merchandise» es palabra legítima y la puerta EN no se toca.
+  // (b) PENINSULAR-LLEVA: el imperativo de tú con pronombre enclítico
+  // «llévalo/llévala/llévalos/llévalas» en CUALQUIER posición (no solo
+  // abriendo oración: acá venía a mitad de frase, tras «y») — la
+  // tilde en la «é» lo delata: el voseo es «llevalo» sin tilde (como
+  // «probalo», «pedilo»), que sigue pasando. Se matchea sobre el
+  // texto CON acentos en minúscula: «llévalo» ≠ «llevalo» ahí.
+  {
+    if (/\bmerchandise\b/.test(low)) {
+      return { ok: false, reason: 'anglicismo (ANGLICISMO-MERCHANDISE): «merchandise» en un caption en español — en rioplatense son «tus productos» o «la mercadería»; el inglés suelto delata la plantilla (id 989 real, cuenta 12)' };
+    }
+    if (/(?:llévalo|llévala|llévalos|llévalas)\b/.test(c.toLowerCase())) {
+      return { ok: false, reason: 'peninsular (PENINSULAR-LLEVA): «llévalo» es imperativo de tú — en rioplatense es «llevalo» (sin tilde, como «probalo») (id 989 real, cuenta 12)' };
+    }
+  }
   // ===== Verificación contra datos del negocio (tanda D, casos 92-100) =====
   // Precios del caption vs lista de precios del negocio: un precio desactualizado
   // o inventado se rechaza (se avisa y se corrige antes de publicar).
