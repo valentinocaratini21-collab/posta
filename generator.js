@@ -1852,6 +1852,16 @@ function captionPasses(caption, input) {
   // acentos (sinEmojiMedioAcc): «buscá» ≠ «busca» ahí, y la tercera
   // persona con sujeto («¿qué busca el cliente?») no abre oración y
   // sigue pasando; el infinitivo («lo vas a buscar») tampoco.
+  // PENINSULAR-COMENTA (Juli, 2026-12-28 — id 992 real, cuenta 12,
+  // draft nacido hoy 00:45 ART): «…con fotos editadas que atrapan
+  // miradas. Comenta y empecemos a charlar.» — el mismo imperativo
+  // peninsular con un cuarto verbo, mezclado con voseo en el mismo
+  // caption; la puerta lo dejaba pasar entero (ok=true contra HEAD
+  // v1573, reproducido en la corrida del 2026-12-28). Como «deja» y
+  // «busca», se matchea sobre el texto CON acentos
+  // (sinEmojiMedioAcc): «comentá» ≠ «comenta» ahí, y la tercera
+  // persona con sujeto («el cliente comenta») no abre oración y
+  // sigue pasando; el infinitivo («a comentar») tampoco es la firma.
   // PENINSULAR-EMOJI (Juli, 2026-11-01 — variante del id 505 real):
   // el regex viejo exigía [.!?¡¿]\s*elige, así que un emoji o salto
   // entre el signo y la palabra («¿…? 🎂\nElige entre…») lo cegaba
@@ -1864,8 +1874,8 @@ function captionPasses(caption, input) {
     const sinEmojiInicial = low.replace(/^[^\p{L}\p{N}]+/u, '');
     const sinEmojiMedio = sinEmojiInicial.replace(/([.!?¡¿])[^\p{L}\p{N}]+/gu, '$1 ');
     const sinEmojiMedioAcc = c.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, '').replace(/([.!?¡¿])[^\p{L}\p{N}]+/gu, '$1 ');
-    if (/(?:^|[.!?¡¿]\s*)elige[\s,;:]/.test(sinEmojiMedio) || /(?:^|[.!?¡¿]\s*)deja[\s,;:]/.test(sinEmojiMedioAcc) || /(?:^|[.!?¡¿]\s*)busca[\s,;:]/.test(sinEmojiMedioAcc) || /\baqui\s+(te|les|va|van)\b/.test(low)) {
-      return { ok: false, reason: 'peninsular (PENINSULAR): «elige», «deja» o «busca» abriendo oración o «aquí te/les/va/van» — en rioplatense es «elegí» / «dejá» / «buscá» / «acá»' };
+    if (/(?:^|[.!?¡¿]\s*)elige[\s,;:]/.test(sinEmojiMedio) || /(?:^|[.!?¡¿]\s*)deja[\s,;:]/.test(sinEmojiMedioAcc) || /(?:^|[.!?¡¿]\s*)busca[\s,;:]/.test(sinEmojiMedioAcc) || /(?:^|[.!?¡¿]\s*)comenta[\s,;:]/.test(sinEmojiMedioAcc) || /\baqui\s+(te|les|va|van)\b/.test(low)) {
+      return { ok: false, reason: 'peninsular (PENINSULAR): «elige», «deja», «busca» o «comenta» abriendo oración o «aquí te/les/va/van» — en rioplatense es «elegí» / «dejá» / «buscá» / «comentá» / «acá»' };
     }
   }
   // MERCHANDISE-LLEVALO (Juli, 2026-12-27 — id 989 real, cuenta 12,
