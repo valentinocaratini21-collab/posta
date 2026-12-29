@@ -1878,6 +1878,29 @@ function captionPasses(caption, input) {
       return { ok: false, reason: 'peninsular (PENINSULAR): «elige», «deja», «busca» o «comenta» abriendo oración o «aquí te/les/va/van» — en rioplatense es «elegí» / «dejá» / «buscá» / «comentá» / «acá»' };
     }
   }
+  // INFINITIVO-IMPERATIVO (Juli, 2026-12-29 — id 951 real, cuenta 12,
+  // draft): «¿Listo para que tu perfil brille? Comentar "Quiero mi
+  // coffee" y te cuento cómo.» — el infinitivo usado como orden al
+  // lector («comentar» por «comentá») es la firma de las plantillas
+  // de automatización peninsulares (comentar-la-palabra-y-te-mando):
+  // ningún CM rioplatense ordena en infinitivo. El 951 entero ya caía
+  // por NOMBRE-CRUZADO, pero su núcleo sin el nombre cruzado pasaba
+  // ok=true contra HEAD v1574 (reproducido en la corrida del
+  // 2026-12-29): la firma no existía. Firma angosta: infinitivo de
+  // CTA (comentar/compartir/guardar/etiquetar) ABRIENDO oración y
+  // con, en la misma oración, la frase entre comillas o la promesa
+  // «y te …». El infinitivo como SUJETO no es la firma y pasa:
+  // «Comprar es simple: elegís…» (ids 928/929/931 reales, La Vita),
+  // «Elegir un aceite de calidad es clave» (954) y «Comentar en
+  // redes lleva tiempo…» (sin comillas ni «y te») siguen limpios.
+  // Se matchea sobre el texto con acentos y con el colapso de
+  // emojis de PENINSULAR-EMOJI: «comentá» ≠ «comentar» ahí.
+  {
+    const accInf = c.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, '').replace(/([.!?¡¿])[^\p{L}\p{N}]+/gu, '$1 ');
+    if (/(?:^|[.!?¡¿]\s*)(comentar|compartir|guardar|etiquetar)\b[^.!?\n]*?(["“”«]|\by te\b)/.test(accInf)) {
+      return { ok: false, reason: 'infinitivo como orden (INFINITIVO-IMPERATIVO): «comentar/compartir/guardar/etiquetar …» abriendo oración es la orden en infinitivo de las plantillas peninsulares — en rioplatense la orden va en voseo («comentá») (id 951 real, cuenta 12)' };
+    }
+  }
   // MERCHANDISE-LLEVALO (Juli, 2026-12-27 — id 989 real, cuenta 12,
   // draft nacido hoy 00:31 ART): «Dejá que Posty se encargue de tu
   // merchandise y llévalo a otro nivel» — DOS firmas en una línea que
