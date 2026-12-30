@@ -1174,6 +1174,29 @@ function captionPasses(caption, input) {
       if (!esPropio) return { ok: false, reason: `nombre cruzado (NOMBRE-CRUZADO): el caption presenta a «${mNC[1]}», que no es el negocio de esta cuenta — es material de otro cliente reciclado; el posteo habla del negocio dueño de la cuenta o de Posty, nunca de una marca ajena (ids 935/951/971/977 reales)` };
     }
   }
+  // NOMBRE-CRUZADO-THE (Juli, 2026-12-30 — ids reales 995/996, cuenta 12
+  // de la casa): el material cruzado volvió por séptima y octava vez, y
+  // el 995 lo trajo SIN la construcción «Con <Nombre>,» que la puerta de
+  // v1571 caza: «Con Posty, armo tu semana de posteos con los mejores
+  // productos de The Portrait Coffee Collection» — el nombre ajeno suelto
+  // en el cuerpo. Su núcleo limpio (sin el superlativo) pasaba ok=true
+  // contra HEAD v1575, reproducido en la corrida del 2026-12-30. La
+  // firma: una marca en inglés con forma «The <Palabra> <Palabra>
+  // [Palabra]» dentro de un caption ES es nombre propio ajeno, salvo que
+  // sea el negocio dueño de la cuenta. Barrido del corpus completo de las
+  // cuentas auditadas (2026-12-30): la forma solo aparece en el material
+  // cruzado (935/951/985/986/993/995/996 y el histórico «The Coffee Bar»
+  // de 741/743, también cruzado en la casa) — cero usos legítimos. Sin
+  // espejo EN: en un caption en inglés «The …» es sintaxis normal.
+  {
+    const bizLowT = String((input && input.business) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const mThe = c.match(/\bThe ([A-ZÁÉÍÓÚÑ][\wáéíóúñ'&.-]*(?: [A-ZÁÉÍÓÚÑ][\wáéíóúñ'&.-]*){1,2})/);
+    if (mThe) {
+      const nameLowT = ('the ' + mThe[1]).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      const esPropioT = bizLowT && (nameLowT === bizLowT || nameLowT.startsWith(bizLowT + ' ') || bizLowT.startsWith(nameLowT + ' '));
+      if (!esPropioT) return { ok: false, reason: `nombre cruzado (NOMBRE-CRUZADO-THE): el caption nombra a la marca ajena «The ${mThe[1]}», que no es el negocio de esta cuenta — es material de otro cliente reciclado, venga en la construcción que venga; el posteo habla del negocio dueño de la cuenta o de Posty (ids 995/996 reales)` };
+    }
+  }
   // (LOTE CORRECTIVO-9 · IDIOMA POSITIVO) Espejo del chequeo EN, solo
   // cuando el llamador declara el idioma de la marca (input.lang ===
   // 'es': captionGateFor lo inyecta en todo el pipeline de generación
