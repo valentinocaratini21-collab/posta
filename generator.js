@@ -1802,9 +1802,22 @@ function captionPasses(caption, input) {
   // número suelto («Nos quedan 3.») no matchean: el anuncio exige el
   // sustantivo de lista y el ítem exige punto/paréntesis/keycap más
   // texto.
+  // LISTA-SENALES (Juli, 2026-12-31 — id 997 real de producción, cuenta
+  // 12, scheduled 2027-01-03): «3 señales de que tu Merchandise ya está
+  // pidiendo cambio, según Posty» abre prometiendo TRES señales y el
+  // cuerpo no entrega NINGUNA (ni numerada, ni en prosa: sigue con el
+  // dispositivo del vacío y cierra «Pasá por el local hoy»). El
+  // sustantivo «señales» no estaba en la lista de sustantivos de lista
+  // de este bloque, así que el anuncio escapaba entero: su núcleo
+  // limpio (sin «merchandise» y dentro del largo) pasaba ok=true contra
+  // HEAD v1576 (reproducido en la corrida del 2026-12-31), mientras el
+  // mismo texto con «tips» caía por LISTA-ANUNCIADA-SIN-ITEMS. Se suma
+  // «senales» (low va sin acentos) a los sustantivos ES y «signs» a los
+  // EN (LIST-ANNOUNCED-EN): la familia se cierra sustantivo a
+  // sustantivo, como PENINSULAR verbo a verbo.
   {
     const sinTags = c.replace(/(^|\n)\s*#[^\n]*$/gm, '').trim();
-    const anuncio = low.match(/\b(\d{1,2})\s+(tips?|ideas?|errores|pasos|razones|formas|claves|consejos|trucos)\b/);
+    const anuncio = low.match(/\b(\d{1,2})\s+(tips?|ideas?|errores|pasos|razones|formas|claves|consejos|trucos|senales)\b/);
     if (anuncio) {
       const n = parseInt(anuncio[1], 10);
       if (n >= 2) {
@@ -2427,7 +2440,7 @@ function captionPassesEn(caption, input) {
   // Los precios y los números sueltos sin sustantivo de lista no matchean.
   {
     const sinTagsEn = c.replace(/(^|\n)\s*#[^\n]*$/gm, '').trim();
-    const anuncioEn = low.match(/\b(\d{1,2})\s+(tips?|ideas?|mistakes?|steps?|reasons?|ways|keys?|tricks?)\b/);
+    const anuncioEn = low.match(/\b(\d{1,2})\s+(tips?|ideas?|mistakes?|steps?|reasons?|ways|keys?|tricks?|signs?)\b/);
     if (anuncioEn) {
       const nEn = parseInt(anuncioEn[1], 10);
       if (nEn >= 2) {
