@@ -961,6 +961,35 @@ function hashtagsPass(hashtags, input) {
   }
   const ctx = [inp.business || '', inp.category || '', inp.rubro || '', inp.caption || '']
     .join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // (HASHTAGS-NOMBRE-CRUZADO · Juli, 2027-01-02 — id real 995, cuenta
+  // 12 de la casa): el cuerpo del 995 fue editado y quedó limpio, pero
+  // su CAMPO hashtags conservó «#ThePortraitCollection» — la marca
+  // ajena «The Portrait Coffee Collection» truncada a hashtag. Las
+  // puertas NOMBRE-CRUZADO / NOMBRE-CRUZADO-THE miran el CUERPO y
+  // hashtagsPass no conocía marcas: el 995 con su campo pasaba
+  // captionPasses entero (ok=true reproducido hoy contra HEAD v1577),
+  // programado para hoy. Y el campo es lo que el lector ve publicado:
+  // la marca cruzada sale igual, venga en el cuerpo o en el hashtag.
+  // Firma angosta: un hashtag CamelCase de >=3 segmentos con forma de
+  // marca «The <...> Collection» (empieza con «the», termina con
+  // «collection») cuyas palabras del medio NO aparecen en el contexto
+  // (negocio/rubro/caption). La marca propia con esa forma pasa: si el
+  // negocio ES «The Portrait Collection», su nombre está en el ctx.
+  // Los hashtags genéricos no se tocan: «#Collection» (1 segmento) y
+  // «#TheCollection» (2) no son la firma, y un tag sin forma de marca
+  // «The…Collection» tampoco.
+  {
+    const rawTags = (String(hashtags || '').match(/#[\p{L}\p{N}_]+/gu) || []).map((t) => t.slice(1));
+    for (const raw of rawTags) {
+      const segs = raw.replace(/_/g, ' ').match(/[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g) || [];
+      if (segs.length < 3) continue;
+      const words = segs.map((s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+      if (words[0] !== 'the' || words[words.length - 1] !== 'collection') continue;
+      const middle = words.slice(1, -1);
+      if (middle.some((w) => ctx.includes(w))) continue;
+      return { ok: false, reason: `hashtag de otra marca (HASHTAGS-NOMBRE-CRUZADO): #${raw} es el nombre de OTRO negocio («The ${middle.join(' ')} Collection») pegado como hashtag — el campo hashtags se publica igual que el cuerpo y la marca cruzada no sale ni ahí; dejá solo los hashtags de ESTE negocio (id 995 real, cuenta 12)` };
+    }
+  }
   const skinHits = tags.filter((t) => HASHTAG_FAMILY_SKIN.includes(t));
   if (skinHits.length >= 2 && !/skincare|piel|facial|estetic|spa\b|cosmet|dermat/.test(ctx)) {
     return { ok: false, reason: `hashtags de otro rubro (HASHTAGS-RUBRO): #${skinHits.join(' #')} son de skincare y ni el negocio, ni el rubro, ni el caption hablan del cuidado de la piel — los hashtags son del rubro DE ESTE negocio y de ESTE posteo (id 700 real: una peluquería publicó con el set de skincare)` };
